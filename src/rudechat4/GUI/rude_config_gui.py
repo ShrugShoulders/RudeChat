@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+from PyQt6.QtGui import QIntValidator
+
 from rudechat4.shared_imports import *
 from rudechat4.global_variables import *
 
@@ -26,6 +28,11 @@ class RudeConfigGui(QScrollArea):
 
         self.config = configparser.ConfigParser()
         self.config.read(config_file)
+
+        self.defaults = {}      # option -> text shown when the file has no value for it
+        self.dependencies = {}  # option -> checkbox option that switches it on or off
+        self.entries = {}
+        self.labels = {}
 
         self.start()
 
@@ -70,65 +77,102 @@ class RudeConfigGui(QScrollArea):
         self.entries = {}
         self.create_widgets()
 
+    # Option kinds and their allowed ranges. Kinds not listed here are plain text.
+    NUMBER_RANGES = {'port': (1, 65535), 'minutes': (1, 1440)}
+
+    def field_groups(self):
+        """Return (title, section, options) tuples in display order. Subclasses may regroup."""
+        return [(section.title(), section, self.config.options(section)) for section in self.config.sections()]
+
+    def option_value(self, section, option):
+        """The file's value for an option, or the default when the file has none."""
+        return self.config.get(section, option, fallback=self.defaults.get(option, ''))
+
+    def option_info(self, option):
+        """(label, kind) for an option. An option the editor doesn't know is shown as plain text."""
+        return self.label_map.get(option, [option, 'string'])
+
     def create_widgets(self):
-        for section in self.config.sections():
+        for title, section, options in self.field_groups():
             row_count = 0  # Track row number for grid positioning
-            section_frame = QGroupBox(section.title())
+            section_frame = QGroupBox(title)
 
             section_frame.layout = QGridLayout(section_frame)
             section_frame.layout.setColumnStretch(0, 1)
             section_frame.layout.setColumnStretch(1, 1)
 
-            for option in self.config.options(section):
-                label = QLabel(section_frame, text=self.label_map.get(option, option)[0])
+            for option in options:
+                label_text, kind = self.option_info(option)
+                label = QLabel(section_frame, text=label_text)
                 label.setSizePolicy(QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred))
 
                 label.setAlignment(Qt.AlignmentFlag.AlignRight|Qt.AlignmentFlag.AlignTrailing|Qt.AlignmentFlag.AlignVCenter)
 
                 section_frame.layout.addWidget(label, row_count, 0, 1, 1)
 
-                match self.label_map.get(option, option)[1]:
+                value = self.option_value(section, option)
+
+                match kind:
                     case 'bool':
                         entry = QCheckBox(section_frame)
-                        entry.setChecked(self.config.getboolean(section, option))
-
-                        section_frame.layout.addWidget(entry, row_count, 1, 1, 2)
-
-                    case 'string':
-                        entry = QLineEdit(section_frame)
-                        entry.setText(self.config.get(section, option))
-
-                        section_frame.layout.addWidget(entry, row_count, 1, 1, 2)
+                        entry.setChecked(configparser.RawConfigParser.BOOLEAN_STATES.get(value.strip().lower(), False))
 
                     case 'int':
                         entry = QLineEdit(section_frame)
                         entry.setInputMask("99")
-                        entry.setText(str(self.config.getint(section, option)))
+                        entry.setText(value)
 
-                        section_frame.layout.addWidget(entry, row_count, 1, 1, 2)
+                    case 'port' | 'minutes':
+                        low, high = self.NUMBER_RANGES[kind]
+                        entry = QLineEdit(section_frame)
+                        entry.setValidator(QIntValidator(low, high, entry))
+                        entry.setText(value)
+
+                    case 'password':
+                        entry = QLineEdit(section_frame)
+                        entry.setEchoMode(QLineEdit.EchoMode.Password)
+                        entry.setText(value)
 
                     case 'color':
                         entry = RudeColorOption(section_frame)
-                        entry.setText(self.config.get(section, option))
-
-                        section_frame.layout.addWidget(entry, row_count, 1, 1, 2)
+                        entry.setText(value)
 
                     case 'channels':
-                        button = QPushButton(section_frame, text='Edit Channels...')
-                        button.clicked.connect(self.expand_channels_list)
-                        entry = button
+                        entry = QPushButton(section_frame, text='Edit Channels...')
+                        entry.clicked.connect(self.expand_channels_list)
 
-                        section_frame.layout.addWidget(entry, row_count, 1, 1, 2)
+                    case _:
+                        entry = QLineEdit(section_frame)
+                        entry.setText(value)
+
+                section_frame.layout.addWidget(entry, row_count, 1, 1, 2)
 
                 self.entries[(section, option)] = entry
+                self.labels[(section, option)] = label
                 row_count += 1
 
             self.widget.layout.addWidget(section_frame)
 
+        self.apply_dependencies()
+
+    def apply_dependencies(self):
+        """Grey out an option while the checkbox it depends on is off."""
+        for (section, option), entry in self.entries.items():
+            controller = self.entries.get((section, self.dependencies.get(option)))
+            if not isinstance(controller, QCheckBox):
+                continue
+            label = self.labels[(section, option)]
+
+            def set_enabled(enabled, entry=entry, label=label):
+                entry.setEnabled(enabled)
+                label.setEnabled(enabled)
+
+            controller.toggled.connect(set_enabled)
+            set_enabled(controller.isChecked())
+
     def expand_channels_list(self):
-        channels = self.channels
-        if channels:
-            self.expander = ChannelExp(channels, self.set_channels)
+        if self.channels is not None:
+            self.expander = ChannelExp(self.channels, self.set_channels)
 
             self.expander.show()
 
@@ -145,18 +189,22 @@ class RudeConfigGui(QScrollArea):
             new_config = configparser.ConfigParser()
 
             for (section, option), entry in self.entries.items():
-                match self.label_map.get(option, option)[1]:
+                label_text, kind = self.option_info(option)
+                match kind:
                     case 'bool':
                         value = str(entry.isChecked())
-                    case 'string':
-                        value = entry.text()
-                    case 'int':
-                        value = entry.text()
-                    case 'color':
-                        value = entry.text()
                     case 'channels':
                         value = self.channels
-                    
+                    case 'port' | 'minutes':
+                        low, high = self.NUMBER_RANGES[kind]
+                        if not entry.hasAcceptableInput():
+                            QMessageBox.warning(self, "Invalid Value",
+                                                f"'{label_text}' must be a whole number from {low} to {high}.\n\nNothing was saved.")
+                            return
+                        value = entry.text()
+                    case _:
+                        value = entry.text()
+
                 # Add the entry to the new configuration
                 if not new_config.has_section(section):
                     new_config.add_section(section)
@@ -165,28 +213,47 @@ class RudeConfigGui(QScrollArea):
             # Get the directory of the current config file
             config_dir = os.path.dirname(self.config_file)
                 
-            # Get the new server name from the collected data
-            try:
-                new_server_name = new_config.get('IRC', 'server_name').lower()
-                
-                # Construct the expected new file path
-                new_config_filename = f"{new_server_name}.rudeserver"
-                potential_new_file = os.path.join(config_dir, new_config_filename)
+            # Unchanged server name: update the file that was opened.
+            # Changed server name: create a new <server_name>.rudeserver and leave the opened file alone.
+            target_file = self.config_file
+            if new_config.has_option('IRC', 'server_name'):
+                original_name = self.option_value('IRC', 'server_name').strip()
+                new_server_name = new_config.get('IRC', 'server_name').strip()
 
-                # Check if the potential new file path is different from the current one
-                if self.config_file != potential_new_file:
-                    # Update the configuration file path for future use/logging
-                    self.config_file = potential_new_file
-            except Exception as e:
-                pass
+                if new_server_name != original_name:
+                    new_server_name = new_server_name.lower()
 
-            with open(self.config_file, 'w') as configfile:
+                    # The name becomes a file name, so it must not be empty or contain path or shell-special characters.
+                    if not new_server_name or new_server_name.startswith('.') or re.search(r'[\\/:*?"<>|\s]', new_server_name):
+                        QMessageBox.warning(self, "Invalid Server Name",
+                                            "The server name can't be empty, start with a dot, or contain spaces or any of \\ / : * ? \" < > |\n\nNothing was saved.")
+                        return
+
+                    target_file = os.path.join(config_dir, f"{new_server_name}.rudeserver")
+
+                    # Don't overwrite a different server's config file.
+                    if os.path.exists(target_file):
+                        QMessageBox.warning(self, "Server Name In Use",
+                                            f"A config file named '{new_server_name}.rudeserver' already exists.\n\nNothing was saved.")
+                        return
+
+            # A file with password fields is created readable by the owner only.
+            has_secrets = any(self.option_info(option)[1] == 'password' for (_, option) in self.entries)
+            file_descriptor = os.open(target_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600 if has_secrets else 0o666)
+            with os.fdopen(file_descriptor, 'w') as configfile:
                 new_config.write(configfile)
+            if has_secrets:
+                try:
+                    os.chmod(target_file, 0o600)
+                except OSError as e:
+                    logging.warning(f"Could not restrict permissions on {target_file}: {e}")
 
+            self.config_file = target_file
             self.close_callback()
                 
         except configparser.NoOptionError as e:
             logging.error(f"Error saving configuration: Option '{e.option}' not found in section '{e.section}'.")
+            QMessageBox.warning(self, "Save Failed", f"Option '{e.option}' was not found in section '{e.section}'.")
         except Exception as e:
             logging.error(f"Error saving configuration: {e}")
-            
+            QMessageBox.warning(self, "Save Failed", f"The configuration could not be saved:\n{e}")

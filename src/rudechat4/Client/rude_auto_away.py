@@ -2,6 +2,7 @@
 """Idle timer used to mark a user as away after a period of inactivity."""
 from rudechat4.shared_imports import *
 from rudechat4.global_variables import *
+from rudechat4.Util.server_defaults import layered_server_config, server_default
 
 class AutoAway:
     """Tracks how long it has been since the user last sent a message.
@@ -26,12 +27,14 @@ class AutoAway:
 
     def load_configuration(self):
     	# Reads config and loads it
-        """Read ``auto_away_minutes`` from the config file, defaulting to 30."""
-        config = configparser.ConfigParser()
-        config.read(self.config)
+        """Read ``auto_away_minutes`` from the config file, using the value in the default config if it is missing."""
+        config = layered_server_config(self.config)
 
-        config_minutes = config.get('IRC', 'auto_away_minutes', fallback='30')
-        self.minutes = int(config_minutes)
+        try:
+            self.minutes = int(config.get('IRC', 'auto_away_minutes'))
+        except ValueError:
+            logging.error("auto_away_minutes is not a number. Using the default.")
+            self.minutes = int(server_default('auto_away_minutes'))
 
     def reload_config(self):
     	# Reloads configuration

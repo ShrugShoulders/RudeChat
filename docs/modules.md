@@ -61,6 +61,7 @@ Dialogs and secondary windows.
 | `copy_configs.py` | `CopyConfigs()` copies `DefaultConfig/` into the config folder when it's empty. | 0 / 1 |
 | `rude_logger.py` | `configure_logging()` sets up console and file logging at DEBUG level, once. Log file is `RudeChat4.log` in the config folder. | 0 / 1 |
 | `nick_cleaner.py` | `is_valid_nickname` and `clean_nicknames` filter out nicknames IRC wouldn't accept. | 0 / 2 |
+| `server_defaults.py` | `default_server_options`, `server_default` and `layered_server_config` read `DefaultConfig/libera.rudeserver`, the single source of `.rudeserver` defaults. | 3 / 3 |
 
 ## Non-code resources
 

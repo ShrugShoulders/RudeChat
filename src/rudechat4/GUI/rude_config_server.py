@@ -5,15 +5,46 @@ from rudechat4.global_variables import *
 from rudechat4.GUI.rude_config_gui import RudeConfigGui
 
 from rudechat4.Util.rude_logger import configure_logging
+from rudechat4.Util.server_defaults import default_server_options
 
 class RudeConfigServer(RudeConfigGui):
+    # Fields that start empty when a file has no value, instead of the template's placeholder.
+    BLANK_BY_DEFAULT = ('nickserv_password', 'sasl_username', 'sasl_password', 'znc_password', 'znc_user', 'auto_join_channels')
+
+    # Display order. An option in the file that isn't listed here goes in an "Other" group at the end.
+    GROUPS = [
+        ('Connection', ['server_name', 'server', 'port', 'ssl_enabled', 'ignore_cert', 'nickname', 'auto_connect_to_networks']),
+        ('Authentication', ['use_nickserv_auth', 'nickserv_password', 'sasl_enabled', 'sasl_username', 'sasl_password']),
+        ('ZNC', ['znc_connection', 'znc_user', 'znc_password']),
+        ('Channels', ['use_auto_join', 'auto_join_channels', 'auto_rejoin', 'auto_join_invite']),
+        ('Display', ['use_time_stamp', 'show_hostmask', 'show_join_part_quit_nick', 'display_user_modes',
+                     'use_irc_colors', 'green_text', 'replace_pronouns', 'use_emojis']),
+        ('Notifications', ['use_beep_noise', 'custom_sounds', 'mention_note_color', 'activity_note_color']),
+        ('Behaviour', ['auto_whois', 'send_ctcp_response', 'use_auto_away', 'auto_away_minutes']),
+        ('Logging', ['use_logging', 'log_on']),
+    ]
+
+    # option -> the checkbox that switches it on. The field is greyed out while that box is off.
+    DEPENDENCIES = {
+        'nickserv_password': 'use_nickserv_auth',
+        'sasl_username': 'sasl_enabled',
+        'sasl_password': 'sasl_enabled',
+        'znc_user': 'znc_connection',
+        'znc_password': 'znc_connection',
+        'auto_join_channels': 'use_auto_join',
+        'ignore_cert': 'ssl_enabled',
+        'auto_away_minutes': 'use_auto_away',
+    }
+
     def __init__(self, parent, config_file, close_callback):
         super().__init__(parent, config_file, close_callback)
 
-        self.start()
-
     def start(self):
-        self.channels = self.config.get('IRC', 'auto_join_channels')
+        self.defaults = {k: ('' if k in self.BLANK_BY_DEFAULT else v) for k, v in default_server_options().items()}
+        self.dependencies = dict(self.DEPENDENCIES)
+
+        if not self.config.has_section('IRC'):
+            self.config.add_section('IRC')
 
         self.label_map = {
             'server_name': ['Server Name', 'string'],
@@ -21,12 +52,12 @@ class RudeConfigServer(RudeConfigGui):
             'server': ['Server Address', 'string'],
             'auto_join_channels': ['Auto-Join Channels', 'channels'],
             'use_nickserv_auth': ['Use NickServ Authentication', 'bool'],
-            'nickserv_password': ['NickServ Password', 'string'],
-            'port': ['Port', 'string'],
+            'nickserv_password': ['NickServ Password', 'password'],
+            'port': ['Port', 'port'],
             'ssl_enabled': ['SSL Enabled', 'bool'],
             'sasl_enabled': ['SASL Enabled', 'bool'],
             'sasl_username': ['SASL Username', 'string'],
-            'sasl_password': ['SASL Password', 'string'],
+            'sasl_password': ['SASL Password', 'password'],
             'use_time_stamp': ['Use Time Stamps?', 'bool'],
             'show_hostmask': ['Show Hostmasks?', 'bool'],
             'show_join_part_quit_nick': ['Show Join/Part/Quit Messages?', 'bool'],
@@ -35,9 +66,9 @@ class RudeConfigServer(RudeConfigGui):
             'custom_sounds': ['Custom Sounds', 'bool'],
             'mention_note_color': ['Mention Channel Highlight', 'color'],
             'activity_note_color': ['Activity Channel Highlight', 'color'],
-            'use_logging': ['Turn Logging On/Off', 'bool'],
+            'use_logging': ['Save Chat Logs to Files', 'bool'],
             'znc_connection': ['Use ZNC Connection', 'bool'],
-            'znc_password': ['ZNC Password', 'string'],
+            'znc_password': ['ZNC Password', 'password'],
             'ignore_cert': ['Ignore SSL Certs?', 'bool'],
             'znc_user': ['ZNC Username', 'string'],
             'replace_pronouns': ['Replace Pronouns?', 'bool'],
@@ -46,25 +77,46 @@ class RudeConfigServer(RudeConfigGui):
             'auto_rejoin': ['Auto Rejoin on Kick?', 'bool'],
             'use_irc_colors': ['Enable/Disable IRC Colors', 'bool'],
             'send_ctcp_response': ['Respond to CTCP Requests?', 'bool'],
-            'green_text': ['Green Text Styling', 'bool'],
-            'auto_away_minutes': ['Time Until Auto Away', 'string'],
+            'green_text': ['Color Lines Starting With > Green', 'bool'],
+            'auto_away_minutes': ['Minutes Until Auto Away', 'minutes'],
             'use_auto_away': ['Use Auto Away?', 'bool'],
             'auto_join_invite': ['Auto Join On Invite?', 'bool'],
-            'log_on': ['Turn Client Debug Logging On', 'bool'],
+            'log_on': ['Debug Logging (RudeChat4.log)', 'bool'],
             'use_emojis': ['Turn Emoji filters on/off', 'bool'],
             'auto_connect_to_networks': ['Turn Server auto-connect on/off', 'bool'],
         }
 
         configure_logging()
         self.entries = {}
+        self.labels = {}
         self.reload_channels()
 
-    def reload_channels(self):
-        self.channels = self.config.get('IRC', 'auto_join_channels')
+    def field_groups(self):
+        """Every known option is shown, using the template value when the file has none."""
+        groups = []
+        listed = set()
+        for title, options in self.GROUPS:
+            groups.append((title, 'IRC', options))
+            listed.update(options)
 
-        try:
-            self.widget.layout.itemAt(0).widget().setParent(None)
-        except:
-            logging.info("No widget to remove")
+        # Keep options this editor doesn't know about, so saving never drops them.
+        extra = [option for option in self.config.options('IRC') if option not in listed]
+        if extra:
+            groups.append(('Other', 'IRC', extra))
+
+        for section in self.config.sections():
+            if section != 'IRC':
+                groups.append((section.title(), section, self.config.options(section)))
+        return groups
+
+    def reload_channels(self):
+        self.channels = self.option_value('IRC', 'auto_join_channels')
+
+        # Remove every group box from an earlier build before drawing again.
+        layout = self.widget.layout
+        while layout.count():
+            item = layout.takeAt(0)
+            if item.widget():
+                item.widget().setParent(None)
 
         self.create_widgets()

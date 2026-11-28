@@ -42,7 +42,8 @@ class ChannelExp(QWidget):
 
     def load_channels(self):
         for channel in self.channels.split(","):
-            self.channel_list.addItem(channel)
+            if channel.strip():
+                self.channel_list.addItem(channel.strip())
 
     def add_channel(self):
         self.channel_list.addItem(self.channel_input.text())

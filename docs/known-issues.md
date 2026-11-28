@@ -71,8 +71,6 @@ About 150 `except Exception` blocks cover the code. Most log through `logging.er
 
 | Status | Where | What is wrong | Likely impact |
 | --- | --- | --- | --- |
-| confirmed | [GUI/rude_config_gui.py:180](../src/rudechat4/GUI/rude_config_gui.py#L180) | `except Exception as e: pass` around the rename of a config file path. | A bad server name can leave the editor writing to the old file with no message. |
-| confirmed | [GUI/rude_config_server.py:67](../src/rudechat4/GUI/rude_config_server.py#L67) | The only bare `except:` in the source. It catches `KeyboardInterrupt` and `SystemExit` too. | Low. It only wraps a widget removal. |
 | confirmed | [rude_gui.py:1788](../src/rudechat4/rude_gui.py#L1788), [GUI/rude_popout.py:621](../src/rudechat4/GUI/rude_popout.py#L621), [GUI/rude_colours.py:182](../src/rudechat4/GUI/rude_colours.py#L182) | `except ValueError: pass`. | A bad colour value is skipped silently. |
 | confirmed | [rude_client.py:1262](../src/rudechat4/rude_client.py#L1262), [1270](../src/rudechat4/rude_client.py#L1270) | `except (AttributeError, Exception)`. `AttributeError` is already an `Exception`. | Redundant, and a sign the real error was never found. |
 | confirmed | [rude_client.py:2274](../src/rudechat4/rude_client.py#L2274) | The main dispatch wraps every handler in one `except Exception` that logs and moves on. | One bad handler never stops the loop, but errors in a handler are easy to miss. |

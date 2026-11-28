@@ -2,7 +2,7 @@
 
 This page lists every key RudeChat reads from `.rudeserver` files and `gui_config.ini`, what each one does and where the code reads it. For where the files live, see [data-files.md](data-files.md). For how the config windows are built in Qt, see [pyqt.md](pyqt.md).
 
-Defaults on this page come from the `fallback=` values in the code, not from the README or from the files in `DefaultConfig/`. The three often disagree. See [Mismatches with the README](#mismatches-with-the-readme).
+`.rudeserver` defaults come from one place: the shipped template [`DefaultConfig/libera.rudeserver`](../src/rudechat4/DefaultConfig/libera.rudeserver), read by [`Util/server_defaults.py`](../src/rudechat4/Util/server_defaults.py). The client, the idle timer (`AutoAway`) and the server editor all use it, so a key missing from your file gets the template's value everywhere. `gui_config.ini` defaults still come from the `fallback=` values in `RudeGui.read_config`, and the README sometimes disagrees with both.
 
 > **Warning: `.rudeserver` files hold passwords in plain text.** `nickserv_password`, `sasl_password` and `znc_password` are stored as written, and the config editor writes them back the same way. Keep `~/.config/rudechat` readable only by your own account, don't commit it, and redact those three keys before you paste a config into a bug report or a chat. These files are credential data. If you handle them for other people, your organisation's security and privacy rules apply.
 
@@ -10,7 +10,7 @@ Defaults on this page come from the `fallback=` values in the code, not from the
 
 - Both files are INI files read with Python's `configparser`. Key names are case-insensitive. Boolean values accept `true/false`, `yes/no`, `on/off` and `1/0`.
 - Every `*.rudeserver` file in `~/.config/rudechat` becomes one server. `initialize_clients` in `Client/init_clients.py` loads them in sorted file-name order at startup.
-- A key marked "required" has no fallback. If it's missing, `RudeChatClient.read_config` raises, `init_client_with_config` logs the error and the server is added half configured. Treat these keys as mandatory.
+- Behaviour keys that are missing from your file take the template's value (the "Default" column below). A key marked "required" identifies the network or you, so it never takes a template value. If it's missing, `RudeChatClient.read_config` raises, `init_client_with_config` logs the error and the server is added half configured. Treat these keys as mandatory: `server`, `port`, `ssl_enabled` and `nickname`. The credentials (`nickserv_password`, `sasl_username`, `sasl_password`, `znc_user`, `znc_password`) and `auto_join_channels` have no template default either, but a missing one is treated as empty.
 - RudeChat uses `configparser` with its default settings, which don't strip inline comments. I checked this: `use_x = False # hi` reads back as the string `False # hi`, and `getboolean` raises `ValueError` on it. The README examples put `# ...` comments after every value, so copying them verbatim breaks any boolean or integer key. Put comments on their own lines or leave them out. The config editor also rewrites the file without any comments.
 
 ## `.rudeserver` keys
@@ -25,17 +25,15 @@ All keys live in the `[IRC]` section. `RudeChatClient.read_config` (`rude_client
 | `server` | string | required | Host name passed to `asyncio.open_connection`. | `rude_client.py:77` | No |
 | `port` | int | required | TCP port. | `rude_client.py:78` | No |
 | `ssl_enabled` | bool | required | Wraps the connection in TLS. | `rude_client.py:79`, used at `:297` | No |
-| `ignore_cert` | see note | `False` | Skips certificate and host name checks on a TLS connection. | `rude_client.py:92`, used at `:298` and `:306` | No |
+| `ignore_cert` | bool | `False` | Skips certificate and host name checks on a TLS connection. | `rude_client.py:92`, used at `:298` and `:306` | No |
 | `nickname` | string | required | Nickname for `NICK` and `USER`. If the server answers 433, the client adds a random number from 1 to 99 and carries on. | `rude_client.py:80`, `:337`, `:350` | No |
-| `auto_connect_to_networks` | bool | `False` | When `False`, the server is added to the server list but the client doesn't connect on startup. | `rude_client.py:112`, used at `rude_gui.py:771` | No |
-
-`ignore_cert` is read with `config.get`, not `getboolean`. The value is the string `"False"`, which Python treats as true. If the key is present at all (even set to `False`), a TLS connection takes the "ignore certificate" branch. Only a missing key gives the real default. See the code oddities at the end of this page.
+| `auto_connect_to_networks` | bool | `True` | When `False`, the server is added to the server list but the client doesn't connect on startup. | `rude_client.py:112`, used at `rude_gui.py:771` | No |
 
 ### Joining channels
 
 | Key | Type | Default | What it does | Read at | Reload |
 | --- | --- | --- | --- | --- | --- |
-| `auto_join_channels` | comma-separated list | effectively required | Channels to join after connecting. The value is split on `,` with no trimming, so write `#a,#b` with no spaces. The fallback is `None`, and `None.split` raises, so a missing key breaks `read_config` and `reload_config`. | `rude_client.py:83`, `:130` | Yes. New channels are joined. Removed ones aren't left. |
+| `auto_join_channels` | comma-separated list | empty | Channels to join after connecting. The value is split on `,` with no trimming, so write `#a,#b` with no spaces. A missing key means no channels. | `rude_client.py:83`, `:130` | Yes. New channels are joined. Removed ones aren't left. |
 | `use_auto_join` | bool | `True` | `True`: the client sends `JOIN` for each auto-join channel. `False`: the client waits for the server or bouncer to say which channels you are in. This is the mode for ZNC. See [ZNC setup](#znc-setup). | `rude_client.py:84` | No |
 | `auto_rejoin` | bool | `True` | Rejoin a channel after you're kicked. If `False`, the kicked channel is removed from your list. | `rude_client.py:85`, used at `:4090` | No |
 | `auto_join_invite` | bool | `True` | Join a channel when someone invites you. If `False`, the invite is only shown. | `rude_client.py:110`, used at `:3970` | Yes |
@@ -63,23 +61,23 @@ Step-by-step setup is in [SASL setup](#sasl-setup), [NickServ setup](#nickserv-s
 | `show_hostmask` | bool | `True` | Join, part and quit lines show the full `nick!user@host` mask. If `False` they show the coloured nickname only. Stored as `show_full_hostmask`. | `rude_client.py:101`, used at `:4010`, `:4362`, `:4506` | Yes |
 | `show_join_part_quit_nick` | bool | `True` | Show join, part, quit and nick-change lines at all. | `rude_client.py:102` | Yes |
 | `display_user_modes` | bool | `True` | Show the mode symbol (`@`, `+` and so on) next to nicknames in chat. | `rude_client.py:95`, used at `:1845` | Yes |
-| `mention_note_color` | colour string | `#ff0000` | Background of a channel or server entry when someone mentions you. Lower-cased on first read. | `rude_client.py:98`, `:131` | Yes, but see note below |
+| `mention_note_color` | colour string | `#ff0000` | Background of a channel or server entry when someone mentions you. Converted to lowercase `#rrggbb` on read and on reload, so names such as `red` and capitals in hex values are accepted. | `rude_client.py:98`, `:131` | Yes, but see note below |
 | `activity_note_color` | colour string | `#008000` | Background of a channel or server entry that has new activity. | `rude_client.py:99`, `:132` | Yes, but see note below |
-| `use_irc_colors` | bool | `False` | When `False`, the receive loop strips `\x03` colour codes from incoming data before parsing. Bold, italic and the other control codes stay. See [text-formatting.md](text-formatting.md). | `rude_client.py:94`, used at `:2190` | Yes |
+| `use_irc_colors` | bool | `True` | When `False`, the receive loop strips `\x03` colour codes from incoming data before parsing. Bold, italic and the other control codes stay. See [text-formatting.md](text-formatting.md). | `rude_client.py:94`, used at `:2190` | Yes |
 | `use_emojis` | bool | `True` | Turn text smileys such as `:)` into emoji, on both sent and received text. When `False`, `:name:` aliases still convert. | `rude_client.py:97`, used at `:1432` | Yes |
-| `green_text` | bool | `True` | Wrap lines that start with `>` or another arrow symbol in green. | `rude_client.py:109`, used at `:1417` | Yes |
+| `green_text` | bool | `False` | Wrap lines that start with `>` or another arrow symbol in green. | `rude_client.py:109`, used at `:1417` | Yes |
 | `replace_pronouns` | bool | `False` | Rewrite gendered pronouns in your outgoing messages, in channels listed in `filtered_channels.txt`. | `rude_client.py:107`, used at `:2853` | Yes |
 | `send_ctcp_response` | bool | `True` | Answer incoming CTCP requests such as VERSION and PING. | `rude_client.py:108`, used at `:1141` | Yes |
-| `auto_whois` | bool | `True` | Send `WHOIS` for users who message you, and for tracked away users. | `rude_client.py:104`, used at `:171`, `:1576` | Yes |
+| `auto_whois` | bool | `False` | Send `WHOIS` for users who message you, and for tracked away users. | `rude_client.py:104`, used at `:171`, `:1576` | Yes |
 
-The mention and activity colours reload with different fallbacks than they start with: `read_config` falls back to `#ff0000` and `#008000` and lower-cases the value, while `reload_config` falls back to `red` and `green` and doesn't lower-case. If you set both keys in the file, you won't see a difference. If you rely on the defaults, a reload changes the colour names.
+`read_config` and `reload_config` use the same conversion for both colours (`normalize_note_color`) and the same template defaults. An invalid colour value falls back to the template's colour. The highlight code compares these strings with `QColor.name()`, which is lowercase hex, so they have to be in that form.
 
 ### Away, sound and logging
 
 | Key | Type | Default | What it does | Read at | Reload |
 | --- | --- | --- | --- | --- | --- |
 | `use_auto_away` | bool | `True` | Mark you away after you've been idle for `auto_away_minutes`. Sending a message or `/me` resets the timer and clears away. | `rude_client.py:96`, used at `:924`, `:2845` | Yes |
-| `auto_away_minutes` | int | `30` | Idle minutes before auto away. Read by `AutoAway`, not by the client. A non-numeric value makes `int()` raise. The check runs every 120 seconds, so the real delay can be up to two minutes longer. | `Client/rude_auto_away.py:34`, `rude_client.py:119` | Yes |
+| `auto_away_minutes` | int (1 to 1440 in the editor) | `30` | Idle minutes before auto away. Read by `AutoAway`, not by the client. A non-numeric value logs an error and uses the template's value. The check runs every 120 seconds, so the real delay can be up to two minutes longer. | `Client/rude_auto_away.py:34`, `rude_client.py:119` | Yes |
 | `use_beep_noise` | bool | `True` | Play a sound and show a tray notification when you're mentioned. | `rude_client.py:103`, used at `:1284` | Yes |
 | `custom_sounds` | bool | `False` | Use `Resources/Sounds/Notification4.wav` instead of the system sound. macOS uses `afplay` and Linux uses `paplay`. The README says "Linux Only", but the macOS branch exists too. Windows always uses `winsound.Beep`. | `rude_client.py:105`, used at `:1391`, `:1399` | Yes |
 | `use_logging` | bool | `True` | Write plain text chat logs to `Logs/irc_log_<server>_<channel>.txt`. | `rude_client.py:106`, used at `:2284` | Yes |
@@ -183,21 +181,23 @@ Use the nickname you registered. The `IDENTIFY` line uses the client's current n
 
 ## The config editor windows
 
-Both editors are `QScrollArea` forms that build themselves from the file's contents.
+Both editors are `QScrollArea` forms built from a label map.
 
 - **GUI editor** (`GUI/rude_config_gui.py`, class `RudeConfigGui`): opened with Ctrl+W or the Config menu. It reads `gui_config.ini` and shows one group box per section.
 - **Server editor** (`GUI/rude_config_server.py`, class `RudeConfigServer`): opened with Ctrl+E or the Config menu. It extends `RudeConfigGui`, replaces `label_map` with the `.rudeserver` keys and adds a file picker and an "Apply" button in `RudeGui.open_client_config_window`. `FirstRun` uses the same class with a "Start Client" button.
 
 How they work:
 
-- **Label map.** Each key maps to a label and a widget type: `bool` (checkbox), `string` (line edit), `int` (line edit with a two-digit mask, so 0 to 99), `color` (`RudeColorOption`, a line edit plus a colour picker) and `channels` (a button that opens `ChannelExp`, the list editor for `auto_join_channels`).
-- **Only keys already in the file appear.** The form is built from `config.options(section)`. A key you haven't added to the file has no field. To use a newer key, add it to the file by hand first. The editor can't create it.
-- **Unknown keys.** A key that isn't in the label map is labelled with its own name. The widget type is then looked up as `option[1]`, which is the second character of the key name. That matches no widget type, so the loop reuses the previous field. I read this path but didn't test it, so avoid hand-added keys that the editor doesn't know (for example `list_channel_select_bg`) if you plan to save from the editor. Check the file afterwards.
-- **`port` and `auto_away_minutes` are plain text fields.** The editor doesn't check that they're numbers.
-- **Saving.** `save_config` builds a new `ConfigParser` from the widgets, so comments and key order from your hand-edited file are lost. Booleans are written as `True` or `False`.
-- **Renaming.** For server files, the editor lower-cases `server_name`, appends `.rudeserver` and writes to that path. Change the server name to create a new server file. The old file stays on disk. Delete it yourself if you meant to rename.
+- **Label map.** Each key maps to a label and a widget type: `bool` (checkbox), `string` (line edit), `password` (line edit with hidden text), `port` (whole number 1 to 65535), `minutes` (whole number 1 to 1440), `int` (line edit with a two-digit mask, used for font sizes), `color` (`RudeColorOption`, a line edit plus a colour picker) and `channels` (a button that opens `ChannelExp`, the list editor for `auto_join_channels`).
+- **Every known key is shown.** The server editor lists all keys from its label map, in groups: Connection, Authentication, ZNC, Channels, Display, Notifications, Behaviour and Logging. If your file lacks a key, the field shows the template's value (blank for credentials and channels) and saving writes it into the file. The GUI editor still shows only the keys already in `gui_config.ini`.
+- **Unknown keys.** A key the editor doesn't know is shown as a plain text field in an "Other" group and is written back unchanged.
+- **Dependent fields.** A field is greyed out while its checkbox is off: the NickServ password with `use_nickserv_auth`, the SASL fields with `sasl_enabled`, the ZNC fields with `znc_connection`, `auto_join_channels` with `use_auto_join`, `ignore_cert` with `ssl_enabled` and `auto_away_minutes` with `use_auto_away`. The values are still saved.
+- **Validation.** A port or minutes value that isn't a whole number in range shows a message and nothing is saved. Other save failures also show a message instead of only writing to the log.
+- **Saving.** `save_config` builds a new `ConfigParser` from the widgets, so comments and key order from your hand-edited file are lost. Booleans are written as `True` or `False`. A file with password fields is created readable by its owner only (mode 0600).
+- **Server name unchanged: update the file.** The values go back into the file you opened, whatever it is called.
+- **Server name changed: create a new file.** The values are written to `<new name, lowercase>.rudeserver` in the same folder, and the file you opened stays as it was. This is how you add another server config. The name can't be empty, start with a dot, or contain spaces or any of `\ / : * ? " < > |`. If that file already exists, nothing is saved.
 - **Picking another server file.** The combo box at the top reloads the form from the chosen file. If you edit one file and then switch before pressing Apply, the edits aren't kept.
-- **Editing channels.** The "Edit Channels..." button only opens when `auto_join_channels` is non-empty. A file with an empty value can't be edited this way.
+- **Editing channels.** "Edit Channels..." opens the list editor even when the list is empty.
 
 ## Reload after editing
 
