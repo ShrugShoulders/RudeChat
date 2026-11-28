@@ -620,10 +620,7 @@ class RudePopout(QObject):
             try:
                 fmt = QTextCharFormat()
                 fmt.setFontFamily(self.parentGui.chat_font_family)
-                try:
-                    fmt.setFontPointSize(int(self.parentGui.chat_font_size))
-                except ValueError:
-                    pass
+                fmt.setFontPointSize(self.parentGui.chat_font_size)
 
                 if attr["bold"]:
                     fmt.setFontWeight(QFont.Weight.Bold) 

@@ -409,9 +409,10 @@ Three read failures call `reconnect` ([line 886](../src/rudechat4/rude_client.py
 
 1. Return at once if `disconnect_requested` is set.
 2. `reset_state`: clears `motd_dict`, `joined_channels`, `motd_lines`, `channel_users`, `user_modes`, `mode_to_symbol`, `whois_data`, the GUI's `/list` results and `whois_executed`. It leaves the capability flags, `who_user_data`, `account_cache` and `cap_who_for_chan` as they are.
-3. Print "DISCONNECTED ... Auto Reconnecting" with the delay: 15 s, or 5 s in ZNC mode.
-4. Up to 5 tries: sleep for the delay, call `connect(config_file)` (full registration again), then `replace_dms_in_gui`, set `loop_running`, and select the first server.
-5. After the fifth failure, log (only when `log_on`) and give up. It prints nothing to the chat view and doesn't schedule another attempt.
+3. Set `reconnecting` and `is_connected = False`, then print "DISCONNECTED ... Auto Reconnecting" with the delay (15 s, or 5 s in ZNC mode). The notice goes to the chat view only if this server is the one on screen.
+4. Up to 5 tries. Each one sleeps for the delay, calls `connect(config_file)` (full registration again), then `replace_dms_in_gui`, sets `is_connected` and `loop_running`, and selects the first server. After each failure the delay doubles, up to 300 s (15, 30, 60, 120, 240 s, or 5, 10, 20, 40, 80 s for ZNC).
+5. After the fifth failure it logs an error, tells the user to type `/connect <server>`, stops this client's loops and closes its socket (`shutdown_connection`). The receive loop then exits because `loop_running` is false.
+6. `reconnecting` is true for the whole time, so `/disconnect` can stop a reconnect in progress. `/connect` also works, because `create_tasks` cancels the old tasks first.
 
 Because `reconnect` is awaited inside `handle_incoming_message`, the receive loop resumes with the new `reader` once it returns. `keep_alive` and the other tasks keep running through the reconnect. They read `self.writer` each time they send.
 

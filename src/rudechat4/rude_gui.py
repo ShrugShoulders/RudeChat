@@ -8,6 +8,7 @@ from rudechat4.Components.rude_channel_list_widget import RudeChannelListWidget
 from rudechat4.Components.rude_message_entry import RudeMessageEntry
 from rudechat4.Components.rude_server_list_widget import RudeServerListWidget
 from rudechat4.Components.rude_text_browser import RudeTextBrowser
+from rudechat4.Util.config_values import checked_color, checked_font_size
 from rudechat4.Components.rude_user_list_widget import *
 
 from rudechat4.GUI.list_window import ChannelListWindow
@@ -259,72 +260,48 @@ class RudeGui(QWidget):
     def read_config(self):
         config_file = os.path.join(G_CONFIG_DIR, 'gui_config.ini')
 
+        config = configparser.ConfigParser()
         if os.path.exists(config_file):
-            config = configparser.ConfigParser()
             config.read(config_file)
 
-            self.window_bg = config.get('Chat', 'window_bg', fallback='#1b1e20')
-            self.window_fg = config.get('Chat', 'window_fg', fallback='#C0FFEE')
-            self.window_font_family = config.get('Chat', 'window_font_family', fallback='Courier')
-            self.window_font_size = config.get('Chat', 'window_font_size', fallback=12)
-            self.chat_bg = config.get('Chat', 'chat_bg', fallback='#1b1e20')
-            self.chat_fg = config.get('Chat', 'chat_fg', fallback='#C0FFEE')
-            self.chat_font_family = config.get('Chat', 'chat_font_family', fallback='Courier')
-            self.chat_font_size = config.get('Chat', 'chat_font_size', fallback=12)
-            self.entry_bg = config.get('Entry', 'entry_bg', fallback='#1b1e20')
-            self.entry_fg = config.get('Entry', 'entry_fg', fallback='#C0FFEE')
-            self.entry_selected_bg = config.get('Entry', 'entry_selected_bg', fallback='#C0FFEE')
-            self.entry_font_family = config.get('Entry', 'entry_font_family', fallback='Courier')
-            self.entry_font_size = config.get('Entry', 'entry_font_size', fallback=12)
-            self.list_bg = config.get('Lists', 'list_bg', fallback='#1b1e20')
-            self.list_server_fg = config.get('Lists', 'list_server_fg', fallback='#C0FFEE')
-            self.list_channel_fg = config.get('Lists', 'list_channel_fg', fallback='#C0FFEE')
-            self.list_font_family = config.get('Lists', 'list_font_family', fallback='Courier')
-            self.list_font_size = config.get('Lists', 'list_font_size', fallback=12)
-            self.list_channel_current_bg = config.get('Lists', 'list_channel_current_bg', fallback='blue')
-            self.list_channel_select_bg = config.get('Lists', 'list_channel_select_bg', fallback='blue')
-            self.list_channel_needwho_fg = config.get('Lists', 'list_channel_needwho_fg', fallback='#a4a4a4')
-            self.list_user_fg = config.get('Lists', 'list_user_fg', fallback='#C0FFEE')
-            self.list_user_away_fg = config.get('Lists', 'list_user_away_fg', fallback='#4c6c3b')
-            self.main_nickname_color = config.get('Utility', 'main_nickname_color', fallback='#39ff14')
-            self.generate_nickname_colors = config.getboolean('Utility', 'generate_nickname_colors', fallback=True)
-            self.minimize_to_tray = config.getboolean('Utility', 'minimize_to_tray', fallback=True)
-            self.log_on = config.getboolean('Utility', 'turn_logging_on', fallback=False)
-            self.tab_complete_terminator = config.get('Utility', 'tab_complete_terminator', fallback=':')
-            self.scrollbar_bg = config.get('Utility', 'scrollbar_bg', fallback='#2a2e32')
-            self.url_color = config.get('Utility', 'url_color', fallback='#3d85c6')
+        # A missing file, section or key gives the default. A colour or font size
+        # Qt can't use is logged and replaced by its default.
+        def color(section, option, default):
+            return checked_color(config.get(section, option, fallback=default), default, option)
 
-        else:
-            self.window_bg = '#1b1e20'
-            self.window_fg = '#C0FFEE'
-            self.window_font_family = 'Courier'
-            self.window_font_size = 12
-            self.chat_bg = '#1b1e20'
-            self.chat_fg = '#C0FFEE'
-            self.chat_font_family = 'Courier'
-            self.chat_font_size = 12
-            self.entry_bg = '#1b1e20'
-            self.entry_fg = '#C0FFEE'
-            self.entry_selected_bg = '#C0FFEE'
-            self.entry_font_family = 'Courier'
-            self.entry_font_size = 12
-            self.list_bg = '#1b1e20'
-            self.list_user_fg = '#C0FFEE'
-            self.list_server_fg = '#C0FFEE'
-            self.list_channel_fg = '#C0FFEE'
-            self.list_font_family = 'Courier'
-            self.list_font_size = 12
-            self.list_channel_current_bg = 'blue'
-            self.list_channel_select_bg = 'blue'
-            self.list_channel_needwho_fg = '#a4a4a4'
-            self.list_user_away_fg = '#4c6c3b'
-            self.main_nickname_color = '#39ff14'
-            self.generate_nickname_colors = True
-            self.minimize_to_tray = True
-            self.log_on = False
-            self.tab_complete_terminator = ':'
-            self.scrollbar_bg = '#2a2e32'
-            self.url_color = '#3d85c6'
+        def size(section, option, default=12):
+            return checked_font_size(config.get(section, option, fallback=default), default, option)
+
+        self.window_bg = color('Chat', 'window_bg', '#1b1e20')
+        self.window_fg = color('Chat', 'window_fg', '#C0FFEE')
+        self.window_font_family = config.get('Chat', 'window_font_family', fallback='Courier')
+        self.window_font_size = size('Chat', 'window_font_size')
+        self.chat_bg = color('Chat', 'chat_bg', '#1b1e20')
+        self.chat_fg = color('Chat', 'chat_fg', '#C0FFEE')
+        self.chat_font_family = config.get('Chat', 'chat_font_family', fallback='Courier')
+        self.chat_font_size = size('Chat', 'chat_font_size')
+        self.entry_bg = color('Entry', 'entry_bg', '#1b1e20')
+        self.entry_fg = color('Entry', 'entry_fg', '#C0FFEE')
+        self.entry_selected_bg = color('Entry', 'entry_selected_bg', '#C0FFEE')
+        self.entry_font_family = config.get('Entry', 'entry_font_family', fallback='Courier')
+        self.entry_font_size = size('Entry', 'entry_font_size')
+        self.list_bg = color('Lists', 'list_bg', '#1b1e20')
+        self.list_server_fg = color('Lists', 'list_server_fg', '#C0FFEE')
+        self.list_channel_fg = color('Lists', 'list_channel_fg', '#C0FFEE')
+        self.list_font_family = config.get('Lists', 'list_font_family', fallback='Courier')
+        self.list_font_size = size('Lists', 'list_font_size')
+        self.list_channel_current_bg = color('Lists', 'list_channel_current_bg', 'blue')
+        self.list_channel_select_bg = color('Lists', 'list_channel_select_bg', 'blue')
+        self.list_channel_needwho_fg = color('Lists', 'list_channel_needwho_fg', '#a4a4a4')
+        self.list_user_fg = color('Lists', 'list_user_fg', '#C0FFEE')
+        self.list_user_away_fg = color('Lists', 'list_user_away_fg', '#4c6c3b')
+        self.main_nickname_color = color('Utility', 'main_nickname_color', '#39ff14')
+        self.generate_nickname_colors = config.getboolean('Utility', 'generate_nickname_colors', fallback=True)
+        self.minimize_to_tray = config.getboolean('Utility', 'minimize_to_tray', fallback=True)
+        self.log_on = config.getboolean('Utility', 'turn_logging_on', fallback=False)
+        self.tab_complete_terminator = config.get('Utility', 'tab_complete_terminator', fallback=':')
+        self.scrollbar_bg = color('Utility', 'scrollbar_bg', '#2a2e32')
+        self.url_color = color('Utility', 'url_color', '#3d85c6')
 
     def init_layout(self):
 
@@ -496,7 +473,7 @@ class RudeGui(QWidget):
 
     def set_gui_theme(self):  # Apply GUI theme settings
         # Set Chat Font
-        chat_font = QFont(self.chat_font_family, int(self.chat_font_size))
+        chat_font = QFont(self.chat_font_family, self.chat_font_size)
         self.chat_box.setFont(chat_font)
 
         # Apply Topic Label Theme
@@ -1824,10 +1801,7 @@ class RudeGui(QWidget):
             try:
                 fmt = QTextCharFormat()
                 fmt.setFontFamily(self.chat_font_family)
-                try:
-                    fmt.setFontPointSize(int(self.chat_font_size))
-                except ValueError:
-                    pass
+                fmt.setFontPointSize(self.chat_font_size)
 
                 if attr["bold"]:
                     fmt.setFontWeight(QFont.Weight.Bold) 

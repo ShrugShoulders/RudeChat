@@ -89,9 +89,11 @@ Step-by-step setup is in [SASL setup](#sasl-setup), [NickServ setup](#nickserv-s
 
 ## `gui_config.ini` keys
 
-`RudeGui.read_config` (`rude_gui.py` lines 259 to 327) reads the file. If the file doesn't exist, it sets the same defaults directly. The sections are `[Chat]`, `[Entry]`, `[Lists]` and `[Utility]`. The README documents `[GUI]` and `[WIDGETS]` instead. See [Mismatches with the README](#mismatches-with-the-readme).
+`RudeGui.read_config` (`rude_gui.py` lines 259 to 327) reads the file. If the file, a section or a key is missing, the default in the code is used. The sections are `[Chat]`, `[Entry]`, `[Lists]` and `[Utility]`. The README documents `[GUI]` and `[WIDGETS]` instead. See [Mismatches with the README](#mismatches-with-the-readme).
 
 Colour values go to Qt style sheets and `QColor`, so any CSS-style name or `#rrggbb` value works. Font sizes go into style sheets as pixels.
+
+Values are checked when the file is read (`checked_color` and `checked_font_size` in [`Util/config_values.py`](../src/rudechat4/Util/config_values.py)). A colour Qt can't parse, such as `#ff00zz`, or a font size that isn't a whole number from 4 to 96, is replaced by its default and one warning naming the key goes to `RudeChat4.log`. Without the check Qt would draw an unreadable colour as black with no error. Valid colours are used as written.
 
 ### `[Chat]`
 
@@ -149,7 +151,7 @@ Colour values go to Qt style sheets and `QColor`, so any CSS-style name or `#rrg
 | --- | --- | --- |
 | `GUI/rude_shutdown.py:20` | `[Chat] window_bg`, `window_fg` | Same defaults as above.
 
-When the file is missing entirely, `rude_gui.py` lines 298 to 327 set the same values as the fallbacks. The shipped `gui_config.ini` differs from both in one key: `entry_bg` is `#2a2e32` there and `#1b1e20` in the code.
+When the file is missing entirely, every key takes the default from `read_config`. The shipped `gui_config.ini` differs from both in one key: `entry_bg` is `#2a2e32` there and `#1b1e20` in the code.
 
 ## SASL setup
 
@@ -176,7 +178,7 @@ Use the nickname you registered. The `IDENTIFY` line uses the client's current n
 2. Set `use_auto_join = False`. The bouncer already knows your channels, and this flag puts the client in "collect and replay" mode. With `use_auto_join = True` the client sends its own `JOIN` lines as well.
 3. On connect the client sends `PASS <znc_password>` first, then `NICK` and `USER` with `znc_user`. The code sends `znc_password` exactly as written. ZNC's own convention for several networks is `user/network:password`. That string has to go in `znc_password`, because the client doesn't build it. This convention comes from ZNC, not from RudeChat's code.
 4. The client queues topics, name lists and replayed messages until the stream goes quiet for 0.3 seconds, or 60 seconds pass, then processes them in one batch and prints "Syncing with ZNC" and "Processing Tokens". With `use_auto_join = False` the client doesn't send its own `JOIN` lines, so what you see depends on what ZNC replays.
-5. Reconnect waits 5 seconds for ZNC and 15 seconds for other servers, up to 5 tries (`reconnect`, line 886).
+5. Reconnect waits 5 seconds for ZNC and 15 seconds for other servers before the first try, doubles the wait after each failure, and gives up after 5 tries (`reconnect`).
 6. NickServ identification at numeric 376 is skipped when `znc_connection` is true. Let ZNC's own modules identify you.
 
 ## The config editor windows
@@ -188,11 +190,11 @@ Both editors are `QScrollArea` forms built from a label map.
 
 How they work:
 
-- **Label map.** Each key maps to a label and a widget type: `bool` (checkbox), `string` (line edit), `password` (line edit with hidden text), `port` (whole number 1 to 65535), `minutes` (whole number 1 to 1440), `int` (line edit with a two-digit mask, used for font sizes), `color` (`RudeColorOption`, a line edit plus a colour picker) and `channels` (a button that opens `ChannelExp`, the list editor for `auto_join_channels`).
+- **Label map.** Each key maps to a label and a widget type: `bool` (checkbox), `string` (line edit), `password` (line edit with hidden text), `port` (whole number 1 to 65535), `minutes` (whole number 1 to 1440), `int` (line edit with a two-digit mask, used for font sizes, which must be 4 to 96), `color` (`RudeColorOption`, a line edit plus a colour picker) and `channels` (a button that opens `ChannelExp`, the list editor for `auto_join_channels`).
 - **Every known key is shown.** The server editor lists all keys from its label map, in groups: Connection, Authentication, ZNC, Channels, Display, Notifications, Behaviour and Logging. If your file lacks a key, the field shows the template's value (blank for credentials and channels) and saving writes it into the file. The GUI editor still shows only the keys already in `gui_config.ini`.
 - **Unknown keys.** A key the editor doesn't know is shown as a plain text field in an "Other" group and is written back unchanged.
 - **Dependent fields.** A field is greyed out while its checkbox is off: the NickServ password with `use_nickserv_auth`, the SASL fields with `sasl_enabled`, the ZNC fields with `znc_connection`, `auto_join_channels` with `use_auto_join`, `ignore_cert` with `ssl_enabled` and `auto_away_minutes` with `use_auto_away`. The values are still saved.
-- **Validation.** A port or minutes value that isn't a whole number in range shows a message and nothing is saved. Other save failures also show a message instead of only writing to the log.
+- **Validation.** A port or minutes value that isn't a whole number in range, a font size outside 4 to 96, or a colour Qt can't parse shows a message and nothing is saved. Other save failures also show a message instead of only writing to the log.
 - **Saving.** `save_config` builds a new `ConfigParser` from the widgets, so comments and key order from your hand-edited file are lost. Booleans are written as `True` or `False`. A file with password fields is created readable by its owner only (mode 0600).
 - **Server name unchanged: update the file.** The values go back into the file you opened, whatever it is called.
 - **Server name changed: create a new file.** The values are written to `<new name, lowercase>.rudeserver` in the same folder, and the file you opened stays as it was. This is how you add another server config. The name can't be empty, start with a dot, or contain spaces or any of `\ / : * ? " < > |`. If that file already exists, nothing is saved.

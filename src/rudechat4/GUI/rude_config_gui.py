@@ -9,6 +9,7 @@ from rudechat4.Components.rude_color_option import RudeColorOption
 from rudechat4.GUI.channel_expand import ChannelExp
 
 from rudechat4.Util.rude_logger import configure_logging
+from rudechat4.Util.config_values import FONT_SIZE_RANGE
 
 class RudeConfigGui(QScrollArea):
     def __init__(self, parent, config_file, close_callback):
@@ -195,6 +196,19 @@ class RudeConfigGui(QScrollArea):
                         value = str(entry.isChecked())
                     case 'channels':
                         value = self.channels
+                    case 'color':
+                        value = entry.text().strip()
+                        if not QColor(value).isValid():
+                            QMessageBox.warning(self, "Invalid Colour",
+                                                f"'{label_text}' isn't a colour Qt understands. Use a name such as blue or a hex value such as #1b1e20.\n\nNothing was saved.")
+                            return
+                    case 'int':
+                        value = entry.text().strip()
+                        low, high = FONT_SIZE_RANGE
+                        if not (value.isdigit() and low <= int(value) <= high):
+                            QMessageBox.warning(self, "Invalid Value",
+                                                f"'{label_text}' must be a whole number from {low} to {high}.\n\nNothing was saved.")
+                            return
                     case 'port' | 'minutes':
                         low, high = self.NUMBER_RANGES[kind]
                         if not entry.hasAcceptableInput():

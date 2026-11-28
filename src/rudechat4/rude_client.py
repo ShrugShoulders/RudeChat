@@ -96,6 +96,7 @@ class RudeChatClient:
         self.whois_gathering_complete = False
         self.is_connected = False
         self.disconnect_requested = False
+        self.reconnecting = False  # True while reconnect() is working, so /disconnect can still stop it
         self.delete_lock_files()
         self.loop = asyncio.get_event_loop()
         self.time_zone = get_localzone()
@@ -1003,41 +1004,59 @@ class RudeChatClient:
         self.update_gui_channel_list()
 
     async def reconnect(self, config_file):
+        """Try to reconnect after a lost connection, then give up.
+
+        Waits a growing delay between attempts (15 s, 30 s, 60 s... or 5 s, 10 s... for ZNC,
+        capped at 5 minutes). If every attempt fails it stops this client's loops and tells the
+        user to run /connect, instead of retrying forever. /disconnect and /connect can
+        interrupt it at any time, because ``reconnecting`` is true while it runs.
+        """
         disconnected_server = self.grab_server_name(config_file)
         MAX_RETRIES = 5
-        RETRY_DELAY = 15 if not self.znc_connection else 5
-        retries = 0
+        MAX_DELAY = 300
+        delay = 15 if not self.znc_connection else 5
         if self.disconnect_requested:
             return
 
-        self.add_server_message(f"****Resetting State\n")
-        self.is_connected = False
-        self.reset_state()
-        self.gui.insert_text_widget(f"You have been \x0304DISCONNECTED\x0F Auto Reconnecting In Progress\x0303... in {RETRY_DELAY} seconds\x0F \n")
-        self.add_server_message(f"You have been \x0304DISCONNECTED\x0F Auto Reconnecting In Progress\x0303... in {RETRY_DELAY} seconds\x0F \n")
+        self.reconnecting = True
+        try:
+            self.add_server_message(f"****Resetting State\n")
+            self.is_connected = False
+            self.reset_state()
+            notice = f"You have been \x0304DISCONNECTED\x0F Auto Reconnecting In Progress\x0303... in {delay} seconds\x0F \n"
+            if self.gui.irc_client is self:
+                self.gui.insert_text_widget(notice)
+            self.add_server_message(notice)
 
-        while retries < MAX_RETRIES:
-            retries += 1
-            try:
-                self.add_server_message(f"****Server {disconnected_server} Disconnected\n")
-                self.add_server_message(f"****Giving Time For Ping TimeOut: {RETRY_DELAY} seconds\n")
-                await asyncio.sleep(RETRY_DELAY)
+            for attempt in range(1, MAX_RETRIES + 1):
+                try:
+                    self.add_server_message(f"****Server {disconnected_server} Disconnected\n")
+                    self.add_server_message(f"****Attempt {attempt} of {MAX_RETRIES} in {delay} seconds\n")
+                    await asyncio.sleep(delay)
 
-                self.add_server_message("****Attempt Connection\n")
-                await self.connect(config_file)
-                self.replace_dms_in_gui()
-                self.is_connected = True
-                self.loop_running = True
-                self.add_server_message(f"****Connected: {self.loop_running}\n")
-                self.gui.select_first_server()
-                return
+                    await self.connect(config_file)
+                    self.replace_dms_in_gui()
+                    self.is_connected = True
+                    self.loop_running = True
+                    self.add_server_message(f"****Connected: {self.loop_running}\n")
+                    self.gui.select_first_server()
+                    return True
 
-            except Exception as e:
-                logging.error(f"Failed to reconnect ({retries}/{MAX_RETRIES}): {e}. Retrying in {RETRY_DELAY} seconds.")
-                await asyncio.sleep(RETRY_DELAY)
+                except Exception as e:
+                    logging.error(f"Failed to reconnect ({attempt}/{MAX_RETRIES}): {e}")
+                    delay = min(delay * 2, MAX_DELAY)
 
-        if self.log_on:
-            logging.info(f"Failed to reconnect ({retries}/{MAX_RETRIES}): Retrying in {RETRY_DELAY} seconds.")
+            # Every attempt failed. Stop this client's loops and leave the retry to the user.
+            logging.error(f"Giving up reconnecting to {disconnected_server} after {MAX_RETRIES} attempts.")
+            message = f"Could not reconnect to {disconnected_server} after {MAX_RETRIES} attempts. Type /connect {disconnected_server} to try again.\n"
+            self.add_server_message(message)
+            if self.gui.irc_client is self:
+                self.gui.insert_text_widget(message)
+            self.is_connected = False
+            await self.shutdown_connection()
+            return False
+        finally:
+            self.reconnecting = False
 
     async def away_watcher(self):
         while self.loop_running:
@@ -2570,7 +2589,7 @@ class RudeChatClient:
             if matching_key:
                 client = self.gui.clients.get(matching_key)
                 if client:
-                    if not client.is_connected:
+                    if not client.is_connected and not client.reconnecting:
                         self.gui.insert_text_widget(f"You're not connected to: {client.server_name}\n")
                         return
                     else:

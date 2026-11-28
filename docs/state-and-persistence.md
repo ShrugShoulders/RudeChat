@@ -249,11 +249,11 @@ A freshly loaded history file is not trimmed until the first `auto_trim` tick, 1
 ### Connection drops
 
 1. `handle_incoming_message` sees EOF, an `OSError` or a 256 s read timeout. It sends `QUIT` and awaits `reconnect(config_file)`.
-2. `reconnect` returns at once if `disconnect_requested` is set. Otherwise it writes notices to the server view, calls `reset_state`, and tries up to 5 times. Each attempt waits 15 s first (5 s for ZNC), then runs `connect`, which opens the socket, registers and waits for the welcome sequence.
+2. `reconnect` returns at once if `disconnect_requested` is set. Otherwise it writes notices to the server view, calls `reset_state`, and tries up to 5 times. Each attempt waits first (15 s, doubling after each failure, up to 300 s; 5 s to start for ZNC), then runs `connect`, which opens the socket, registers and waits for the welcome sequence.
 3. `reconnect` sets `is_connected = False` while it works. On success it calls `replace_dms_in_gui`, sets `is_connected` and `loop_running` to true and reselects the first server in the list. `connect_to_server` closes the old socket first, and raises `ConnectionError` (after printing the reason) if the new connection fails, which counts as a failed attempt.
 4. Channels return through `automatic_join`, which uses `auto_join_channels` only. A channel you joined by hand is not rejoined, except that ZNC replays its own.
 5. The background tasks are not recreated. They kept running through the drop. The WHO sweep and `the_worker` already finished, so they do not run again. This path was traced, not run.
-6. After 5 failures `reconnect` returns. The read loop finds no reader (`None`), treats that as a lost connection and starts another reconnect round, so it retries until you disconnect.
+6. After 5 failures `reconnect` prints "Could not reconnect ... Type /connect <server> to try again", stops this client's loops and closes its socket. `reconnecting` is true throughout, so `/disconnect` can interrupt it.
 
 The old `writer` is closed by `close_connection` before each new connection.
 
