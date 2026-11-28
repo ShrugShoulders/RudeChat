@@ -260,7 +260,7 @@ class RudeGui(QWidget):
     def read_config(self):
         config_file = os.path.join(G_CONFIG_DIR, 'gui_config.ini')
 
-        config = configparser.ConfigParser()
+        config = configparser.ConfigParser(interpolation=None)
         if os.path.exists(config_file):
             config.read(config_file)
 
@@ -1237,9 +1237,7 @@ class RudeGui(QWidget):
 
         def on_config_change(event):
             selected_config_file = selected_config_file_var.currentText()
-            config_window.config_file = os.path.join(G_CONFIG_DIR, selected_config_file)
-            config_window.config.read(config_window.config_file)
-            config_window.reload_channels()
+            config_window.load_file(os.path.join(G_CONFIG_DIR, selected_config_file))
 
         # Instruction label
         instruction_label = QLabel("To create a new config file change the Server Name, then change the data in the fields to match the new server, when apply is clicked the file is saved. Any newly added server(s) connects automatically. Please do not use spaces or periods in server names, you'll have a bad time.")

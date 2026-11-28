@@ -32,7 +32,7 @@ class FirstRun:
         config_file = os.path.join(G_CONFIG_DIR, 'gui_config.ini')
 
         if os.path.exists(config_file):
-            color_config = configparser.ConfigParser()
+            color_config = configparser.ConfigParser(interpolation=None)
             color_config.read(config_file)
 
             self.bg_color = color_config.get('GUI', 'window_bg', fallback='black')
@@ -82,9 +82,7 @@ class FirstRun:
 
         def on_config_change():
             selected_config_file = selected_config_file_var.currentText()
-            config_window.config_file = os.path.join(G_CONFIG_DIR, selected_config_file)
-            config_window.config.read(config_window.config_file)
-            config_window.create_widgets()
+            config_window.load_file(os.path.join(G_CONFIG_DIR, selected_config_file))
 
         instruction_label = QLabel("To create a new config file change the Server Name, then change the data in the fields to match the new server, when apply is clicked the file is saved. Any newly added server(s) connects automatically. Please do not use spaces or periods in server names, you'll have a bad time.")
         instruction_label.setWordWrap(True)

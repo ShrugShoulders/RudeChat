@@ -37,7 +37,7 @@ def server_default(option):
 
 def layered_server_config(config_file):
     """Read a server config with the template's behaviour options as the base layer."""
-    config = configparser.ConfigParser()
+    config = configparser.ConfigParser(interpolation=None)
     base = {k: v for k, v in default_server_options().items() if k not in NO_DEFAULT_OPTIONS}
     config.read_dict({'IRC': base})
     config.read(config_file)

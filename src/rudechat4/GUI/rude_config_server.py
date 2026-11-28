@@ -43,8 +43,7 @@ class RudeConfigServer(RudeConfigGui):
         self.defaults = {k: ('' if k in self.BLANK_BY_DEFAULT else v) for k, v in default_server_options().items()}
         self.dependencies = dict(self.DEPENDENCIES)
 
-        if not self.config.has_section('IRC'):
-            self.config.add_section('IRC')
+        self.prepare_config()
 
         self.label_map = {
             'server_name': ['Server Name', 'string'],
@@ -87,8 +86,13 @@ class RudeConfigServer(RudeConfigGui):
         }
 
         configure_logging()
-        self.entries = {}
-        self.labels = {}
+        self.reload_channels()
+
+    def prepare_config(self):
+        if not self.config.has_section('IRC'):
+            self.config.add_section('IRC')
+
+    def rebuild(self):
         self.reload_channels()
 
     def field_groups(self):
@@ -111,12 +115,5 @@ class RudeConfigServer(RudeConfigGui):
 
     def reload_channels(self):
         self.channels = self.option_value('IRC', 'auto_join_channels')
-
-        # Remove every group box from an earlier build before drawing again.
-        layout = self.widget.layout
-        while layout.count():
-            item = layout.takeAt(0)
-            if item.widget():
-                item.widget().setParent(None)
 
         self.create_widgets()

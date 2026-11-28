@@ -584,7 +584,7 @@ class RudeChatClient:
                                 for token in TOPICTOKENS:
                                     self.bprtcl_topic(token)
                                 for tokens in NAMESTOKENS:
-                                    self.prtcl_366(tokens)
+                                    self.prtcl_353(tokens) if tokens.command == '353' else self.prtcl_366(tokens)
                                 await process_PRIVMSG_tokens(PRIVMSGTOKENS)
                                 return
 

@@ -27,7 +27,7 @@ class RudeConfigGui(QScrollArea):
 
         self.parent().setFixedSize(450, 500)
 
-        self.config = configparser.ConfigParser()
+        self.config = configparser.ConfigParser(interpolation=None)
         self.config.read(config_file)
 
         self.defaults = {}      # option -> text shown when the file has no value for it
@@ -93,7 +93,34 @@ class RudeConfigGui(QScrollArea):
         """(label, kind) for an option. An option the editor doesn't know is shown as plain text."""
         return self.label_map.get(option, [option, 'string'])
 
+    def clear_widgets(self):
+        """Remove every group box and forget every field from an earlier build."""
+        layout = self.widget.layout
+        while layout.count():
+            item = layout.takeAt(0)
+            widget = item.widget()
+            if widget:
+                widget.setParent(None)
+                widget.deleteLater()
+        self.entries = {}
+        self.labels = {}
+
+    def prepare_config(self):
+        """Hook for subclasses to adjust ``self.config`` after a file is read."""
+
+    def rebuild(self):
+        self.create_widgets()
+
+    def load_file(self, config_file):
+        """Show another file. A fresh parser is used so nothing from the previous file carries over."""
+        self.config = configparser.ConfigParser(interpolation=None)
+        self.config.read(config_file)
+        self.config_file = config_file
+        self.prepare_config()
+        self.rebuild()
+
     def create_widgets(self):
+        self.clear_widgets()
         for title, section, options in self.field_groups():
             row_count = 0  # Track row number for grid positioning
             section_frame = QGroupBox(title)
@@ -187,7 +214,7 @@ class RudeConfigGui(QScrollArea):
     def save_config(self):
         try:
             # Create a new configuration object
-            new_config = configparser.ConfigParser()
+            new_config = configparser.ConfigParser(interpolation=None)
 
             for (section, option), entry in self.entries.items():
                 label_text, kind = self.option_info(option)
