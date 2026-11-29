@@ -44,6 +44,7 @@ Attributes below are created in `RudeChatClient.__init__` ([`rude_client.py`](..
 | Attribute | Meaning | Written by | Read by |
 | --- | --- | --- | --- |
 | `is_connected` | The GUI thinks this client is connected | `create_tasks` sets it before `connect()` runs. `disconnect` clears it. | `client_connect`, `join_channel`, `disconnect` |
+| `connecting` | A connect attempt is in progress for this client | `create_tasks` sets it for the whole attempt and clears it in a `finally` | `create_tasks`, which refuses a second `/connect` with "Already connecting to this server" instead of opening a second socket |
 | `disconnect_requested` | The user asked to disconnect | `disconnect` sets it. `client_connect` clears it. | `reconnect` |
 | `loop_running` | Shared on/off switch for every background loop | `disconnect`, `spec_quit`, `tray_quit`, `/quit`, each task's `CancelledError` handler, `reconnect`, `client_connect` | Every `while self.loop_running` loop |
 | `isupport_flag` | A `005` line was seen during registration | `_await_welcome_message` | The same function |
@@ -244,12 +245,12 @@ A freshly loaded history file is not trimmed until the first `auto_trim` tick, 1
 
 ### `reset_state`
 
-`reset_state` ([line 853](../src/rudechat4/rude_client.py#L853)) clears `motd_dict`, `joined_channels`, `motd_lines`, `channel_users`, `user_modes`, `mode_to_symbol`, `whois_data`, `whois_executed` and the GUI's shared `download_channel_list`. It leaves everything else, including `channel_messages`, `dm_list`, `detached_channels`, `cap_who_for_chan`, `who_user_data`, `away_users_dict`, `highlighted_channels`, `mentions`, `account_cache`, the capability flags and the `*_complete` flags.
+`reset_state` ([line 853](../src/rudechat4/rude_client.py#L853)) clears `motd_dict`, `joined_channels`, `motd_lines`, `channel_users`, `user_modes`, `mode_to_symbol`, `whois_data`, `whois_executed`, `who_user_data`, `away_users_dict` and the GUI's shared `download_channel_list`. It removes channel names from `cap_who_for_chan` (non-channel entries stay) and sets `who_for_chan_complete` and `whois_gathering_complete` to false. It leaves everything else, including `channel_messages`, `dm_list`, `detached_channels`, `highlighted_channels`, `mentions`, `account_cache` and the capability flags. `reconnect` then calls `restart_who_tasks`, which starts `auto_who` and `el_worker` again when they have finished. After `/disconnect` and `/connect`, `create_tasks` starts every task fresh.
 
 ### Connection drops
 
 1. `handle_incoming_message` sees EOF, an `OSError` or a 256 s read timeout. It sends `QUIT` and awaits `reconnect(config_file)`.
-2. `reconnect` returns at once if `disconnect_requested` is set. Otherwise it writes notices to the server view, calls `reset_state`, and tries up to 5 times. Each attempt waits first (15 s, doubling after each failure, up to 300 s; 5 s to start for ZNC), then runs `connect`, which opens the socket, registers and waits for the welcome sequence.
+2. `reconnect` returns at once if `disconnect_requested` is set. Otherwise it writes notices to the server view, calls `reset_state`, and tries up to 5 times (after a success it calls `restart_who_tasks`). Each attempt waits first (15 s, doubling after each failure, up to 300 s; 5 s to start for ZNC), then runs `connect`, which opens the socket, registers and waits for the welcome sequence.
 3. `reconnect` sets `is_connected = False` while it works. On success it calls `replace_dms_in_gui`, sets `is_connected` and `loop_running` to true and reselects the first server in the list. `connect_to_server` closes the old socket first, and raises `ConnectionError` (after printing the reason) if the new connection fails, which counts as a failed attempt.
 4. Channels return through `automatic_join`, which uses `auto_join_channels` only. A channel you joined by hand is not rejoined, except that ZNC replays its own.
 5. The background tasks are not recreated. They kept running through the drop. The WHO sweep and `the_worker` already finished, so they do not run again. This path was traced, not run.
@@ -269,7 +270,7 @@ The old `writer` is closed by `close_connection` before each new connection.
 | --- | --- |
 | Close the window, `minimize_to_tray` on (the default) | `Window.closeEvent` ignores the close and calls `send_to_tray`. Nothing is saved or stopped. |
 | Tray menu Quit | `quit_from_tray` restores the window and runs `tray_quit`: sets `minimize_to_tray = False`, removes bang channels, saves history for the current client only, sends `QUIT :Client Quit` for every client, sets `loop_running = False`, then calls `client_shutdown`. |
-| `/quit [message]` | Same as the tray path, plus `stop_async_loop`, which cancels every task in the loop except `on_enter_key` and `quit_client_task`. |
+| `/quit [message]` | Same as the tray path, plus `stop_async_loop`, which cancels every task in the loop except `on_enter_key`, `quit_client_task` and the calling task, so a `/quit` from a pop-out reaches `client_shutdown`. |
 | `client_shutdown` | Shows the goodbye window, runs `quit_clients` (each client's `spec_quit`: remove bang channels, send `QUIT :RudeChat4`, set `loop_running = False`, `stop_async_loop`), then 2 s later `destroy_client` closes the main window. Each client therefore sends two `QUIT` lines on the tray and `/quit` paths. |
 | Close the window, `minimize_to_tray` off | `closeEvent` calls `on_app_exit`, which schedules `save_channel_messages` for every client with `create_task` and accepts the close. It sends no `QUIT`, does not remove bang channels and does not stop tasks. |
 | Signal or kill | No handler exists in the code. |

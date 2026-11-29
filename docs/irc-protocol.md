@@ -75,6 +75,8 @@ The client does not send `CAP END` itself at this point. `CAP END` comes later f
 `_await_welcome_message` is a long `match tokens.command` block with its own state flags: `received_001`, `motd_received`, `sasl_authenticated`, `logged_in` (set by numeric 900), `nickserv_sent`, `znc_connected`, plus counters for 366 and topic replies. It reuses the `prtcl_*` handlers from the steady-state loop for most commands. Three things set it apart:
 
 - It reads with `await self.reader.read(4096)` and no timeout. The 60 second `MAX_WAIT_TIME` and the 0.30 second ZNC quiet period are only checked after a read returns, so a silent server can leave it waiting.
+- If no `001` has arrived when the 60 second `MAX_WAIT_TIME` passes, it raises `ConnectionError`. `connect` fails, so `create_tasks` and `reconnect` don't set `is_connected` and don't start the loops. Once `001` has arrived, hitting the cap still joins anyway.
+- A blank or malformed line (`tokenise` raises `IndexError` or `ValueError`) is logged and skipped, as in the main receive loop. `ERROR`, `432`, `464` and `465` end registration at once with a `ConnectionError` that names the reason (erroneous nickname, wrong server password, banned, or the server's own `ERROR` text).
 - On `001` it enables the Upload File menu action and sets the input placeholder to "Type here...".
 - Its exit conditions depend on the login mode (next sections).
 
@@ -408,7 +410,7 @@ Three read failures call `reconnect` ([line 886](../src/rudechat4/rude_client.py
 `reconnect` does this:
 
 1. Return at once if `disconnect_requested` is set.
-2. `reset_state`: clears `motd_dict`, `joined_channels`, `motd_lines`, `channel_users`, `user_modes`, `mode_to_symbol`, `whois_data`, the GUI's `/list` results and `whois_executed`. It leaves the capability flags, `who_user_data`, `account_cache` and `cap_who_for_chan` as they are.
+2. `reset_state`: clears `motd_dict`, `joined_channels`, `motd_lines`, `channel_users`, `user_modes`, `mode_to_symbol`, `whois_data`, the GUI's `/list` results and `whois_executed`. It also clears `who_user_data` and `away_users_dict`, drops channel names from `cap_who_for_chan` (direct-message and `!HELP!` style entries stay, so they're still skipped), and sets `who_for_chan_complete` and `whois_gathering_complete` back to false. It leaves the capability flags and `account_cache` as they are. After a successful reconnect, `restart_who_tasks` starts `auto_who` and `el_worker` again if they have finished, so rejoined channels are WHO'd again.
 3. Set `reconnecting` and `is_connected = False`, then print "DISCONNECTED ... Auto Reconnecting" with the delay (15 s, or 5 s in ZNC mode). The notice goes to the chat view only if this server is the one on screen.
 4. Up to 5 tries. Each one sleeps for the delay, calls `connect(config_file)` (full registration again), then `replace_dms_in_gui`, sets `is_connected` and `loop_running`, and selects the first server. After each failure the delay doubles, up to 300 s (15, 30, 60, 120, 240 s, or 5, 10, 20, 40, 80 s for ZNC).
 5. After the fifth failure it logs an error, tells the user to type `/connect <server>`, stops this client's loops and closes its socket (`shutdown_connection`). The receive loop then exits because `loop_running` is false.
@@ -422,4 +424,4 @@ Two side effects of re-registering: `joined_channels` is emptied, so the rejoin 
 
 `/disconnect <server>` ([`disconnect`](../src/rudechat4/rude_client.py#L2410)) sends `QUIT`, sets `disconnect_requested` true and `is_connected` false, then calls `shutdown_connection`, which sets `loop_running` false, cancels that client's own tasks and closes that client's own socket. It clears the ping label and calls `reset_state`. `/connect` starts everything again through `RudeGui.client_connect`, which cancels any leftover tasks first and prints the reason if the connection fails.
 
-Quitting the app (`/quit` or the tray menu) sends `QUIT` through `send_quit` or `spec_quit`, saves history, and cancels all asyncio tasks except `on_enter_key` and `quit_client_task`.
+Quitting the app (`/quit` or the tray menu) sends `QUIT` through `send_quit` or `spec_quit`, saves history, and cancels all asyncio tasks except `on_enter_key`, `quit_client_task` and the task that called it (a `/quit` typed in a pop-out runs in an unnamed task).

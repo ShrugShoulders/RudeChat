@@ -97,6 +97,7 @@ class RudeChatClient:
         self.is_connected = False
         self.disconnect_requested = False
         self.reconnecting = False  # True while reconnect() is working, so /disconnect can still stop it
+        self.connecting = False  # True while create_tasks is connecting, so a second /connect is refused
         self.delete_lock_files()
         self.loop = asyncio.get_event_loop()
         self.time_zone = get_localzone()
@@ -577,7 +578,12 @@ class RudeChatClient:
                     buffer += data.decode('UTF-8', errors='ignore')
                     while "\r\n" in buffer:
                         line, buffer = buffer.split("\r\n", 1)
-                        tokens = irctokens.tokenise(line)
+                        try:
+                            tokens = irctokens.tokenise(line)
+                        except (ValueError, IndexError) as e:
+                            # A blank or malformed line must not abort registration.
+                            logging.error(f"Skipping unparsable line during registration: {e} line: {line!r}")
+                            continue
                         if check_timeout():
                             # Timeout occurred
                             if self.znc_connection:
@@ -721,6 +727,13 @@ class RudeChatClient:
                                         await self.send_message(f'PRIVMSG NickServ :IDENTIFY {self.nickserv_password}')
                                         self.gui.insert_text_widget(f"Sent NickServ authentication.\n")
                                         nickserv_sent_at = time.time()
+                                case "ERROR" | "432" | "464" | "465":
+                                    # The server refused registration. Say why now instead of waiting out the timer.
+                                    reasons = {"432": "Erroneous nickname", "464": "Password incorrect", "465": "You are banned from this server"}
+                                    detail = " ".join(tokens.params if tokens.command == "ERROR" else tokens.params[1:]).strip()
+                                    reason = reasons.get(tokens.command, "Server closed the connection")
+                                    reason = f"{reason}: {detail}" if detail else reason
+                                    raise ConnectionError(f"Registration failed ({tokens.command}): {reason}")
                                 case "PING": await self.prtcl_PING(tokens)
                                 case "PONG": self.prtcl_PONG(tokens)
                                 case "900":
@@ -756,6 +769,10 @@ class RudeChatClient:
                 # Check for overall timeout
                 elapsed_time = asyncio.get_event_loop().time() - start_time
                 if elapsed_time > MAX_WAIT_TIME:
+                    if not got_001:
+                        # The socket opened but the server never registered us. Fail the connect
+                        # so the caller doesn't mark this client connected or start its loops.
+                        raise ConnectionError(f"No welcome message (001) from {self.server} within {MAX_WAIT_TIME} seconds")
                     self.gui.insert_text_widget("\nMaximum sync time exceeded\n")
                     if self.znc_connection:
                         await replay_znc_sync()
@@ -884,6 +901,10 @@ class RudeChatClient:
         self.highlighted_channels[self.server_name] = updated_highlighted_channels
 
     def update_gui_channel_list(self):
+        # The list belongs to the server on screen. A client joining in the background must not replace it.
+        if self.gui.irc_client is not self:
+            return
+
         # Clear existing items
         self.gui.channel_selector_list.clear()
 
@@ -923,8 +944,11 @@ class RudeChatClient:
             logging.error(f"No existing loop found")
             return
 
-        # Get all tasks in the loop, excluding some specific tasks.
-        tasks = [task for task in asyncio.all_tasks(loop) if not task.done() and task.get_name() not in ["on_enter_key", "quit_client_task"]]
+        # Cancel everything except the quit tasks and the task running this call.
+        # A /quit typed in a pop-out runs in an unnamed task, and awaiting your own cancelled task never finishes.
+        current = asyncio.current_task()
+        tasks = [task for task in asyncio.all_tasks(loop)
+                 if not task.done() and task is not current and task.get_name() not in ["on_enter_key", "quit_client_task"]]
 
         # Cancel all tasks selected tasks.
         for task in tasks:
@@ -982,6 +1006,29 @@ class RudeChatClient:
         self.gui.download_channel_list.clear()
         self.whois_executed.clear()
 
+        # Start the WHO and WHOIS passes over for the next connection. Keep the entries that are not
+        # channels (direct messages and the !HELP! style tabs), which are listed to be skipped.
+        chantypes = tuple(self.chantypes)
+        self.cap_who_for_chan[:] = [name for name in self.cap_who_for_chan if not name.startswith(chantypes)]
+        self.who_for_chan_complete = False
+        self.whois_gathering_complete = False
+        self.who_user_data.clear()
+        self.away_users_dict.clear()
+
+    def restart_who_tasks(self):
+        """Start the one-shot WHO and WHOIS tasks again after a reconnect.
+
+        They end once they have run, so a new connection needs fresh ones. A task that is still
+        running is left alone, because it will see the cleared state itself.
+        """
+        for key, coroutine_function, name in (
+            ("auto_who", self.request_who_for_all_channels, "auto_who_task"),
+            ("el_worker", self.the_worker, "la_worker"),
+        ):
+            task = self.tasks.get(key)
+            if task is None or task.done():
+                self.tasks[key] = asyncio.create_task(coroutine_function(), name=name)
+
     def grab_server_name(self, config_file):
         if sys.platform.startswith('win'):
             split_config = config_file.split("\\")
@@ -1038,6 +1085,7 @@ class RudeChatClient:
                     self.replace_dms_in_gui()
                     self.is_connected = True
                     self.loop_running = True
+                    self.restart_who_tasks()
                     self.add_server_message(f"****Connected: {self.loop_running}\n")
                     self.gui.select_first_server()
                     return True

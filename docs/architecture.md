@@ -23,7 +23,7 @@ __main__.py            Qt app, main window, event loop bridge
 3. `FirstRun` checks `first_run.txt`. If the setup hasn't been done, it opens the server config window.
 4. A new asyncio event loop is created and set as current. Python 3.14 no longer creates one implicitly.
 5. `Window` (a `QMainWindow`) and `RudeGui` are built, and the GUI becomes the central widget.
-6. `initialize_clients(gui)` is scheduled on the loop. It finds every `*.rudeserver` file in the config folder, sorted by name, and calls `gui.init_client_with_config()` for each one. A failure on one server is logged and the next server still connects.
+6. `initialize_clients(gui)` is scheduled on the loop. It finds every `*.rudeserver` file in the config folder, sorted by name, and calls `gui.init_client_with_config(..., wait=False)` for each one. Each client is read and added to the GUI in turn, but its connect runs as a background task (`startup_connects`), so an unreachable server delays no other. A failure on one server is logged and the next server still connects.
 7. The Qt event loop starts with `app.exec()`.
 
 ## Qt and asyncio on one thread

@@ -571,6 +571,7 @@ class RudeGui(QWidget):
     def set_misc_variables(self):
         self.nickname_colors = self.load_nickname_colors()
         self.clients = {}
+        self.startup_connects = set()  # background connect tasks started at launch
         self.channel_topics = {}
         self.entry_history = []
         self.popped_out_channels = {}
@@ -703,7 +704,12 @@ class RudeGui(QWidget):
         
         self.select_first_server()
 
-    async def init_client_with_config(self, config_file, fallback_server_name):
+    async def init_client_with_config(self, config_file, fallback_server_name, wait=True):
+        """Create a client from a config file, add it to the GUI and connect it if auto-connect is on.
+
+        With ``wait=False`` the connect runs in the background, so the caller can add the next
+        server straight away instead of waiting for this one's connect to finish or time out.
+        """
         irc_client = None
         try:
             irc_client = RudeChatClient(self.chat_box, self.text_field, self.master, self)
@@ -736,14 +742,30 @@ class RudeGui(QWidget):
         if not irc_client.auto_connect_to_networks:
             return
 
-        else:
+        if wait:
             await self.create_tasks(irc_client, config_file)
+        else:
+            task = asyncio.create_task(self.create_tasks(irc_client, config_file), name=f"startup_connect_{irc_client.server_name}")
+            self.startup_connects.add(task)  # keep a reference so the task isn't garbage collected
+            task.add_done_callback(self.startup_connects.discard)
+            return
 
         if self.log_on:
             logging.info("Finished Creating Client Tasks.")
             logging.info("Client initializing completed.")
 
     async def create_tasks(self, irc_client, config_file):
+        """Connect one client and start its loops. Only one attempt per client may run at a time."""
+        if irc_client.connecting:
+            irc_client.add_server_message("Already connecting to this server, please wait.\n")
+            return False
+        irc_client.connecting = True
+        try:
+            return await self._create_tasks(irc_client, config_file)
+        finally:
+            irc_client.connecting = False
+
+    async def _create_tasks(self, irc_client, config_file):
         # Make sure no loops from an earlier connection are still alive for this client.
         await irc_client.cancel_client_tasks()
         irc_client.disconnect_requested = False

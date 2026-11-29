@@ -8,8 +8,9 @@ async def initialize_clients(app):
     """Start a client for every ``.rudeserver`` file in the config folder.
 
         Files are processed in sorted order and named ``Server_1``, ``Server_2``
-        and so on as a fallback name. A failure on one server is printed and the
-        next server is still tried. When at least one server was added, the first
+        and so on as a fallback name. Each server is added to the GUI in turn, but its
+        connect runs in the background, so a slow or unreachable server delays no other.
+        A failure on one server is logged and the next server is still tried. When at least one server was added, the first
         one is selected in the GUI.
 
         Args:
@@ -25,12 +26,11 @@ async def initialize_clients(app):
 
     for i, config_file in enumerate(config_files):
         try:
-            await app.init_client_with_config(config_file, f'Server_{i+1}')
+            await app.init_client_with_config(config_file, f'Server_{i+1}', wait=False)
         except OSError as e:
             logging.error(f"An unexpected OS error occurred: {str(e)}")
         except Exception as e:
             logging.error(f"Failed to connect to Server_{i+1} due to {e}. Proceeding to the next server.")
 
-    # Update the Listbox with the new list of servers
-    if app.server_selector_box.count() > 0:
-        app.on_server_change(None)
+    # Make sure the first server in the list is the one selected and shown.
+    app.select_first_server()
