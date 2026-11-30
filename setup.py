@@ -43,6 +43,7 @@ setup(
         'emoji',
         'PyQt6',
         'requests',
+        'pyobjc-core; sys_platform == "darwin"',
     ],
     classifiers=[
         "Programming Language :: Python :: 3",

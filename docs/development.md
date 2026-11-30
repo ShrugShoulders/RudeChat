@@ -20,7 +20,7 @@ pip install -r requirements.txt
 PYTHONPATH=src python -m rudechat4
 ```
 
-On macOS, `shared_imports.py` runs `from objc import lookUpClass` at import time. `requirements.txt` doesn't list a package that provides `objc`. If the import fails, `pip install pyobjc-core` should provide it.
+On macOS, `shared_imports.py` runs `from objc import lookUpClass` at import time. `requirements.txt` lists `pyobjc-core` for macOS, which provides `objc`. If the import fails, run `pip install pyobjc-core`.
 
 ### Linux
 

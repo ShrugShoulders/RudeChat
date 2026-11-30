@@ -37,7 +37,7 @@ Packaging differences worth knowing:
 - `pyproject.toml` lists `packages = ["rudechat4"]` only. `setup.py` uses `find_namespace_packages(where='src')`. Which list setuptools ends up using when both exist isn't something the files settle. The `package-data` globs in `pyproject.toml` (`GUI/*`, `Client/*`, `Components/*`, `Util/*`, `Resources/*/*` and so on) cover the subfolders either way.
 - `pyproject.toml` has no `dependencies` field. `setup.py` has `install_requires`. The README tells you to install `requirements.txt` first, which sidesteps the question.
 - `requirements.txt` includes `pyinstaller`, which is a build tool. A plain developer install pulls it in too. This is here for GitHub Workflows to build with.
-- On macOS, `shared_imports.py` imports `objc`. Neither dependency list names a package that provides it (`pyobjc-core` does, which is outside knowledge, not something in this repo). The py2app build probably brings it in, but I couldn't verify that from the files.
+- On macOS, `shared_imports.py` imports `objc`, which `pyobjc-core` provides. `requirements.txt`, `setup.py` and `pyproject.toml` list `pyobjc-core` with the marker `sys_platform == 'darwin'`, so other systems skip it. Without it, a PyInstaller build starts and closes at once, because `--windowed` shows no error.
 
 ### macOS app with py2app
 
@@ -97,6 +97,7 @@ The workflow in [`build-installers.yml`](../.github/workflows/build-installers.y
 How each package is made:
 
 - **macOS `.dmg`:** `hdiutil create` wraps `dist/rudechat.app` into `release/rudechat-macOS.dmg`. No signing step.
+- **Smoke test:** in `build-standard`, after the PyInstaller step and before packaging, `.github/scripts/smoke_test.py` starts the bundled app with `QT_QPA_PLATFORM=offscreen`. The step fails if the app exits within 15 seconds and prints its output. A healthy app stays up on the first-run window. It checks imports, bundled data and Python start-up. It does not load the native window plugin, and the Fedora, Arch and Alpine jobs don't run it. The bundled app path comes from `smoke_binary` in the build matrix.
 - **Windows:** the job writes an Inno Setup script (`installer.iss`) and runs `iscc`. The script installs to `{autopf}\rudechat`, adds Start menu and desktop icons, and writes `release/rudechat-Windows-Setup.exe`. The workflow doesn't install Inno Setup, so it relies on `iscc` being on the runner already. I can't verify that from the repo.
 - **Debian `.deb`:** `dpkg-deb --build` packs the PyInstaller output into `/opt/rudechat`, links it as `/usr/local/bin/rudechat`, and adds a `.desktop` file and a 256 pixel icon. The control file declares `Architecture: amd64`, no dependencies, and `Maintainer: Your Name <you@example.com>`, which is a placeholder.
 - **Fedora `.rpm`:** the job writes a spec file by hand, with `%global debug_package %{nil}` and stripping disabled, and runs `rpmbuild -bb`. It copies `~/rpmbuild/RPMS/x86_64/*.rpm` to `release/rudechat-Fedora-x86_64.rpm`.

@@ -83,6 +83,9 @@ class Window(QMainWindow):
 
     def on_app_exit(self):
         """Custom function that runs when the user clicks 'X'."""
+        if self.gui and getattr(self.gui, 'shutting_down', False):
+            return  # /quit and the tray menu already saved everything
+
         if self.gui and hasattr(self.gui, 'irc_client'):
             irc_client = self.gui.irc_client
             logging.info("Saving IRC client data before closing...")

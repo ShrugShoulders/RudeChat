@@ -26,6 +26,7 @@ dependencies = [
     "emoji",
     "PyQt6",
     "requests",
+    "pyobjc-core; sys_platform == 'darwin'",
 ]
 
 [project.urls]

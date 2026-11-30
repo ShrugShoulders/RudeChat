@@ -138,7 +138,7 @@ The `irc_colors` dict on `RudeGui` (and on `RudePopout`) maps IRC colour codes `
 
 ## Platform notes
 
-- **macOS:** `shared_imports.py` imports `lookUpClass` from `objc` only when `platform.system() == "Darwin"`. `Window.show_mac_about_panel` uses it to show the native About panel. The menu bar uses `setNativeMenuBar(True)`. The app builds as a `.app` with py2app. Clicking the app in the Dock doesn't reopen a hidden window yet (listed in the README to-do).
+- **macOS:** `shared_imports.py` imports `lookUpClass` from `objc` only when `platform.system() == "Darwin"`. The package that provides it, `pyobjc-core`, is in the dependency lists for macOS. `Window.show_mac_about_panel` uses it to show the native About panel. The menu bar uses `setNativeMenuBar(True)`. The app builds as a `.app` with py2app. Clicking the app in the Dock doesn't reopen a hidden window yet (listed in the README to-do).
 - **Windows and Linux:** the underline shortcut differs (Ctrl+U or Ctrl+N), and `ICON_FILE` in `global_variables.py` picks an `.ico` or `.png` by platform.
 - **Window size:** `RudeGui.set_screen_size` starts the window at half the primary screen's width and height, falling back to 800 x 600.
 

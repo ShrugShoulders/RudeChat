@@ -192,7 +192,7 @@ class RudeChatClient:
         for channel in self.auto_join_channels:
             if channel not in self.joined_channels:
                 self.loop.create_task(self.join_channel(channel))
-                self.loop.create_task(self.request_who_for_all_channels())
+                self.start_who_task()  # The running WHO task picks the new channel up by itself
 
     def update_away_status(self):
         for nickname, away_message in self.away_users_dict.items():
@@ -283,18 +283,14 @@ class RudeChatClient:
             self.channel_messages = {}
 
     async def save_all_client_channel_messages(self):
-        try:
-            for client in list(self.gui.clients.values()):
-                if not client:
-                    continue
-                try:
-                    await asyncio.wait_for(client.save_channel_messages(), timeout=5.0)
-                except Exception as e:
-                    logging.error(f"Failed to save channel messages for {getattr(client, 'server_name', 'unknown')}: {e}")
-        except Exception as e:
-            logging.error(f"Unexpected error while saving all client channel messages: {e}")
-        finally:
-            return
+        """Save every client's history at the same time, each with a 5 second limit."""
+        async def save_one(client):
+            try:
+                await asyncio.wait_for(client.save_channel_messages(), timeout=5.0)
+            except Exception as e:
+                logging.error(f"Failed to save channel messages for {getattr(client, 'server_name', 'unknown')}: {e}")
+
+        await asyncio.gather(*(save_one(client) for client in list(self.gui.clients.values()) if client))
 
     async def save_channel_messages(self):
         file_path = os.path.join(G_CONFIG_DIR, f'channel_messages_{self.server_name}.json')
@@ -342,7 +338,7 @@ class RudeChatClient:
 
     async def connect_to_server(self, config_file):
         TIMEOUT = 256  # seconds
-        self.gui.insert_text_widget(f'Connecting to server: {self.server}:{self.port}\n')
+        self.show_text(f'Connecting to server: {self.server}:{self.port}\n')
 
         # Close this client's previous socket (if any) before opening a new one.
         await self.close_connection()
@@ -379,13 +375,13 @@ class RudeChatClient:
                 reason = "Connection timeout. Please try again later."
             else:
                 reason = f"{type(e).__name__}: {e}"
-            self.gui.insert_text_widget(f"Could not connect to {self.server}:{self.port} ({reason})\n")
+            self.show_text(f"Could not connect to {self.server}:{self.port} ({reason})\n")
             logging.error(f"Could not connect to {self.server}:{self.port}: {reason}")
             await self.close_connection()
             raise ConnectionError(f"Could not connect to {self.server}:{self.port}: {reason}") from e
 
     async def send_initial_commands(self):
-        self.gui.insert_text_widget(f'Sent client registration commands.\n')
+        self.show_text(f'Sent client registration commands.\n')
 
         # Start capability negotiation
         await self.send_message('CAP LS 302')
@@ -403,7 +399,7 @@ class RudeChatClient:
             return  # Successfully connected and received 001
         except (OSError, ConnectionError) as e:
             logging.error(f"Error occurred in wait_for_welcome: {e}.\n")
-            self.gui.insert_text_widget(f"Connection lost during registration: {e}\n")
+            self.show_text(f"Connection lost during registration: {e}\n")
             raise
 
     async def handle_nickname_conflict(self, tokens):
@@ -411,7 +407,7 @@ class RudeChatClient:
             new_nickname = self.nickname + str(random.randint(1, 99))
             await self.send_message(f'NICK {new_nickname}')
             self.nickname = new_nickname
-            self.gui.insert_text_widget(f"Nickname already in use. Changed nickname to: {self.nickname}\n")
+            self.show_text(f"Nickname already in use. Changed nickname to: {self.nickname}\n")
         except Exception as e:
             logging.error(f"Error in handle_nickname_conflict: {e}")
 
@@ -466,7 +462,7 @@ class RudeChatClient:
         Any text read but not processed when this returns is stored in
         ``self._rx_leftover`` so the main receive loop sees it.
         """
-        self.gui.insert_text_widget(f'Waiting for welcome message from the server.\n')
+        self.show_text(f'Waiting for welcome message from the server.\n')
         buffer = ""
         sync = True
         got_001 = False
@@ -497,17 +493,17 @@ class RudeChatClient:
         start_time = asyncio.get_event_loop().time()
 
         async def process_PRIVMSG_tokens(PRIVMSGTOKENS):
-            self.gui.insert_text_widget(f'\n\x0307\x02Processing Tokens\x0F\n')
+            self.show_text(f'\n\x0307\x02Processing Tokens\x0F\n')
             for tokens in PRIVMSGTOKENS:
                 await self.prtcl_PRIVMSG(tokens, znc_privmsg=True)
-            self.gui.insert_text_widget(f'\x0303\x02DONE!\x0F\n')
+            self.show_text(f'\x0303\x02DONE!\x0F\n')
             await self.send_message('CAP REQ :away-notify')
             await self.send_message('CAP REQ :account-notify')
             await self.send_message('CAP REQ :extended-join')
             await self.send_message("AWAY")
             await asyncio.sleep(0.8)
-            self.gui.clear_text_widget()
-            self.gui.show_startup_art()
+            self.clear_chat_if_displayed()
+            self.show_art_if_displayed()
             self.gui.scroll_on_channel_click()
 
         def reset_timer(symbol):
@@ -517,7 +513,7 @@ class RudeChatClient:
                 last_366_time = time.time()
                 if motd_received:
                     if sync:
-                        self.gui.insert_text_widget(f'\n\x0307\x02Syncing with ZNC\x0F\n')
+                        self.show_text(f'\n\x0307\x02Syncing with ZNC\x0F\n')
                         sync = False
 
         def check_timeout():
@@ -532,8 +528,8 @@ class RudeChatClient:
             if self.use_auto_join:
                 await self.automatic_join()
             await self.send_message("AWAY")
-            self.gui.clear_text_widget()
-            self.gui.show_startup_art()
+            self.clear_chat_if_displayed()
+            self.show_art_if_displayed()
             self.gui.scroll_on_channel_click()
 
         def auth_done():
@@ -612,10 +608,10 @@ class RudeChatClient:
                                         return
                                 case "CAP": await self.prtcl_CAP(tokens)
                                 case "AUTHENTICATE":
-                                    self.gui.insert_text_widget("Handling AUTHENTICATE message\n")
+                                    self.show_text("Handling AUTHENTICATE message\n")
                                     await self.prtcl_AUTHENTICATE(tokens)
                                 case "903":
-                                    self.gui.insert_text_widget("Handling SASL successful message\n")
+                                    self.show_text("Handling SASL successful message\n")
                                     await self.prtcl_903()
                                     sasl_authenticated = True
                                     if self.znc_connection and logged_in and got_005 and motd_received:
@@ -624,14 +620,14 @@ class RudeChatClient:
                                 case "904" | "905" | "906":
                                     # SASL failed. Without CAP END the server never finishes registration.
                                     sasl_failed = True
-                                    self.gui.insert_text_widget(f"SASL authentication failed ({tokens.command}).\n")
+                                    self.show_text(f"SASL authentication failed ({tokens.command}).\n")
                                     if self.sasl_enabled:
                                         await self.send_message("CAP END")
                                 case "001":
                                     self.is_connected = True
                                     if self.znc_connection:
                                         reset_timer("")
-                                    self.gui.insert_text_widget(f'Connected to the server: {self.server}:{self.port}\n')
+                                    self.show_text(f'Connected to the server: {self.server}:{self.port}\n')
                                     got_001 = True
                                     self.gui.scroll_on_channel_click()
                                     self.gui.master.chat_upload_file_action.setEnabled(True)
@@ -699,8 +695,8 @@ class RudeChatClient:
                                         self.prtcl_366(tokens)
                                         if count_366 >= len(self.joined_channels) and got_topic >= len(self.joined_channels) and znc_connected:
                                             await self.send_message("AWAY")
-                                            self.gui.clear_text_widget()
-                                            self.gui.show_startup_art()
+                                            self.clear_chat_if_displayed()
+                                            self.show_art_if_displayed()
                                             return
                                 case "250": self.bprtcl_to_client(tokens)
                                 case "266": self.bprtcl_to_client(tokens)
@@ -725,7 +721,7 @@ class RudeChatClient:
                                             reset_timer("")
                                     elif self.use_nickserv_auth and not self.sasl_enabled and nickserv_sent_at is None:
                                         await self.send_message(f'PRIVMSG NickServ :IDENTIFY {self.nickserv_password}')
-                                        self.gui.insert_text_widget(f"Sent NickServ authentication.\n")
+                                        self.show_text(f"Sent NickServ authentication.\n")
                                         nickserv_sent_at = time.time()
                                 case "ERROR" | "432" | "464" | "465":
                                     # The server refused registration. Say why now instead of waiting out the timer.
@@ -773,7 +769,7 @@ class RudeChatClient:
                         # The socket opened but the server never registered us. Fail the connect
                         # so the caller doesn't mark this client connected or start its loops.
                         raise ConnectionError(f"No welcome message (001) from {self.server} within {MAX_WAIT_TIME} seconds")
-                    self.gui.insert_text_widget("\nMaximum sync time exceeded\n")
+                    self.show_text("\nMaximum sync time exceeded\n")
                     if self.znc_connection:
                         await replay_znc_sync()
                     elif got_001:
@@ -802,14 +798,14 @@ class RudeChatClient:
         except (ssl.SSLError, ConnectionResetError, ConnectionRefusedError, 
                 BrokenPipeError, TimeoutError, OSError) as e:
             logging.error(f"{type(e).__name__} in send_message: {e}")
-            self.gui.insert_text_widget(f"Connection Error: {e}: Cannot send message.\n")
+            self.show_text(f"Connection Error: {e}: Cannot send message.\n")
 
         except AttributeError as e:
             logging.error(f"AttributeError in send_message: {e}")
 
         except Exception as e:
             logging.error(f"Unexpected exception in send_message: {e}")
-            self.gui.insert_text_widget(f"Unexpected Error: {e}: Cannot send message.\n")
+            self.show_text(f"Unexpected Error: {e}: Cannot send message.\n")
 
     def is_valid_channel(self, channel):
         return any(channel.startswith(prefix) for prefix in self.chantypes)
@@ -822,20 +818,20 @@ class RudeChatClient:
                 logging.warning(f"join_channel({channel}) skipped: client is not marked as connected.")
                 return
             if not self.is_valid_channel(channel):
-                self.gui.insert_text_widget(f"Invalid channel name {channel}.\n")
+                self.show_text(f"Invalid channel name {channel}.\n")
                 return
 
             # A limit of 0 or less means the server didn't tell us one.
             if self.channellen > 0 and len(channel) > self.channellen:
-                self.gui.insert_text_widget(f"Maximum Channel Character Limit Reached, Max Allowed: {self.channellen}\n")
+                self.show_text(f"Maximum Channel Character Limit Reached, Max Allowed: {self.channellen}\n")
                 return
 
             if self.chan_limit > 0 and channel_count >= self.chan_limit:
-                self.gui.insert_text_widget(f"You have reached the maximum number of channels allowed.\n")
+                self.show_text(f"You have reached the maximum number of channels allowed.\n")
                 return
 
             if channel in self.joined_channels:
-                self.gui.insert_text_widget(f"You are already in channel {channel}.\n")
+                self.show_text(f"You are already in channel {channel}.\n")
                 return
 
             # Ensure the server entry exists in the dictionary
@@ -862,8 +858,8 @@ class RudeChatClient:
                 self.highlighted_channels[self.server_name].pop(channel, None)
 
             self.update_gui_channel_list()
-            self.gui.insert_text_widget(f"You have \x02DETACHED\x0F from \x02{channel}\x0F\n")
-            self.gui.insert_text_widget(f"To \x02REATTACH\x0F simply issue a normal /join \x02{channel}\x0F\n")
+            self.show_text(f"You have \x02DETACHED\x0F from \x02{channel}\x0F\n")
+            self.show_text(f"To \x02REATTACH\x0F simply issue a normal /join \x02{channel}\x0F\n")
 
     def restore_channel_bg_colors(self):
         # Update and restore the highlighted background color for all previously highlighted channels
@@ -900,6 +896,31 @@ class RudeChatClient:
         # Update the highlighted_channels dictionary with the new indexes
         self.highlighted_channels[self.server_name] = updated_highlighted_channels
 
+    def is_displayed(self):
+        """True when this client is the one whose server is selected in the GUI."""
+        return self.gui.irc_client is self
+
+    def show_text(self, message, store=True):
+        """Write a line to the chat view, but only when this client is the one on screen.
+
+        A client that isn't on screen would otherwise write into another server's chat. When
+        ``store`` is true its text goes to its own server buffer instead, which ``on_server_change``
+        shows the next time this server is selected. Pass ``store=False`` for text that is already
+        saved elsewhere (channel history, or a line this caller also adds to the server buffer).
+        """
+        if self.is_displayed():
+            self.gui.insert_text_widget(message)
+        elif store:
+            self.add_server_message(message if message.endswith("\n") else message + "\n")
+
+    def clear_chat_if_displayed(self):
+        if self.is_displayed():
+            self.gui.clear_text_widget()
+
+    def show_art_if_displayed(self):
+        if self.is_displayed():
+            self.gui.show_startup_art()
+
     def update_gui_channel_list(self):
         # The list belongs to the server on screen. A client joining in the background must not replace it.
         if self.gui.irc_client is not self:
@@ -933,6 +954,8 @@ class RudeChatClient:
             logging.error(f"Error2 in update_gui_channel_list: {e}")
 
     def update_gui_user_list(self, channel):
+        if not self.is_displayed():
+            return
         self.gui.user_selector_list.clear()
         for user in self.channel_users.get(channel, []):
             self.gui.user_selector_list.addItem(user)
@@ -986,6 +1009,9 @@ class RudeChatClient:
         try:
             writer.close()
             await asyncio.wait_for(writer.wait_closed(), timeout=5)
+        except ssl.SSLError as e:
+            logging.info(f"closed (server sent data after close_notify): {e}")
+            pass
         except Exception as e:
             logging.debug(f"Error closing connection for {self.server_name}: {e}")
 
@@ -1003,7 +1029,8 @@ class RudeChatClient:
         self.user_modes.clear()
         self.mode_to_symbol.clear()
         self.whois_data.clear()
-        self.gui.download_channel_list.clear()
+        if self.is_displayed():
+            self.gui.download_channel_list.clear()  # The /list results belong to the server on screen
         self.whois_executed.clear()
 
         # Start the WHO and WHOIS passes over for the next connection. Keep the entries that are not
@@ -1014,20 +1041,32 @@ class RudeChatClient:
         self.whois_gathering_complete = False
         self.who_user_data.clear()
         self.away_users_dict.clear()
+        self.current_channel = ''
+
+    def start_who_task(self, replace=False):
+        """Make sure one WHO task is running for this client.
+
+        A running task is left alone unless ``replace`` is true. Replacing is safe: that task
+        has no cleanup that touches shared state when it is cancelled.
+        """
+        task = self.tasks.get("auto_who")
+        if task is not None and not task.done():
+            if not replace:
+                return
+            task.cancel()
+        self.tasks["auto_who"] = self.loop.create_task(self.request_who_for_all_channels(), name="auto_who_task")
 
     def restart_who_tasks(self):
-        """Start the one-shot WHO and WHOIS tasks again after a reconnect.
+        """Start the WHO and WHOIS tasks again after a reconnect.
 
-        They end once they have run, so a new connection needs fresh ones. A task that is still
-        running is left alone, because it will see the cleared state itself.
+        The WHO task is always replaced, so it starts from the cleared state. The WHOIS worker
+        ends once it has run, so it is only started again when it has finished. A running one
+        is left alone, because cancelling it would switch off ``loop_running``.
         """
-        for key, coroutine_function, name in (
-            ("auto_who", self.request_who_for_all_channels, "auto_who_task"),
-            ("el_worker", self.the_worker, "la_worker"),
-        ):
-            task = self.tasks.get(key)
-            if task is None or task.done():
-                self.tasks[key] = asyncio.create_task(coroutine_function(), name=name)
+        self.start_who_task(replace=True)
+        task = self.tasks.get("el_worker")
+        if task is None or task.done():
+            self.tasks["el_worker"] = self.loop.create_task(self.the_worker(), name="la_worker")
 
     def grab_server_name(self, config_file):
         if sys.platform.startswith('win'):
@@ -1072,7 +1111,7 @@ class RudeChatClient:
             self.reset_state()
             notice = f"You have been \x0304DISCONNECTED\x0F Auto Reconnecting In Progress\x0303... in {delay} seconds\x0F \n"
             if self.gui.irc_client is self:
-                self.gui.insert_text_widget(notice)
+                self.show_text(notice, store=False)
             self.add_server_message(notice)
 
             for attempt in range(1, MAX_RETRIES + 1):
@@ -1087,7 +1126,6 @@ class RudeChatClient:
                     self.loop_running = True
                     self.restart_who_tasks()
                     self.add_server_message(f"****Connected: {self.loop_running}\n")
-                    self.gui.select_first_server()
                     return True
 
                 except Exception as e:
@@ -1099,7 +1137,7 @@ class RudeChatClient:
             message = f"Could not reconnect to {disconnected_server} after {MAX_RETRIES} attempts. Type /connect {disconnected_server} to try again.\n"
             self.add_server_message(message)
             if self.gui.irc_client is self:
-                self.gui.insert_text_widget(message)
+                self.show_text(message, store=False)
             self.is_connected = False
             await self.shutdown_connection()
             return False
@@ -1268,17 +1306,55 @@ class RudeChatClient:
                 logging.error(f"the_worker Error: {e}")
 
     async def request_who_for_all_channels(self):
+        """Send WHO for every joined channel that has not had one, and keep watching for more.
+
+        Only channels get a WHO. Direct messages and the info tabs are other users or local tabs,
+        so they are only marked as done, with no request and no pause.
+
+        Each round looks at ``joined_channels`` again, so a channel that joins later, or a list
+        that was replaced or changed during the pause, is still covered. The 14 second pause after
+        each WHO stays, because some servers rate limit WHO. ``who_for_chan_complete`` is set
+        whenever every joined channel has had its WHO. The task ends when ``loop_running`` is
+        false or it is cancelled, and a failure in one round is logged and does not end it.
+        """
+        WHO_PAUSE = 14  # seconds between WHO requests
+        IDLE_POLL = 5   # seconds between looks for new channels
+
         await asyncio.sleep(4)
         while self.loop_running:
-            for channel in self.joined_channels:
-                if channel not in self.cap_who_for_chan:
-                    await self.send_who(channel)
-                    self.gui.highlight_away_users()
-                    self.cap_who_for_chan.append(channel)
-                    await asyncio.sleep(14)
-                    self.gui.highlight_who_channels()
-            self.who_for_chan_complete = True
-            break
+            try:
+                channel = None
+                has_channels = False
+                if self.is_connected:
+                    chantypes = tuple(self.chantypes)
+                    marked = False
+                    for name in list(self.joined_channels):
+                        if name.startswith(chantypes):
+                            has_channels = True
+                            if channel is None and name not in self.cap_who_for_chan:
+                                channel = name
+                        elif name not in self.cap_who_for_chan:
+                            self.cap_who_for_chan.append(name)  # A DM or info tab: nothing to WHO
+                            marked = True
+                    if marked:
+                        self.gui.highlight_who_channels()
+
+                if channel is None:
+                    if has_channels:
+                        self.who_for_chan_complete = True
+                    await asyncio.sleep(IDLE_POLL)
+                    continue
+
+                await self.send_who(channel)
+                self.gui.highlight_away_users()
+                self.cap_who_for_chan.append(channel)
+                await asyncio.sleep(WHO_PAUSE)
+                self.gui.highlight_who_channels()
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                logging.error(f"Error in request_who_for_all_channels: {e}")
+                await asyncio.sleep(IDLE_POLL)
 
     async def request_who_for_missing_users(self):
         modes_to_strip = ''.join(self.mode_values)
@@ -1412,7 +1488,7 @@ class RudeChatClient:
                     or target not in self.gui.popped_out_channels[self.server_name]
                 )
             ):
-                self.gui.insert_text_widget(action_message)
+                self.show_text(action_message, store=False)
 
             elif (
                 self.server_name in self.gui.popped_out_channels
@@ -1749,7 +1825,7 @@ class RudeChatClient:
             if joined is None:
                 self.detached_channels.extend(was_detached)
                 logging.error(f"auto_attach: join_channel did not join {channel}.")
-                self.gui.insert_text_widget(f"Could not reattach to {channel}.\n")
+                self.show_text(f"Could not reattach to {channel}.\n")
                 return
 
             # Save the highlight, then redraw the list so it shows. join_channel redraws before the highlight exists.
@@ -2086,7 +2162,7 @@ class RudeChatClient:
                     final_message = f"<{mode_symbol}{colored_sender}> {gmessage}\n"
                         
                 # Pass the complete, ANSI-encoded string to the GUI widget
-                self.gui.insert_text_widget(final_message)
+                self.show_text(final_message, store=False)
 
             elif sender == self.current_channel and self.gui.irc_client == self:
                 #gmessage = self.color_message_mentions(target, message)
@@ -2097,7 +2173,7 @@ class RudeChatClient:
                     else:
                         final_message = f"<{colored_sender}> {message}\n"
                         
-                    self.gui.insert_text_widget(final_message)
+                    self.show_text(final_message, store=False)
 
             else:
                 user_mention = self.is_it_a_mention(message)
@@ -2229,7 +2305,7 @@ class RudeChatClient:
         if channel != self.nickname:
             if channel == self.current_channel and self.gui.irc_client == self:
                 if self.server_name in self.gui.popped_out_channels and channel not in self.gui.popped_out_channels[self.server_name]:
-                    self.gui.insert_text_widget(f"{message}")
+                    self.show_text(f"{message}", store=False)
 
             if self.server_name in self.gui.popped_out_channels and channel in self.gui.popped_out_channels[self.server_name]:
                 self.pipe_mode_to_pop_out(message, channel)
@@ -2378,7 +2454,7 @@ class RudeChatClient:
                     logging.debug(f"Data received: {data}...")
 
             except asyncio.TimeoutError as e:
-                self.gui.insert_text_widget(f"TimeoutError Caught In handle_incoming_message: {e}\n")
+                self.show_text(f"TimeoutError Caught In handle_incoming_message: {e}\n")
                 logging.warning(f"TimeoutError Caught In handle_incoming_message: {e}")
                 await self.send_message(f'QUIT :{e.strerror}')
                 await self.reconnect(config_file)
@@ -2386,7 +2462,7 @@ class RudeChatClient:
 
             except OSError as e:
                 logging.error(f"OS ERROR Caught In handle_incoming_message: {e.errno} - {e.strerror}")
-                self.gui.insert_text_widget(f"Disconnected: {e}\n")
+                self.show_text(f"Disconnected: {e}\n")
                 await self.send_message(f'QUIT :{e.strerror}')
                 await self.reconnect(config_file)
                 continue
@@ -2437,11 +2513,11 @@ class RudeChatClient:
 
                     tokens = irctokens.tokenise(line)
                 except ValueError as e:
-                    self.gui.insert_text_widget(f"ValueError in handle_incoming_message: {e}\n")
+                    self.show_text(f"ValueError in handle_incoming_message: {e}\n")
                     logging.error(f"ValueError in handle_incoming_message: {e} line: {line}")
                     continue
                 except IndexError as ie:
-                    self.gui.insert_text_widget(f"IndexError in handle_incoming_message: {ie}. Line: '{line}'\n")
+                    self.show_text(f"IndexError in handle_incoming_message: {ie}. Line: '{line}'\n")
                     logging.error(f"IndexError in handle_incoming_message: {ie}. Line: '{line}'")
                     continue
                 try:
@@ -2563,7 +2639,7 @@ class RudeChatClient:
             self.channel_messages[self.server][nickname] = []
 
         self.update_gui_channel_list()
-        self.gui.insert_text_widget(f"Opened DM with {nickname}.\n")
+        self.show_text(f"Opened DM with {nickname}.\n")
 
     def close_dm(self, nickname):
         # Remove the DM from the appropriate lists & dictionaries.
@@ -2583,7 +2659,7 @@ class RudeChatClient:
         self.gui.force_click()
 
         # Display a message indicating the DM was closed
-        self.gui.insert_text_widget(f"Private message with {nickname} closed.\n")
+        self.show_text(f"Private message with {nickname} closed.\n")
 
     async def leave_channel(self, channel, reason):
         # Send PART message to the server to leave the channel
@@ -2638,7 +2714,7 @@ class RudeChatClient:
                 client = self.gui.clients.get(matching_key)
                 if client:
                     if not client.is_connected and not client.reconnecting:
-                        self.gui.insert_text_widget(f"You're not connected to: {client.server_name}\n")
+                        self.show_text(f"You're not connected to: {client.server_name}\n")
                         return
                     else:
                         client.disconnect_requested = True
@@ -2650,9 +2726,9 @@ class RudeChatClient:
                         await client.shutdown_connection()
                         self.gui.update_server_ping(normalized_server_name, ping_time=None)
                         client.reset_state()
-                        self.gui.insert_text_widget("Disconnected\n")
+                        self.show_text("Disconnected\n")
             else:
-                self.gui.insert_text_widget(f"No client found for server {normalized_server_name}\n")
+                self.show_text(f"No client found for server {normalized_server_name}\n")
 
     async def register_user_activity(self):
         """Reset the auto away timer and clear away status. Call when the user sends something."""
@@ -2703,19 +2779,12 @@ class RudeChatClient:
             if shutil.which('xdg-open'):
                 subprocess.Popen(['xdg-open', folder_path])
             else:
-                self.gui.insert_text_widget(f"xdg-open is not available {folder} are located: {folder_path}")
+                self.show_text(f"xdg-open is not available {folder} are located: {folder_path}")
                 logging.error("xdg-open is not available on this system.")
                 return
         else:
             logging.warning(f"Unsupported OS: {platform.system()}")
             return
-
-    async def spec_quit(self):
-        self.remove_bang_channels()
-        await self.send_message(f"QUIT :RudeChat4")
-        self.loop_running = False
-        await self.stop_async_loop()
-        return False 
 
     async def send_quit(self, message):
         await self.send_message(f"QUIT :{message}")
@@ -2729,7 +2798,7 @@ class RudeChatClient:
                 if self.server_name not in self.away_servers:
                     self.away_servers.append(self.server_name)
             await self.send_message(f"AWAY :{away_message}")
-            self.gui.insert_text_widget(f"{away_message}\n")
+            self.show_text(f"{away_message}\n")
             self.gui.update_users_label()
         else:
             if self.nickname not in self.away_users_dict:
@@ -2741,14 +2810,7 @@ class RudeChatClient:
             self.gui.update_users_label()
 
     async def tray_quit(self):
-        self.gui.minimize_to_tray = False
-        self.remove_bang_channels()
-        await self.save_all_client_channel_messages()
-        quit_message = "Client Quit"
-        self.gui.quit_clients_with_message(quit_message)
-        self.loop_running = False
-        self.gui.client_shutdown()
-        return
+        self.gui.client_shutdown("Client Quit")
 
     async def command_parser(self, user_input):
         args = user_input[1:].split() if user_input.startswith('/') else []
@@ -2759,7 +2821,7 @@ class RudeChatClient:
         match primary_command:
             case "join":
                 if len(args) != 2:
-                    self.gui.insert_text_widget("Usage: /join <channel>\n")
+                    self.show_text("Usage: /join <channel>\n")
                     return
                 channel_name = args[1]
                 await self.join_channel(channel_name)
@@ -2772,18 +2834,18 @@ class RudeChatClient:
             case "cq": self.cmd_cq(args)
             case "quote": # sends raw IRC message to the server
                 if len(args) < 2:
-                    self.gui.insert_text_widget(f"Error: Please provide a raw IRC command after /quote.\n") 
+                    self.show_text(f"Error: Please provide a raw IRC command after /quote.\n") 
                     return
 
                 raw_command = " ".join(args[1:])
                 await self.send_message(raw_command)
-                self.gui.insert_text_widget(f"Sent raw command: {raw_command}\n")
+                self.show_text(f"Sent raw command: {raw_command}\n")
             case "mentions":
                 if len(args) > 1 and args[1] == "clear":
                     self.mentions.clear()
-                    self.gui.insert_text_widget(f"All mentions have been cleared.\n")
+                    self.show_text(f"All mentions have been cleared.\n")
                 elif not self.mentions:
-                    self.gui.insert_text_widget(f"No mentions found.\n")
+                    self.show_text(f"No mentions found.\n")
                 else:
                     self.cmd_mentions()
             case "away": # set the user as away
@@ -2796,7 +2858,7 @@ class RudeChatClient:
             case "msg": # send a private message to a user
                 if len(args) < 3:
                     # Display an error message if not enough arguments are provided
-                    self.gui.insert_text_widget(f"Usage: /msg <nickname> <message>\n")
+                    self.show_text(f"Usage: /msg <nickname> <message>\n")
                 else:
                     nickname = args[1]
                     message = " ".join(args[2:])
@@ -2804,20 +2866,20 @@ class RudeChatClient:
                     self.query_msg_handler(nickname, message, timestamp)
                     if nickname not in self.joined_channels:
                         self.open_dm(nickname)
-                    self.gui.insert_text_widget(f'{self.nickname} \x0312(→)\x0F {nickname}: {message}\n')
+                    self.show_text(f'{self.nickname} \x0312(→)\x0F {nickname}: {message}\n')
             case "ctcp":
                 if len(args) < 3:
-                    self.gui.insert_text_widget(f"Error: Please provide a nickname and CTCP command.\n")
+                    self.show_text(f"Error: Please provide a nickname and CTCP command.\n")
                     return
                 target_nick = args[1]
                 ctcp_command = args[2]
                 await self.send_ctcp_request(target_nick, ctcp_command)
             case "mode":
                 if len(args) < 2:
-                    self.gui.insert_text_widget("Error: Please provide a mode and a channel.\n")
-                    self.gui.insert_text_widget("Usage: /mode [channel] [+|-][mode flags] [target]\n")
-                    self.gui.insert_text_widget("Example for channel: /mode #channel_name +o username\n")
-                    self.gui.insert_text_widget("Example for user: /mode #channel_name +o username\n")
+                    self.show_text("Error: Please provide a mode and a channel.\n")
+                    self.show_text("Usage: /mode [channel] [+|-][mode flags] [target]\n")
+                    self.show_text("Example for channel: /mode #channel_name +o username\n")
+                    self.show_text("Example for user: /mode #channel_name +o username\n")
                     return
 
                 channel = args[1]
@@ -2837,13 +2899,13 @@ class RudeChatClient:
             case "whois": #who is that?
                 parts = user_input.split()
                 if len(parts) != 2:
-                    self.gui.insert_text_widget("Usage: /whois <nickname>\n")
+                    self.show_text("Usage: /whois <nickname>\n")
                 self.whois_user_request = True
                 target = parts[1]
                 await self.cmd_whois(target)
             case "part":
                 if len(args) < 2:
-                    self.gui.insert_text_widget("Usage: /part <channel> [reason]\n")
+                    self.show_text("Usage: /part <channel> [reason]\n")
                     return
                 channel_name = args[1]
                 reason = " ".join(args[2:]) if len(args) > 2 else None
@@ -2854,7 +2916,7 @@ class RudeChatClient:
                 if self.current_channel:
                     await self.cmd_me(args)
                 else:
-                    self.gui.insert_text_widget(f"No channel selected. Use /join to join a channel.\n")
+                    self.show_text(f"No channel selected. Use /join to join a channel.\n", store=False)
             case "list":
                 await self.send_message("LIST")
                 # Create the channel list window
@@ -2866,7 +2928,7 @@ class RudeChatClient:
                 if channel_name in self.joined_channels and self.server_name in self.gui.popped_out_channels and channel_name not in self.gui.popped_out_channels[self.server_name]:
                     self.gui.pop_out_return(channel_name)
                 else:
-                    self.gui.insert_text_widget(f"Not a member of channel or Channel in Pop Out Window: {channel_name}\n")
+                    self.show_text(f"Not a member of channel or Channel in Pop Out Window: {channel_name}\n")
             case "topic":
                 new_topic = ' '.join(args[1:])
                 await self.request_send_topic(new_topic)
@@ -2877,11 +2939,11 @@ class RudeChatClient:
                     await self.send_message(f"MODE {channel} +b")
             case "nick":
                 if len(args) < 2:
-                    self.gui.insert_text_widget(f"Error: Please provide a new nickname.\n")
+                    self.show_text(f"Error: Please provide a new nickname.\n")
                     return
                 new_nick = args[1]
                 if len(new_nick) > self.nicknamelen:
-                    self.gui.insert_text_widget(f"Error: New nickname is too long. Max Characters Allowed: {self.nicknamelen}\n")
+                    self.show_text(f"Error: New nickname is too long. Max Characters Allowed: {self.nicknamelen}\n")
                     return
                 await self.change_nickname(new_nick, is_from_token=False)
             case "ping":
@@ -2892,14 +2954,7 @@ class RudeChatClient:
                 else:
                     await self.ping_server()
             case "quit":
-                self.gui.minimize_to_tray = False
-                self.remove_bang_channels()
-                await self.save_all_client_channel_messages()
-                quit_message = " ".join(args[1:]) if len(args) > 0 else None
-                self.gui.quit_clients_with_message(quit_message)
-                self.loop_running = False
-                await self.stop_async_loop()
-                self.gui.client_shutdown()
+                self.gui.client_shutdown(" ".join(args[1:]) or None)
                 return
             case "help": self.display_help()
             case "fortune": await self.cmd_fortune(args[1] if len(args) > 1 else None)
@@ -2915,7 +2970,7 @@ class RudeChatClient:
                 if len(args) != 2:
                     data = "Usage: /connect <server>\n"
                     self.add_server_message(data)
-                    self.gui.insert_text_widget(data)
+                    self.show_text(data, store=False)
                     return
 
                 lserver_name = args[1].lower()
@@ -2925,14 +2980,14 @@ class RudeChatClient:
                 if server:
                     await self.disconnect(server)
                 else:
-                    self.gui.insert_text_widget("Please Enter a Server Name\n")
+                    self.show_text("Please Enter a Server Name\n")
             case "detach":
                 channel = args[1] if len(args) > 1 else None
                 if channel and self.znc_connection:
                     await self.send_message(f"detach {channel}")
                     await self.detach_channel(channel)
                 else:
-                    self.gui.insert_text_widget("You're either not connected to a ZNC or haven't provided a channel.")
+                    self.show_text("You're either not connected to a ZNC or haven't provided a channel.")
             case "watch": self.cmd_watch(args)
             case "broadcast": await self.cmd_broadcast(args)
             case "logs" | "fortunes" | "macros" | "swhois" | "sounds": self.show_file_folder(primary_command)
@@ -2965,10 +3020,10 @@ class RudeChatClient:
                     # Insert the message into the text widget
                     if self.use_time_stamp:
                         if channel == self.current_channel:
-                            self.gui.insert_text_widget(f"{timestamp}<{mode_symbol}{colored_sender}> {styled_line}\n")
+                            self.show_text(f"{timestamp}<{mode_symbol}{colored_sender}> {styled_line}\n", store=False)
                     else:
                         if channel == self.current_channel:
-                            self.gui.insert_text_widget(f"<{mode_symbol}{colored_sender}> {styled_line}\n")
+                            self.show_text(f"<{mode_symbol}{colored_sender}> {styled_line}\n", store=False)
 
                     # Check if it's a DM or channel
                     if any(channel.startswith(prefix) for prefix in self.chantypes):  # It's a channel
@@ -2994,7 +3049,7 @@ class RudeChatClient:
                     # Re-check the dictionary after the WHOIS call for an updated entry
                     away_message = self.away_users_dict.get(channel, "")
                     if away_message and channel not in self.away_notified:
-                        self.gui.insert_text_widget(f"User Is AWAY: {away_message}\n")
+                        self.show_text(f"User Is AWAY: {away_message}\n")
                         self.away_notified.add(channel)
 
                 else:
@@ -3002,7 +3057,7 @@ class RudeChatClient:
                     if channel not in self.away_notified:
                         away_message = self.away_users_dict[channel]
                         if away_message:
-                            self.gui.insert_text_widget(f"User Is AWAY: {away_message}\n")
+                            self.show_text(f"User Is AWAY: {away_message}\n")
                             self.away_notified.add(channel)
             else:
                 return
@@ -3111,7 +3166,7 @@ class RudeChatClient:
             # Send message chunks (green text is applied within send_message_chunks)
             await self.send_message_chunks(message_chunks, channel, timestamp)
         else:
-            self.gui.insert_text_widget(f"No channel selected. Use /join to join a channel.\n")
+            self.show_text(f"No channel selected. Use /join to join a channel.\n", store=False)
 
     async def handle_pop_out_mac_command(self, args, channel):
         window_list = self.gui.pop_out_windows.get((self.server_name, channel))
@@ -3161,7 +3216,7 @@ class RudeChatClient:
 
     async def load_ascii_art_macros(self):
         """Load ASCII art from files into a dictionary asynchronously."""
-        self.gui.insert_text_widget("\nLoading ASCII art macros...\n")
+        self.show_text("\nLoading ASCII art macros...\n")
         ASCII_ART_DIRECTORY = os.path.join(G_SOURCE_DIR, 'Resources', 'Macros')
 
         for file in os.listdir(ASCII_ART_DIRECTORY):
@@ -3173,12 +3228,12 @@ class RudeChatClient:
 
     async def update_available_macros(self):
         """Update the available macros list."""
-        self.gui.insert_text_widget("Reloading Macros...\n")
+        self.show_text("Reloading Macros...\n")
         self.ASCII_ART_MACROS = {}
         await self.load_ascii_art_macros()
-        self.gui.insert_text_widget("Macros Reloaded!\n")
+        self.show_text("Macros Reloaded!\n")
         available_macros = ", ".join(self.ASCII_ART_MACROS.keys())
-        self.gui.insert_text_widget(f"Available ASCII art macros: {available_macros}\n") 
+        self.show_text(f"Available ASCII art macros: {available_macros}\n") 
 
     async def ignore_user_from_gui(self, nickname):
         try:
@@ -3188,9 +3243,9 @@ class RudeChatClient:
                 if ignore_data not in self.ignore_list:
                     self.ignore_list.append(ignore_data)
                     await self.save_ignore_list()
-                    self.gui.insert_text_widget(f"You've ignored {nickname} - {ignore_data}.\n")
+                    self.show_text(f"You've ignored {nickname} - {ignore_data}.\n")
                 else:
-                    self.gui.insert_text_widget(f"User Already In Ignore List {nickname} - {ignore_data}.\n")
+                    self.show_text(f"User Already In Ignore List {nickname} - {ignore_data}.\n")
 
             else:
                 await self.send_who(nickname)
@@ -3200,9 +3255,9 @@ class RudeChatClient:
                     if ignore_data not in self.ignore_list:
                         self.ignore_list.append(ignore_data)
                         await self.save_ignore_list()
-                        self.gui.insert_text_widget(f"You've ignored {nickname} - {ignore_data}.\n")
+                        self.show_text(f"You've ignored {nickname} - {ignore_data}.\n")
                     else:
-                        self.gui.insert_text_widget(f"User Already In Ignore List {nickname} - {ignore_data}.\n")
+                        self.show_text(f"User Already In Ignore List {nickname} - {ignore_data}.\n")
 
         except Exception as e:
             logging.error(f"Error in ignore_user_from_gui: {e}")
@@ -3215,9 +3270,9 @@ class RudeChatClient:
                 if ignore_data in self.ignore_list:
                     self.ignore_list.remove(ignore_data)
                     await self.save_ignore_list()
-                    self.gui.insert_text_widget(f"You've unignored {nickname} - {ignore_data}.\n")
+                    self.show_text(f"You've unignored {nickname} - {ignore_data}.\n")
                 else:
-                    self.gui.insert_text_widget(f"User Not Found In Ignore List {nickname} - {ignore_data}.\n")
+                    self.show_text(f"User Not Found In Ignore List {nickname} - {ignore_data}.\n")
 
             else:
                 await self.send_who(nickname)
@@ -3227,9 +3282,9 @@ class RudeChatClient:
                     if ignore_data in self.ignore_list:
                         self.ignore_list.remove(ignore_data)
                         await self.save_ignore_list()
-                        self.gui.insert_text_widget(f"You've unignored {nickname} - {ignore_data}.\n")
+                        self.show_text(f"You've unignored {nickname} - {ignore_data}.\n")
                     else:
-                        self.gui.insert_text_widget(f"User Not Found In Ignore List {nickname} - {ignore_data}.\n")
+                        self.show_text(f"User Not Found In Ignore List {nickname} - {ignore_data}.\n")
 
         except Exception as e:
             logging.error(f"Error in unignore_user_from_gui: {e}")
@@ -3240,33 +3295,33 @@ class RudeChatClient:
     async def ignore_user(self, args):
         if len(args) == 1:
             ignored_users = "Ignored: " + ", ".join(self.ignore_list)
-            self.gui.insert_text_widget(f"{ignored_users}\n")
+            self.show_text(f"{ignored_users}\n")
             return
 
         if len(args) != 2 or not self.is_valid_hostmask(args[1]):
-            self.gui.insert_text_widget("Usage: /ignore <nick!user@host>\n")
+            self.show_text("Usage: /ignore <nick!user@host>\n")
             return
 
         user_to_ignore = args[1]
         if user_to_ignore not in self.ignore_list:
             self.ignore_list.append(user_to_ignore)
-            self.gui.insert_text_widget(f"You've ignored {user_to_ignore}.\n")
+            self.show_text(f"You've ignored {user_to_ignore}.\n")
             await self.save_ignore_list()
         else:
-            self.gui.insert_text_widget(f"{user_to_ignore} is already in your ignore list.\n")
+            self.show_text(f"{user_to_ignore} is already in your ignore list.\n")
 
     async def unignore_user(self, args):
         if len(args) != 2 or not self.is_valid_hostmask(args[1]):
-            self.gui.insert_text_widget("Usage: /unignore <nick!user@host>\n")
+            self.show_text("Usage: /unignore <nick!user@host>\n")
             return
 
         user_to_unignore = args[1]
         if user_to_unignore in self.ignore_list:
             self.ignore_list.remove(user_to_unignore)
-            self.gui.insert_text_widget(f"You've unignored {user_to_unignore}.\n")
+            self.show_text(f"You've unignored {user_to_unignore}.\n")
             await self.save_ignore_list()
         else:
-            self.gui.insert_text_widget(f"{user_to_unignore} is not in your ignore list.\n")
+            self.show_text(f"{user_to_unignore} is not in your ignore list.\n")
 
     def list_file_key(self):
         """Name used in this server's own list files, such as <key>_ignore_list.txt."""
@@ -3328,7 +3383,7 @@ class RudeChatClient:
     def reload_ignore_list(self):
         self.ignore_list = []
         self.load_ignore_list()
-        self.gui.insert_text_widget(f"Ignore List reloaded.\n")
+        self.show_text(f"Ignore List reloaded.\n")
 
     async def append_to_channel_history(self, channel, message, mode_symbol, is_action=False):
         timestamp = datetime.now().strftime('[%H:%M:%S] ')
@@ -3447,7 +3502,7 @@ class RudeChatClient:
             await asyncio.sleep(0.4)
             await self.append_to_channel_history(selected_channel, line, mode_symbol)
             if selected_channel == self.current_channel:
-                self.gui.insert_text_widget(formatted_message)
+                self.show_text(formatted_message, store=False)
 
     async def cowsay_custom_message(self, message, mode_symbol):
         """Wrap a custom message using the cowsay format."""
@@ -3466,7 +3521,7 @@ class RudeChatClient:
             await asyncio.sleep(0.4)
             await self.append_to_channel_history(selected_channel, line, mode_symbol)
             if selected_channel == self.current_channel:
-                self.gui.insert_text_widget(formatted_message)
+                self.show_text(formatted_message, store=False)
 
     async def send_ctcp_request(self, target_nick, ctcp_command):
         """Sends a CTCP request to a target."""
@@ -3511,14 +3566,14 @@ class RudeChatClient:
                 # Request the current topic
                 await self.send_message(f'TOPIC {self.current_channel}')
         else:
-            self.gui.insert_text_widget("No channel selected. Use /join to join a channel.\n")
+            self.show_text("No channel selected. Use /join to join a channel.\n", store=False)
 
     async def refresh_user_list_for_current_channel(self):
         self.gui.clear_user_list()
         if self.current_channel:
             await self.send_message(f'NAMES {self.current_channel}')
         else:
-            self.gui.insert_text_widget("No channel selected. Use /join to join a channel.\n")
+            self.show_text("No channel selected. Use /join to join a channel.\n", store=False)
 
     async def change_nickname(self, new_nick, is_from_token=False):
         if not is_from_token:
@@ -3756,7 +3811,7 @@ class RudeChatClient:
                         return
                     data = f"SASL authentication failed. Disconnecting.\n"
 
-            self.gui.insert_text_widget(data)
+            self.show_text(data)
         except Exception as e:
             logging.error(f"Error in bprtcl_to_client ({tokens.command}): {e}")
 
@@ -3818,14 +3873,14 @@ class RudeChatClient:
                         self.gui.channel_topics[self.server_name] = {}
                     # Set the topic for the channel under the server entry
                     self.gui.channel_topics[self.server_name][channel_name] = topic
-                    if channel_name == self.current_channel:
+                    if channel_name == self.current_channel and self.is_displayed():
                         self.gui.topic_label.setText(f"Topic: {topic}")
-                        self.gui.insert_text_widget(f"Topic: {topic}\n")
+                        self.show_text(f"Topic: {topic}\n", store=False)
                 case "333":
                     # RPL_TOPICWHOTIME (numeric 333) - Who set the topic and when
                     who_set = tokens.params[2]
                     if channel_name == self.current_channel:
-                        self.gui.insert_text_widget(f"Topic Set By: {who_set}\n")
+                        self.show_text(f"Topic Set By: {who_set}\n", store=False)
                 case "TOPIC":
                     # TOPIC command is received indicating a change in topic
                     channel_name = tokens.params[0]
@@ -3848,7 +3903,7 @@ class RudeChatClient:
                     # Set the topic for the channel under the server entry
                     if channel_name == self.current_channel and self.gui.irc_client == self:
                         self.gui.topic_label.setText(f"Topic: {topic}")
-                        self.gui.insert_text_widget(f"Topic: {message}")
+                        self.show_text(f"Topic: {message}", store=False)
         except Exception as e:
             logging.error(f"Error in bprtcl_topic ({tokens.command}): {e}")
 
@@ -3908,7 +3963,7 @@ class RudeChatClient:
                     messages.append(message)
                 final_message = "\n".join(messages)
                 if self.who_user_request:
-                    self.gui.insert_text_widget(f"{final_message}\n")
+                    self.show_text(f"{final_message}\n")
                     self.who_user_request = False
 
                 # Reset the who_details for future use
@@ -4030,21 +4085,21 @@ class RudeChatClient:
                         logging.info(f"{nick} logged out of their account")
                     del self.account_cache[nick]
                     if nick in self.friends.friend_list:
-                        self.gui.insert_text_widget(f"{nick} logged out of their account\n")
+                        self.show_text(f"{nick} logged out of their account\n")
             else:
                 # User logged into a new account, update cache
                 if self.log_on:
                     logging.info(f"{nick} logged into account {accountname}")
                 self.account_cache[nick] = accountname
                 if nick in self.friends.friend_list:
-                    self.gui.insert_text_widget(f"{nick} logged into account {accountname}\n")
+                    self.show_text(f"{nick} logged into account {accountname}\n")
         except Exception as e:
             logging.error(f"Error in handle_account_message: {e}")
 
     async def prtcl_AUTHENTICATE(self, tokens): 
         """Handle SASL authentication"""
         if not self.sasl_enabled:
-            self.gui.insert_text_widget(f"SASL is not enabled.\n")
+            self.show_text(f"SASL is not enabled.\n")
             return  # Skip SASL if it's not enabled
         if tokens.params[0] == '+':
             auth_string = f"{self.sasl_username}\0{self.sasl_username}\0{self.sasl_password}"
@@ -4099,27 +4154,27 @@ class RudeChatClient:
                 # Handle away-notify ACK
                 if "away-notify" in acknowledged_capabilities and not self.away_notify:
                     data = f"{self.server_name}: Server acknowledged away-notify capability.\n"
-                    self.gui.insert_text_widget(f"\n{self.server_name}: Server acknowledged away-notify capability.\n")
+                    self.show_text(f"\n{self.server_name}: Server acknowledged away-notify capability.\n", store=False)
                     self.add_server_message(data)
                     self.away_notify = True
 
                 # Handle account-notify ACK
                 if "account-notify" in acknowledged_capabilities and not self.account_notify:
                     data = f"{self.server_name}: Server acknowledged account-notify capability.\n"
-                    self.gui.insert_text_widget(f"\n{self.server_name}: Server acknowledged account-notify capability.\n")
+                    self.show_text(f"\n{self.server_name}: Server acknowledged account-notify capability.\n", store=False)
                     self.add_server_message(data)
                     self.account_notify = True
 
                 if "extended-join" in acknowledged_capabilities and not self.extended_join:
                     data = f"{self.server_name}: Server acknowledged extended-join capability.\n"
-                    self.gui.insert_text_widget(f"\n{self.server_name}: Server acknowledged extended-join capability.\n")
+                    self.show_text(f"\n{self.server_name}: Server acknowledged extended-join capability.\n", store=False)
                     self.add_server_message(data)
                     self.extended_join = True
 
                 # Handle SASL ACK
                 if "sasl" in acknowledged_capabilities and self.sasl_enabled:
                     data = f"{self.server_name}: Server acknowledged SASL capability.\n"
-                    self.gui.insert_text_widget(f"\n{self.server_name}: Server acknowledged SASL capability.\n")
+                    self.show_text(f"\n{self.server_name}: Server acknowledged SASL capability.\n", store=False)
                     self.add_server_message(data)
                     await self.send_message("AUTHENTICATE PLAIN")
 
@@ -4136,19 +4191,19 @@ class RudeChatClient:
                 rejected_capabilities = tokens.params[2].split()
 
                 if "away-notify" in rejected_capabilities:
-                    self.gui.insert_text_widget(f"\n{self.server_name}: Server denied away-notify capability.\n")
+                    self.show_text(f"\n{self.server_name}: Server denied away-notify capability.\n", store=False)
                     self.away_notify = False
 
                 if "account-notify" in rejected_capabilities:
-                    self.gui.insert_text_widget(f"\n{self.server_name}: Server denied account-notify capability.\n")
+                    self.show_text(f"\n{self.server_name}: Server denied account-notify capability.\n", store=False)
                     self.account_notify = False
 
                 if "extended-join" in rejected_capabilities:
-                    self.gui.insert_text_widget(f"\n{self.server_name}: Server denied extended-join capability.\n")
+                    self.show_text(f"\n{self.server_name}: Server denied extended-join capability.\n", store=False)
                     self.extended_join = False
 
                 if "sasl" in rejected_capabilities:
-                    self.gui.insert_text_widget(f"\n{self.server_name}: Server denied SASL capability.\n")
+                    self.show_text(f"\n{self.server_name}: Server denied SASL capability.\n", store=False)
                     self.sasl_enabled = False
 
                 if not self.sasl_enabled:
@@ -4185,11 +4240,11 @@ class RudeChatClient:
 
             if self.auto_join_invite:
                 message = f"{inviter} has invited you to join {channel}, Joining {channel}..."
-                self.gui.insert_text_widget(f"{message}\n")
+                self.show_text(f"{message}\n")
                 await self.command_parser(f"/join {channel}")
             else:
                 message = f"{inviter} has invited you to join {channel}"
-                self.gui.insert_text_widget(f"{message}\n")
+                self.show_text(f"{message}\n")
         except Exception as e:
             logging.error(f"Error in handle_invite: {e}")
 
@@ -4208,7 +4263,7 @@ class RudeChatClient:
 
             friends_here = self.friends.friend_online(channel, user_info)
             if friends_here is not None:
-                self.gui.insert_text_widget(f"{friends_here}\n")
+                self.show_text(f"{friends_here}\n")
                 if user_info not in self.friends.online_friends:
                     try:
                         self.gui.trigger_desktop_notification(sender=None, usrchan=user_info, message="is Online!") 
@@ -4240,7 +4295,7 @@ class RudeChatClient:
             # Display the message in the text_widget only if the channel matches the current channel
             if channel == self.current_channel and self.gui.irc_client == self and self.server_name in self.gui.popped_out_channels and channel not in self.gui.popped_out_channels[self.server_name]:
                 if self.show_join_part_quit_nick:
-                    self.gui.insert_text_widget(join_message)
+                    self.show_text(join_message, store=False)
             if self.server_name in self.gui.popped_out_channels and channel in self.gui.popped_out_channels[self.server_name]:
                 if self.show_join_part_quit_nick:
                     self.pipe_mode_to_pop_out(join_message, channel)
@@ -4279,7 +4334,7 @@ class RudeChatClient:
             self.channel_messages[self.server][channel].append(kick_message_content)
 
             if channel == self.current_channel and self.gui.irc_client == self and self.server_name in self.gui.popped_out_channels and channel not in self.gui.popped_out_channels[self.server_name]:
-                self.gui.insert_text_widget(kick_message_content)
+                self.show_text(kick_message_content, store=False)
             if self.server_name in self.gui.popped_out_channels and channel in self.gui.popped_out_channels[self.server_name]:
                 self.pipe_mode_to_pop_out(kick_message_content, channel)
 
@@ -4455,7 +4510,7 @@ class RudeChatClient:
                         # Insert message into the text widget only if this is the current channel
                         if channel == self.current_channel and self.gui.irc_client == self and self.server_name in self.gui.popped_out_channels and channel not in self.gui.popped_out_channels[self.server_name]:
                             if self.show_join_part_quit_nick:
-                                self.gui.insert_text_widget(message)
+                                self.show_text(message, store=False)
                         if self.server_name in self.gui.popped_out_channels and channel in self.gui.popped_out_channels[self.server_name]:
                             if self.show_join_part_quit_nick:
                                 self.pipe_mode_to_pop_out(message, channel)
@@ -4528,7 +4583,7 @@ class RudeChatClient:
             smessage = str(message).lower()
 
             if ssender.startswith("nickserv") and "invalid password" in smessage:
-                self.gui.insert_text_widget(f"{sdata}")
+                self.show_text(f"{sdata}", store=False)
                 self.add_server_message(data)
                 if self.log_on:
                     logging.info("Invalid password detected in NOTICE message.")
@@ -4536,13 +4591,13 @@ class RudeChatClient:
 
             if any(target.startswith(prefix) for prefix in self.chantypes):
                 self.add_notice_to_history(target, data)
-                self.gui.insert_text_widget(f"{sdata}")
+                self.show_text(f"{sdata}", store=False)
 
             if (
                 self.server_name in self.gui.popped_out_channels
                 and target not in self.gui.popped_out_channels[self.server_name]
             ):
-                self.gui.insert_text_widget(f"{sdata}")
+                self.show_text(f"{sdata}", store=False)
                 self.add_server_message(data)
 
             elif (
@@ -4553,7 +4608,7 @@ class RudeChatClient:
                 self.add_server_message(data)
 
             else:
-                self.gui.insert_text_widget(f"{sdata}")
+                self.show_text(f"{sdata}", store=False)
                 self.add_server_message(data)
 
             return False  # Return False to indicate no special case was detected
@@ -4590,7 +4645,7 @@ class RudeChatClient:
             # Display the message in the text_widget only if the channel matches the current channel
             if channel == self.current_channel and self.gui.irc_client == self and self.server_name in self.gui.popped_out_channels and channel not in self.gui.popped_out_channels[self.server_name]:
                 if self.show_join_part_quit_nick:
-                    self.gui.insert_text_widget(part_message)
+                    self.show_text(part_message, store=False)
             if self.server_name in self.gui.popped_out_channels and channel in self.gui.popped_out_channels[self.server_name]:
                 if self.show_join_part_quit_nick:
                     self.pipe_mode_to_pop_out(part_message, channel)
@@ -4743,7 +4798,7 @@ class RudeChatClient:
                         # Display the message in the text_widget only if the channel matches the current channel
                         if channel == self.current_channel and self.gui.irc_client == self and self.server_name in self.gui.popped_out_channels and channel not in self.gui.popped_out_channels[self.server_name]:
                             if self.show_join_part_quit_nick:
-                                self.gui.insert_text_widget(quit_message)
+                                self.show_text(quit_message, store=False)
                                 
                         if self.server_name in self.gui.popped_out_channels and channel in self.gui.popped_out_channels[self.server_name]:
                             if self.show_join_part_quit_nick:
@@ -4759,7 +4814,7 @@ class RudeChatClient:
                     if user_info in self.away_users_dict:
                         del self.away_users_dict[user_info]
                     if user_info in self.dm_list and user_info == self.current_channel:
-                        self.gui.insert_text_widget(quit_message)
+                        self.show_text(quit_message, store=False)
                     if user_info in self.friends.online_friends:
                         self.friends.online_friends.remove(user_info)
                     self.update_user_selector_list(channel)
@@ -4945,7 +5000,7 @@ class RudeChatClient:
             else:
                 self.motd_dict[self.server_name] = full_motd + "\n"
 
-            self.gui.insert_text_widget(f"Message of the Day:\n{full_motd}\n")
+            self.show_text(f"Message of the Day:\n{full_motd}\n", store=False)
             self.motd_lines.clear()
         except Exception as e:
             logging.error(f"Error in handle_motd_end: {e}")
@@ -4961,7 +5016,7 @@ class RudeChatClient:
                 if nickname in self.away_users_dict:
                     del self.away_users_dict[nickname]
 
-                self.gui.insert_text_widget(f"The nickname '{nickname}' doesn't exist on the server.\n")
+                self.show_text(f"The nickname '{nickname}' doesn't exist on the server.\n")
             else:
                 if self.log_on:
                     logging.info("Invalid response format for '401'.")
@@ -4986,9 +5041,9 @@ class RudeChatClient:
     async def prtcl_903(self):
         """RPL_SASLSUCCESS"""
         if not self.sasl_enabled:
-            self.gui.insert_text_widget(f"SASL is not enabled.\n")
+            self.show_text(f"SASL is not enabled.\n")
             return  # Skip SASL if it's not enabled
-        self.gui.insert_text_widget(f"SASL authentication successful.\n")
+        self.show_text(f"SASL authentication successful.\n")
         await self.send_message("CAP END")
 
     async def m_prtcl_BadChannelName(self, tokens):
@@ -4999,7 +5054,7 @@ class RudeChatClient:
 
             # Combine information into a message to display to the user
             message = f"Cannot join channel {channel} - {reason}"
-            self.gui.insert_text_widget(f"{message}\n")
+            self.show_text(f"{message}\n")
             if channel in self.joined_channels:
                 await self.send_message(f'PART {channel}')
                 self.joined_channels.remove(channel)
@@ -5014,7 +5069,7 @@ class RudeChatClient:
 
             # Combine information into one message
             message = f"Cannot join channel {channel} - {reason}"
-            self.gui.insert_text_widget(f"{message}\n")
+            self.show_text(f"{message}\n", store=False)
             self.add_server_message(message)
 
             # Make sure to remove the channel 
@@ -5041,15 +5096,15 @@ class RudeChatClient:
                     mode_symbol = self.get_mode_symbol(user_mode) if user_mode else ''
                     await self.append_to_channel_history(channel, message, mode_symbol, is_action=False)
                     await self.send_message(f"PRIVMSG {channel} :{message}")
-                    self.gui.insert_text_widget(f"Message Sent To: {channel}\n")
+                    self.show_text(f"Message Sent To: {channel}\n")
                     if channel == self.current_channel:
-                        self.gui.insert_text_widget(f"{timestamp} <{mode_symbol}{colored_sender}> {message}\n")
+                        self.show_text(f"{timestamp} <{mode_symbol}{colored_sender}> {message}\n", store=False)
 
                 else:
-                    self.gui.insert_text_widget(f"Error: bad channel {channel}\n")
+                    self.show_text(f"Error: bad channel {channel}\n")
             return
         else:
-            self.gui.insert_text_widget(f"Error: /broadcast #channel,#channel,#channel <your message here>\n")
+            self.show_text(f"Error: /broadcast #channel,#channel,#channel <your message here>\n")
             return
 
     async def cmd_cowsay(self, args):
@@ -5076,19 +5131,19 @@ class RudeChatClient:
 
     def cmd_cq(self, args):
         if len(args) < 2:
-            self.gui.insert_text_widget("Usage: /cq <nickname>\n")
+            self.show_text("Usage: /cq <nickname>\n")
             return
 
         nickname = args[1]
 
         if nickname.startswith(tuple(self.chantypes)):
-            self.gui.insert_text_widget(f"{nickname} is a channel, not a nickname.\n")
+            self.show_text(f"{nickname} is a channel, not a nickname.\n")
             return
 
         if nickname in self.joined_channels:
             self.close_dm(nickname)
         else:
-            self.gui.insert_text_widget(f"No open private message with {nickname}.\n")
+            self.show_text(f"No open private message with {nickname}.\n")
 
     async def cmd_fortune(self, file_name=None):
         """Choose a random fortune from one of the lists"""
@@ -5112,35 +5167,35 @@ class RudeChatClient:
             await asyncio.sleep(0.4)
             await self.append_to_channel_history(selected_channel, line, mode_symbol)
             if selected_channel == self.current_channel:
-                self.gui.insert_text_widget(formatted_message)
+                self.show_text(formatted_message, store=False)
 
     async def cmd_invite(self, args):
         if len(args) < 3:
-            self.gui.insert_text_widget("Usage: /invite <user> <channel>\n")
+            self.show_text("Usage: /invite <user> <channel>\n")
             return
         user = args[1]
         channel = args[2]
         await self.send_message(f'INVITE {user} {channel}\n')
-        self.gui.insert_text_widget(f"Invited {user} to {channel}\n")
+        self.show_text(f"Invited {user} to {channel}\n")
 
     async def cmd_kick(self, args):
         modes_to_strip = ''.join(self.mode_values)
         if len(args) < 3:
-            self.gui.insert_text_widget("Usage: /kick <user> <channel> [reason]\n")
+            self.show_text("Usage: /kick <user> <channel> [reason]\n")
             return
         user = args[1].lstrip(modes_to_strip)
         channel = args[2]
         reason = ' '.join(args[3:]) if len(args) > 3 else None
         kick_message = f'KICK {channel} {user}' + (f' :{reason}' if reason else '')
         await self.send_message(kick_message)
-        self.gui.insert_text_widget(f"Kicked {user} from {channel} for {reason}\n")
+        self.show_text(f"Kicked {user} from {channel} for {reason}\n")
 
     async def cmd_mac(self, args):
         colored_sender = self.ansi_color_nickname(self.nickname)
         if len(args) < 2:
             available_macros = ", ".join(self.ASCII_ART_MACROS.keys())
-            self.gui.insert_text_widget(f"Available ASCII art macros: {available_macros}\n")
-            self.gui.insert_text_widget("Usage: /mac <macro_name>\n")
+            self.show_text(f"Available ASCII art macros: {available_macros}\n")
+            self.show_text("Usage: /mac <macro_name>\n")
             return
 
         macro_name = args[1]
@@ -5156,13 +5211,13 @@ class RudeChatClient:
                 await asyncio.sleep(0.4)
                 if selected_channel == self.current_channel:
                     if self.use_time_stamp:
-                        self.gui.insert_text_widget(f"{current_time}<{mode_symbol}{colored_sender}> {formatted_message}")
+                        self.show_text(f"{current_time}<{mode_symbol}{colored_sender}> {formatted_message}", store=False)
                     else:
-                        self.gui.insert_text_widget(f"<{mode_symbol}{colored_sender}> {formatted_message}")
+                        self.show_text(f"<{mode_symbol}{colored_sender}> {formatted_message}", store=False)
 
                 await self.append_to_channel_history(selected_channel, line, mode_symbol)
         else:
-            self.gui.insert_text_widget(f"Unknown ASCII art macro: {macro_name}. Type '/mac' to see available macros.\n")
+            self.show_text(f"Unknown ASCII art macro: {macro_name}. Type '/mac' to see available macros.\n")
 
     async def cmd_me(self, args):
         colored_sender = self.ansi_color_nickname(self.nickname)
@@ -5177,9 +5232,9 @@ class RudeChatClient:
         timestamp = datetime.now().strftime('[%H:%M:%S] ')
         colored_content = self.color_message_mentions(self.current_channel, formatted_message)
         if self.use_time_stamp == True:
-            self.gui.insert_text_widget(f"{timestamp}{colored_content}\n")
+            self.show_text(f"{timestamp}{colored_content}\n")
         elif self.use_time_stamp == False:
-            self.gui.insert_text_widget(f"{colored_content}\n")
+            self.show_text(f"{colored_content}\n")
 
         # Save the action message to the channel_messages dictionary
         if self.server not in self.channel_messages:
@@ -5233,24 +5288,24 @@ class RudeChatClient:
             await self.send_message(f"PRIVMSG {self.current_channel} :{mock_em}")
             await self.append_to_channel_history(self.current_channel, mock_em, mode_symbol, is_action=False)
 
-            self.gui.insert_text_widget(f"{timestamp} <{mode_symbol}{colored_sender}> {mock_em}\n")
+            self.show_text(f"{timestamp} <{mode_symbol}{colored_sender}> {mock_em}\n")
 
         except Exception as e:
             logging.error(f"Error in mocker: {e}")
 
     async def cmd_notice(self, args):
         if len(args) < 3:
-            self.gui.insert_text_widget("Usage: /notice <target> <message>\n")
+            self.show_text("Usage: /notice <target> <message>\n")
             return
         target = args[1]
         message = ' '.join(args[2:])
         await self.send_message(f'NOTICE {target} :{message}\n')
-        self.gui.insert_text_widget(f"Sent NOTICE to {target}: {message}\n")
+        self.show_text(f"Sent NOTICE to {target}: {message}\n")
 
     async def cmd_query(self, args, timestamp):
         modes_to_strip = ''.join(self.mode_values)
         if len(args) < 2:
-            self.gui.insert_text_widget(f"Error: Please provide a nickname for the query command.\n")
+            self.show_text(f"Error: Please provide a nickname for the query command.\n")
             return
 
         nickname = args[1]
@@ -5265,7 +5320,7 @@ class RudeChatClient:
                 await self.send_message(f"PRIVMSG {nickname} :{message}")
                 self.query_msg_handler(nickname, message, timestamp)
         else:
-            self.gui.insert_text_widget(f"You already have a DM open with {nickname}.\n")
+            self.show_text(f"You already have a DM open with {nickname}.\n")
 
     def cmd_watch(self, args):
         if len(args) > 1:
@@ -5273,14 +5328,14 @@ class RudeChatClient:
 
             if user.startswith('+'):
                 added_friend = self.friends.add_friend(user[1:])
-                self.gui.insert_text_widget(f"{added_friend}\n")
+                self.show_text(f"{added_friend}\n")
             if user.startswith('-'):
                 removed_friend = self.friends.remove_friend(user[1:])
-                self.gui.insert_text_widget(f"{removed_friend}\n")
+                self.show_text(f"{removed_friend}\n")
         else:
             watch_list = self.friends.show_friend_list()
-            self.gui.insert_text_widget("Error: /watch [+/-]nickname, Example: /watch +Rude to add, /watch -Rude to remove.\n")
-            self.gui.insert_text_widget(f"{watch_list}\n")
+            self.show_text("Error: /watch [+/-]nickname, Example: /watch +Rude to add, /watch -Rude to remove.\n")
+            self.show_text(f"{watch_list}\n")
 
     async def cmd_who(self, args):
         """

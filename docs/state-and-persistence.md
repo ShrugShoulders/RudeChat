@@ -46,10 +46,10 @@ Attributes below are created in `RudeChatClient.__init__` ([`rude_client.py`](..
 | `is_connected` | The GUI thinks this client is connected | `create_tasks` sets it before `connect()` runs. `disconnect` clears it. | `client_connect`, `join_channel`, `disconnect` |
 | `connecting` | A connect attempt is in progress for this client | `create_tasks` sets it for the whole attempt and clears it in a `finally` | `create_tasks`, which refuses a second `/connect` with "Already connecting to this server" instead of opening a second socket |
 | `disconnect_requested` | The user asked to disconnect | `disconnect` sets it. `client_connect` clears it. | `reconnect` |
-| `loop_running` | Shared on/off switch for every background loop | `disconnect`, `spec_quit`, `tray_quit`, `/quit`, each task's `CancelledError` handler, `reconnect`, `client_connect` | Every `while self.loop_running` loop |
+| `loop_running` | Shared on/off switch for every background loop | `disconnect`, `shutdown_clients`, each task's `CancelledError` handler, `reconnect`, `client_connect` | Every `while self.loop_running` loop |
 | `isupport_flag` | A `005` line was seen during registration | `_await_welcome_message` | The same function |
 | `away_notify`, `extended_join`, `account_notify` | Capability acknowledged by the server | `prtcl_CAP`, `handle_znc_status_message` (clears all three when a `*status` message contains "disconnected") | `prtcl_JOIN`, `send_who`, `prtcl_CAP` |
-| `who_for_chan_complete` | The first WHO sweep finished | `request_who_for_all_channels` | `the_worker` |
+| `who_for_chan_complete` | Every joined channel has had its WHO (set again after each reconnect) | `request_who_for_all_channels` | `the_worker` |
 | `whois_gathering_complete` | The one-time WHOIS pass finished | `the_worker` | `away_updater` |
 | `who_user_request`, `whois_user_request` | The user typed `/who` or `/whois`, so show the reply | `command_parser`, `get_direct_message_target`, GUI user list menu | `bprtcl_who_replies`, `bprtcl_whois_replies`, `whois_display` |
 | `ping_start_time` | `time.time()` when a ping went out, or `None` | `keep_alive`, `ping_server`, `ping_user` | `prtcl_PONG` |
@@ -93,12 +93,12 @@ Set by `prtcl_005` from the `ISUPPORT` line during registration. Each call first
 Saves happen:
 
 - every 30 s in `auto_save` while `loop_running` is true,
-- in `tray_quit` and the `/quit` command, for the current client only,
+- in `shutdown_clients` (`/quit` and the tray menu), for every client at the same time,
 - in `Window.on_app_exit` for every client, but only as a scheduled task. Whether that task runs before the process ends was not verified. See [known-issues.md](known-issues.md).
 
 `disconnect` does not save.
 
-Bang channels (`!HELP!`, `!WHOIS!`, `!MENTIONS!`) live in `channel_messages` like any other channel. `remove_bang_channels` deletes every key that starts with `!` on `spec_quit`, `tray_quit` and `/quit`, but not on the `on_app_exit` path, so those tabs can be saved to disk and loaded again on the next start.
+Bang channels (`!HELP!`, `!WHOIS!`, `!MENTIONS!`) live in `channel_messages` like any other channel. `remove_bang_channels` deletes every key that starts with `!` in `shutdown_clients` (`/quit` and the tray menu), but not on the `on_app_exit` path, so those tabs can be saved to disk and loaded again on the next start.
 
 ### Away, WHO and WHOIS
 
@@ -201,7 +201,7 @@ All loops share `loop_running`. Each loop's `CancelledError` handler sets `loop_
 | `auto_save` | `auto_save` | `save_channel_messages` | 30 s | Same |
 | `auto_trim` | `auto_trim` | `trim_messages` | 125 s | Same |
 | `handle_incoming_message` | `handle_incoming_message` | Reads the socket, splits lines, dispatches by IRC command. Calls `reconnect` on EOF, `OSError` or a 256 s read timeout. | Continuous | `loop_running` is false after a read returns, or cancelled |
-| `auto_who` | `request_who_for_all_channels` | After 4 s, sends WHO for each channel not in `cap_who_for_chan`, 14 s apart, then sets `who_for_chan_complete` | One pass | Finishes on its own. `join_new_channels` starts more copies without keeping a reference. |
+| `auto_who` | `request_who_for_all_channels` | After 4 s, sends WHO for the next channel (not a DM or info tab) not in `cap_who_for_chan`, 14 s apart, and sets `who_for_chan_complete` whenever every joined channel has been asked. It checks again every 5 s for new channels and waits while the client is not connected. | Runs until stopped | `loop_running` false or cancelled. `start_who_task` keeps one copy: `join_new_channels` starts it only if none is running, and `reconnect` replaces it. |
 | `auto_away` | `away_watcher` | Marks you away after `auto_away_minutes` idle, and saves `away_users_dict` | 120 s (250 s when `use_auto_away` is off) | `loop_running` is false |
 | `auto_clean` | `the_cleaner` | Clears `away_notified` | 1200 s | Same |
 | `away_update` | `away_updater` | Copies away text into `who_user_data` through `update_away_status` once `whois_gathering_complete` is true | 300 s, or polls every 60 s before that | Same |
@@ -251,7 +251,7 @@ A freshly loaded history file is not trimmed until the first `auto_trim` tick, 1
 
 1. `handle_incoming_message` sees EOF, an `OSError` or a 256 s read timeout. It sends `QUIT` and awaits `reconnect(config_file)`.
 2. `reconnect` returns at once if `disconnect_requested` is set. Otherwise it writes notices to the server view, calls `reset_state`, and tries up to 5 times (after a success it calls `restart_who_tasks`). Each attempt waits first (15 s, doubling after each failure, up to 300 s; 5 s to start for ZNC), then runs `connect`, which opens the socket, registers and waits for the welcome sequence.
-3. `reconnect` sets `is_connected = False` while it works. On success it calls `replace_dms_in_gui`, sets `is_connected` and `loop_running` to true and reselects the first server in the list. `connect_to_server` closes the old socket first, and raises `ConnectionError` (after printing the reason) if the new connection fails, which counts as a failed attempt.
+3. `reconnect` sets `is_connected = False` while it works. On success it calls `replace_dms_in_gui`, sets `is_connected` and `loop_running` to true and starts the WHO tasks again. The selected server doesn't change. `connect_to_server` closes the old socket first, and raises `ConnectionError` (after printing the reason) if the new connection fails, which counts as a failed attempt.
 4. Channels return through `automatic_join`, which uses `auto_join_channels` only. A channel you joined by hand is not rejoined, except that ZNC replays its own.
 5. The background tasks are not recreated. They kept running through the drop. The WHO sweep and `the_worker` already finished, so they do not run again. This path was traced, not run.
 6. After 5 failures `reconnect` prints "Could not reconnect ... Type /connect <server> to try again", stops this client's loops and closes its socket. `reconnecting` is true throughout, so `/disconnect` can interrupt it.
@@ -269,15 +269,13 @@ The old `writer` is closed by `close_connection` before each new connection.
 | Path | What it does |
 | --- | --- |
 | Close the window, `minimize_to_tray` on (the default) | `Window.closeEvent` ignores the close and calls `send_to_tray`. Nothing is saved or stopped. |
-| Tray menu Quit | `quit_from_tray` restores the window and runs `tray_quit`: sets `minimize_to_tray = False`, removes bang channels, saves history for the current client only, sends `QUIT :Client Quit` for every client, sets `loop_running = False`, then calls `client_shutdown`. |
-| `/quit [message]` | Same as the tray path, plus `stop_async_loop`, which cancels every task in the loop except `on_enter_key`, `quit_client_task` and the calling task, so a `/quit` from a pop-out reaches `client_shutdown`. |
-| `client_shutdown` | Shows the goodbye window, runs `quit_clients` (each client's `spec_quit`: remove bang channels, send `QUIT :RudeChat4`, set `loop_running = False`, `stop_async_loop`), then 2 s later `destroy_client` closes the main window. Each client therefore sends two `QUIT` lines on the tray and `/quit` paths. |
+| Tray menu Quit | `quit_from_tray` restores the window and runs `tray_quit`, which calls `client_shutdown("Client Quit")`. |
+| `/quit [message]` | Calls `client_shutdown(message)`. The message defaults to `RudeChat4`. A `/quit` typed in a pop-out takes the same path. |
+| `client_shutdown` | Sets `shutting_down` (a second call is ignored) and `minimize_to_tray = False`, then schedules `run_shutdown` with `QTimer.singleShot(0, ...)`, so it runs from the Qt event loop and not inside the asyncio loop. `run_shutdown` shows the goodbye window, then steps the asyncio loop by hand, without the 100 ms wait, until `shutdown_clients` ends (at most 12 s). `shutdown_clients` removes the bang channels for every client, sets `loop_running = False` and `disconnect_requested`, then at the same time: saves every client's history, and for each client sends one `QUIT` (1 s limit), cancels its tasks and closes its socket (2 s limit). `destroy_client` then closes the main window. |
 | Close the window, `minimize_to_tray` off | `closeEvent` calls `on_app_exit`, which schedules `save_channel_messages` for every client with `create_task` and accepts the close. It sends no `QUIT`, does not remove bang channels and does not stop tasks. |
 | Signal or kill | No handler exists in the code. |
 
-On the `/quit` and tray paths `on_app_exit` also runs, from `destroy_client`, so each client gets a second scheduled save after the loops have been cancelled.
-
-`stop_async_loop` cancels every task in the shared loop, not only this client's tasks. With several servers connected, the first client to quit cancels the others' tasks too.
+On the `/quit` and tray paths `on_app_exit` returns at once when `shutting_down` is set, because `shutdown_clients` has already saved the history. `stop_async_loop` is no longer called by any quit path.
 
 ## Sensitive data
 

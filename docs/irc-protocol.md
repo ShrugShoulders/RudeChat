@@ -188,7 +188,7 @@ Things to know:
 
 The steady-state dispatcher is `handle_incoming_message` ([line 2143](../src/rudechat4/rude_client.py#L2143)). Each line goes through one `match tokens.command`. Every branch runs inside a `try` that logs and continues, so one bad line doesn't stop the loop. The tables below follow the order of the `match`.
 
-Display targets: the **chat view** is the current channel's text area (`gui.insert_text_widget`). The **server tab** is the server's own buffer (`add_server_message`, stored in `motd_dict[server_name]`, which also highlights the server in the server list).
+Display targets: the **chat view** is the current channel's text area. A client writes to it through `show_text`, which only does so while that client's server is selected (`is_displayed`). The **server tab** is the server's own buffer (`add_server_message`, stored in `motd_dict[server_name]`, which also highlights the server in the server list).
 
 ### Handled by a small "to client" helper
 
@@ -304,12 +304,12 @@ The code does not test whether the server supports WHOX. It relies on `account-n
 
 | Trigger | Where | Notes |
 | --- | --- | --- |
-| After joining | `request_who_for_all_channels` ([line 1084](../src/rudechat4/rude_client.py#L1084)) | Waits 4 s, then goes through `joined_channels`, skipping those already in `cap_who_for_chan`. Sends one `WHO` per channel with a 14 s gap, then sets `who_for_chan_complete`. Runs once. |
+| After joining | `request_who_for_all_channels` ([line 1084](../src/rudechat4/rude_client.py#L1084)) | Waits 4 s, then repeatedly takes the first **channel** (a name starting with one of `chantypes`) in `joined_channels` that is not in `cap_who_for_chan` and sends `WHO` for it, with a 14 s gap (some servers rate limit `WHO`). It reads the list fresh each round, so a channel that joins later, or a list that was replaced, is still covered. When nothing is left to ask it sets `who_for_chan_complete` and checks again every 5 s. It waits while the client is not connected. It runs until `loop_running` is false or it is cancelled. |
 | `/join` | `command_parser` | Sends `WHO <channel>` right after `JOIN` |
 | `/who [mask]` | `cmd_who` | Sets `who_user_request` so the result prints to the chat view. No argument sends a bare `WHO`. |
 | Every 10 minutes | `request_who_for_missing_users` | For each channel member not in `who_user_data`, waits 10 s and sends `WHO <nick>`. |
 
-`cap_who_for_chan` is the list of channels already queried. DM tabs and the `!WHOIS!` and `!MENTIONS!` pseudo-channels are added to it so they are never queried.
+`cap_who_for_chan` is the list of channels already queried. DM tabs and the `!WHOIS!` and `!MENTIONS!` pseudo-channels are added to it without a `WHO`, because they are other users or local tabs. The WHO task marks any it finds missing, so they are not drawn grey.
 
 ### Reading WHO replies
 
@@ -412,7 +412,7 @@ Three read failures call `reconnect` ([line 886](../src/rudechat4/rude_client.py
 1. Return at once if `disconnect_requested` is set.
 2. `reset_state`: clears `motd_dict`, `joined_channels`, `motd_lines`, `channel_users`, `user_modes`, `mode_to_symbol`, `whois_data`, the GUI's `/list` results and `whois_executed`. It also clears `who_user_data` and `away_users_dict`, drops channel names from `cap_who_for_chan` (direct-message and `!HELP!` style entries stay, so they're still skipped), and sets `who_for_chan_complete` and `whois_gathering_complete` back to false. It leaves the capability flags and `account_cache` as they are. After a successful reconnect, `restart_who_tasks` starts `auto_who` and `el_worker` again if they have finished, so rejoined channels are WHO'd again.
 3. Set `reconnecting` and `is_connected = False`, then print "DISCONNECTED ... Auto Reconnecting" with the delay (15 s, or 5 s in ZNC mode). The notice goes to the chat view only if this server is the one on screen.
-4. Up to 5 tries. Each one sleeps for the delay, calls `connect(config_file)` (full registration again), then `replace_dms_in_gui`, sets `is_connected` and `loop_running`, and selects the first server. After each failure the delay doubles, up to 300 s (15, 30, 60, 120, 240 s, or 5, 10, 20, 40, 80 s for ZNC).
+4. Up to 5 tries. Each one sleeps for the delay, calls `connect(config_file)` (full registration again), then `replace_dms_in_gui`, sets `is_connected` and `loop_running`, and starts the WHO tasks again. It no longer changes the selected server. After each failure the delay doubles, up to 300 s (15, 30, 60, 120, 240 s, or 5, 10, 20, 40, 80 s for ZNC).
 5. After the fifth failure it logs an error, tells the user to type `/connect <server>`, stops this client's loops and closes its socket (`shutdown_connection`). The receive loop then exits because `loop_running` is false.
 6. `reconnecting` is true for the whole time, so `/disconnect` can stop a reconnect in progress. `/connect` also works, because `create_tasks` cancels the old tasks first.
 
@@ -424,4 +424,4 @@ Two side effects of re-registering: `joined_channels` is emptied, so the rejoin 
 
 `/disconnect <server>` ([`disconnect`](../src/rudechat4/rude_client.py#L2410)) sends `QUIT`, sets `disconnect_requested` true and `is_connected` false, then calls `shutdown_connection`, which sets `loop_running` false, cancels that client's own tasks and closes that client's own socket. It clears the ping label and calls `reset_state`. `/connect` starts everything again through `RudeGui.client_connect`, which cancels any leftover tasks first and prints the reason if the connection fails.
 
-Quitting the app (`/quit` or the tray menu) sends `QUIT` through `send_quit` or `spec_quit`, saves history, and cancels all asyncio tasks except `on_enter_key`, `quit_client_task` and the task that called it (a `/quit` typed in a pop-out runs in an unnamed task).
+Quitting the app (`/quit` or the tray menu) runs `client_shutdown`. For every client at the same time, `shutdown_clients` sends one `QUIT` through `send_quit` (1 s limit), cancels that client's own tasks, closes its socket and saves its history. `disconnect_requested` is set first, so the closing socket doesn't start a reconnect. The whole shutdown normally takes well under a second.

@@ -18,12 +18,15 @@ jobs:
           - os: macos-latest
             platform: macos
             icon_flag: '--icon=src/rudechat4/Resources/Icons/rude.icns'
+            smoke_binary: dist/rudechat.app/Contents/MacOS/rudechat
           - os: windows-latest
             platform: windows
             icon_flag: '--icon=src/rudechat4/Resources/Icons/rude.ico'
+            smoke_binary: dist/rudechat/rudechat.exe
           - os: ubuntu-latest
             platform: debian-ubuntu
             icon_flag: '--icon=src/rudechat4/Resources/Icons/rude_icon_round.png'
+            smoke_binary: dist/rudechat/rudechat
 
     runs-on: ${{ matrix.os }}
 
@@ -52,6 +55,9 @@ jobs:
         run: |
           python -c "import pathlib; pathlib.Path('ci_entry.py').write_text('import runpy\nrunpy.run_module(chr(114)+chr(117)+chr(100)+chr(101)+chr(99)+chr(104)+chr(97)+chr(116)+chr(52), run_name=chr(95)*2+chr(109)+chr(97)+chr(105)+chr(110)+chr(95)*2)\n')"
           python -m PyInstaller --noconfirm --windowed --name "rudechat" --paths=src --collect-submodules=rudechat4 ${{ matrix.icon_flag }} "--add-data=src/rudechat4/Resources:rudechat4/Resources" "--add-data=src/rudechat4/DefaultConfig:rudechat4/DefaultConfig" ci_entry.py
+
+      - name: Smoke test the bundled app
+        run: python .github/scripts/smoke_test.py "${{ matrix.smoke_binary }}" 15
 
       # ---------------- MACOS (.dmg) ----------------
       - name: Package macOS .dmg

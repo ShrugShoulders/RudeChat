@@ -7,3 +7,4 @@ PyQt6
 requests
 regex
 pyinstaller
+pyobjc-core; sys_platform == 'darwin'
