@@ -5,6 +5,7 @@ tzlocal
 emoji
 PyQt6
 requests
+certifi
 regex
 pyinstaller
 pyobjc-core; sys_platform == 'darwin'

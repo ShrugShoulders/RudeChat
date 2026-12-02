@@ -346,7 +346,14 @@ class RudeChatClient:
         try:
             if self.ssl_enabled:
                 if not self.ignore_cert:
-                    context = ssl.create_default_context(ssl.Purpose.SERVER_AUTH)
+                    # python.org / PyInstaller builds on macOS often ship no CA
+                    # bundle, so load certifi's explicitly when available.
+                    try:
+                        import certifi
+                        context = ssl.create_default_context(
+                            ssl.Purpose.SERVER_AUTH, cafile=certifi.where())
+                    except ImportError:
+                        context = ssl.create_default_context(ssl.Purpose.SERVER_AUTH)
                     context.check_hostname = True
                     context.verify_mode = ssl.CERT_REQUIRED
                     self.reader, self.writer = await asyncio.wait_for(
