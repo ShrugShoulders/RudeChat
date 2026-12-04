@@ -42,7 +42,7 @@ If the command finishes with `Done!`, the app is in the `dist` folder. If not, [
 
 ## Configuration
 
-Each server has a `<server_name>.rudeserver` file. Right-click anywhere in the app to open the config windows, where you can edit server and GUI settings. This includes the Pronoun Channels list for the pronoun filter.
+Each server has a `<server_name>.rudeserver` file. Edit them using the menus at the top of the app (On MacOS they're found in the bar at the top of your screen) to edit configs. 
 
 Every setting is described in [docs/configuration.md](docs/configuration.md).
 
