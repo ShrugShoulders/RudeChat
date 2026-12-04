@@ -15,7 +15,7 @@ DEFAULT_SERVER_FILE = os.path.join(G_SOURCE_DIR, "DefaultConfig", "libera.rudese
 # These identify the network or the user. A file that lacks them must not silently
 # inherit the template's values (it would connect to Libera, or use a placeholder password).
 NO_DEFAULT_OPTIONS = frozenset({
-    'server_name', 'nickname', 'server', 'port', 'ssl_enabled', 'auto_join_channels',
+    'server_name', 'nickname', 'server', 'port', 'ssl_enabled', 'auto_join_channels', 'pronoun_channels',
     'nickserv_password', 'sasl_username', 'sasl_password', 'znc_password', 'znc_user',
 })
 

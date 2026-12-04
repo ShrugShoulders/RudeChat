@@ -27,6 +27,7 @@ znc_password = password
 ignore_cert = False
 znc_user = Rude
 replace_pronouns = False
+pronoun_channels = 
 display_user_modes = True
 send_ctcp_response = True
 green_text = False

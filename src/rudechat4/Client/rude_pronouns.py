@@ -1,37 +1,15 @@
 #!/usr/bin/env python3
 """Optional gender-neutral rewriting of chat text.
 
-    Text is only changed in channels listed (one per line, case-insensitive)
-    in ``filtered_channels.txt`` in the config folder. URLs are never
-    modified. The channel list is cached and re-read when the file's
-    modification time changes.
+    Text is only changed in channels listed (case-insensitive) in the
+    ``pronoun_channels`` option of the server's ``.rudeserver`` file, which
+    the server config window edits. URLs are never modified.
 """
 from rudechat4.shared_imports import *
 from rudechat4.global_variables import *
 import os, re
 
 _URL_RE = re.compile(r'(https?://\S+)')
-_cache = {'mtime': None, 'channels': frozenset()}
-
-def _filtered_channels(path):
-    """Return the set of channel names that should be rewritten.
-
-        Args:
-            path: Path to ``filtered_channels.txt``.
-
-        Returns:
-            A frozenset of lower-cased channel names, empty if the file is
-            missing or unreadable.
-    """
-    try:
-        mtime = os.path.getmtime(path)
-    except OSError:
-        return frozenset()
-    if mtime != _cache['mtime']:
-        with open(path) as f:
-            _cache['channels'] = frozenset(l.strip().lower() for l in f if l.strip())
-        _cache['mtime'] = mtime
-    return _cache['channels']
 
 def _match_case(src, repl):
     """Copy the capitalisation style of ``src`` onto ``repl``.
@@ -116,19 +94,21 @@ def _neutralize(text):
     text = _HER_OBJ_RE.sub(lambda m: _match_case(m.group(0), 'them'), text)
     return _SIMPLE_RE.sub(_simple, text)
 
-def replace_pronouns(text, channel=None):
+def replace_pronouns(text, channel=None, channels=None):
     """Rewrite gendered pronouns in a message when the channel opts in.
 
         Args:
             text: The message text.
             channel: The channel the message belongs to. If it is empty or not
-                listed in ``filtered_channels.txt``, the text is returned as is.
+                in ``channels``, the text is returned as is.
+            channels: Iterable of channel names from the ``pronoun_channels``
+                option. When empty or ``None``, nothing is rewritten.
 
         Returns:
             The rewritten text. URLs inside the text are left untouched.
     """
-    path = os.path.join(G_CONFIG_DIR, 'filtered_channels.txt')
-    if not channel or channel.lower() not in _filtered_channels(path):
+    allowed = {c.strip().lower() for c in (channels or ()) if c.strip()}
+    if not channel or channel.lower() not in allowed:
         return text
     parts = _URL_RE.split(text)  # odd indexes are URLs: leave alone
     return ''.join(p if i % 2 else _neutralize(p) for i, p in enumerate(parts))

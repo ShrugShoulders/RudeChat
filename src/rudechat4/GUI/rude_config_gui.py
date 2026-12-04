@@ -34,6 +34,7 @@ class RudeConfigGui(QScrollArea):
         self.dependencies = {}  # option -> checkbox option that switches it on or off
         self.entries = {}
         self.labels = {}
+        self.channel_values = {}  # channel-list option -> comma separated text, edited in memory until saved
 
         self.start()
 
@@ -167,7 +168,7 @@ class RudeConfigGui(QScrollArea):
 
                     case 'channels':
                         entry = QPushButton(section_frame, text='Edit Channels...')
-                        entry.clicked.connect(self.expand_channels_list)
+                        entry.clicked.connect(lambda _=False, o=option: self.expand_channels_list(o))
 
                     case _:
                         entry = QLineEdit(section_frame)
@@ -198,16 +199,18 @@ class RudeConfigGui(QScrollArea):
             controller.toggled.connect(set_enabled)
             set_enabled(controller.isChecked())
 
-    def expand_channels_list(self):
-        if self.channels is not None:
-            self.expander = ChannelExp(self.channels, self.set_channels)
+    def expand_channels_list(self, option='auto_join_channels'):
+        """Open the list editor for one comma separated channel option."""
+        current = self.channel_values.get(option)
+        if current is not None:
+            self.expander = ChannelExp(current, lambda value, o=option: self.set_channels(value, o))
 
             self.expander.show()
 
-    def set_channels(self, new_channels):
+    def set_channels(self, new_channels, option='auto_join_channels'):
         if self.config.has_section('IRC'):
-            self.config.set('IRC', 'auto_join_channels', new_channels)
-            self.channels = new_channels
+            self.config.set('IRC', option, new_channels)
+            self.channel_values[option] = new_channels
         else:
             logging.error("IRC section missing in config for channel save.")
 
@@ -222,7 +225,7 @@ class RudeConfigGui(QScrollArea):
                     case 'bool':
                         value = str(entry.isChecked())
                     case 'channels':
-                        value = self.channels
+                        value = self.channel_values.get(option, '')
                     case 'color':
                         value = entry.text().strip()
                         if not QColor(value).isValid():

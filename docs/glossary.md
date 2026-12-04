@@ -33,7 +33,7 @@ Terms as the RudeChat code uses them. Paths are relative to `src/rudechat4`. For
 | Mode symbols | The prefix characters in front of nicknames, such as `@` and `+`. `prtcl_005` builds `mode_to_symbol` from the server's `PREFIX`, in rank order. `sort_users` puts the highest rank first. `display_user_modes` turns the symbols off. | `rude_client.py`: `prtcl_005`, `get_mode_lists`, `sort_users`, `get_mode_symbol`, `get_user_mode`, `prtcl_MODE` |
 | Nickname colours | Each nickname gets a hex colour, stored in `nickname_colours.json`. `ansi_color_nickname` turns it into a 24-bit ANSI escape that is written into the stored line. The chat view decodes the escape back into a colour. | `rude_gui.py`: `load_nickname_colors`, `save_nickname_colors`. `rude_client.py`: `ansi_color_nickname`, `update_nickname_colors`. `GUI/rude_colours.py` |
 | Green text | Lines that start with an arrow such as `>` or `=>` are wrapped in IRC colour 03. Controlled by `green_text`. | `rude_client.py`: `green_texter` |
-| Pronoun filter | When `replace_pronouns` is on and the channel is listed in `filtered_channels.txt`, outgoing text has gendered pronouns replaced. URLs are skipped. | `Client/rude_pronouns.py`, `rude_client.py`: `handle_user_input` |
+| Pronoun filter | When `replace_pronouns` is on and the channel is listed in `pronoun_channels`, outgoing text has gendered pronouns replaced. URLs are skipped. | `Client/rude_pronouns.py`, `rude_client.py`: `handle_user_input` |
 
 ## ZNC
 

@@ -66,7 +66,8 @@ Step-by-step setup is in [SASL setup](#sasl-setup), [NickServ setup](#nickserv-s
 | `use_irc_colors` | bool | `True` | When `False`, the receive loop strips `\x03` colour codes from incoming data before parsing. Bold, italic and the other control codes stay. See [text-formatting.md](text-formatting.md). | `rude_client.py:94`, used at `:2190` | Yes |
 | `use_emojis` | bool | `True` | Turn text smileys such as `:)` into emoji, on both sent and received text. When `False`, `:name:` aliases still convert. | `rude_client.py:97`, used at `:1432` | Yes |
 | `green_text` | bool | `False` | Wrap lines that start with `>` or another arrow symbol in green. | `rude_client.py:109`, used at `:1417` | Yes |
-| `replace_pronouns` | bool | `False` | Rewrite gendered pronouns in your outgoing messages, in channels listed in `filtered_channels.txt`. | `rude_client.py:107`, used at `:2853` | Yes |
+| `replace_pronouns` | bool | `False` | Rewrite gendered pronouns in your outgoing messages, in channels listed in `pronoun_channels`. | `rude_client.py:107`, used at `:2853` | Yes |
+| `pronoun_channels` | comma separated list | empty | Channels where `replace_pronouns` applies. Edited with the **Pronoun Channels** button in the server config window. If empty, nothing is filtered. | `rude_client.py`, used in `handle_user_input` | Yes |
 | `send_ctcp_response` | bool | `True` | Answer incoming CTCP requests such as VERSION and PING. | `rude_client.py:108`, used at `:1141` | Yes |
 | `auto_whois` | bool | `False` | Send `WHOIS` for users who message you, and for tracked away users. | `rude_client.py:104`, used at `:171`, `:1576` | Yes |
 

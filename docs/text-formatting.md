@@ -185,7 +185,7 @@ A match runs until whitespace, `(`, `)`, `<` or `>`, with two refinements: balan
 
 `Client/rude_pronouns.py` rewrites gendered pronouns to neutral ones in text you send. It is off unless `replace_pronouns = True` in the server file, and it only applies to channels you list.
 
-**Setup.** Create `filtered_channels.txt` in `~/.config/rudechat`. It isn't in `DefaultConfig`. Put one channel name per line. Matching ignores case. The file is cached and re-read when its modification time changes, so edits apply without a restart. A missing file means no channel is filtered.
+**Setup.** Turn on **Replace Pronouns?** in the server config window, then click **Pronoun Channels** and add the channels to filter. The list is saved as `pronoun_channels` (comma separated) in the `.rudeserver` file. Matching ignores case, and the list reloads with the rest of the server config. An empty list filters nothing. `filtered_channels.txt` is no longer read; copy its channels into the list.
 
 **What it changes.** `handle_user_input` calls `replace_pronouns(text, current_channel)` once per line you send (`rude_client.py:2853`). It leaves incoming text alone. Parts of the text that look like `http://` or `https://` links are left untouched. The rules run in this order, and each one keeps the original capitalisation (all caps, first letter capital, or lower case):
 

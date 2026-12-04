@@ -9,7 +9,7 @@ from rudechat4.Util.server_defaults import default_server_options
 
 class RudeConfigServer(RudeConfigGui):
     # Fields that start empty when a file has no value, instead of the template's placeholder.
-    BLANK_BY_DEFAULT = ('nickserv_password', 'sasl_username', 'sasl_password', 'znc_password', 'znc_user', 'auto_join_channels')
+    BLANK_BY_DEFAULT = ('nickserv_password', 'sasl_username', 'sasl_password', 'znc_password', 'znc_user', 'auto_join_channels', 'pronoun_channels')
 
     # Display order. An option in the file that isn't listed here goes in an "Other" group at the end.
     GROUPS = [
@@ -18,7 +18,7 @@ class RudeConfigServer(RudeConfigGui):
         ('ZNC', ['znc_connection', 'znc_user', 'znc_password']),
         ('Channels', ['use_auto_join', 'auto_join_channels', 'auto_rejoin', 'auto_join_invite']),
         ('Display', ['use_time_stamp', 'show_hostmask', 'show_join_part_quit_nick', 'display_user_modes',
-                     'use_irc_colors', 'green_text', 'replace_pronouns', 'use_emojis']),
+                     'use_irc_colors', 'green_text', 'replace_pronouns', 'pronoun_channels', 'use_emojis']),
         ('Notifications', ['use_beep_noise', 'custom_sounds', 'mention_note_color', 'activity_note_color']),
         ('Behaviour', ['auto_whois', 'send_ctcp_response', 'use_auto_away', 'auto_away_minutes']),
         ('Logging', ['use_logging', 'log_on']),
@@ -32,6 +32,7 @@ class RudeConfigServer(RudeConfigGui):
         'znc_user': 'znc_connection',
         'znc_password': 'znc_connection',
         'auto_join_channels': 'use_auto_join',
+        'pronoun_channels': 'replace_pronouns',
         'ignore_cert': 'ssl_enabled',
         'auto_away_minutes': 'use_auto_away',
     }
@@ -71,6 +72,7 @@ class RudeConfigServer(RudeConfigGui):
             'ignore_cert': ['Ignore SSL Certs?', 'bool'],
             'znc_user': ['ZNC Username', 'string'],
             'replace_pronouns': ['Replace Pronouns?', 'bool'],
+            'pronoun_channels': ['Pronoun Channels', 'channels'],
             'display_user_modes': ['Display User Modes?', 'bool'],
             'use_auto_join': ['Use Auto Join?', 'bool'],
             'auto_rejoin': ['Auto Rejoin on Kick?', 'bool'],
@@ -114,6 +116,7 @@ class RudeConfigServer(RudeConfigGui):
         return groups
 
     def reload_channels(self):
-        self.channels = self.option_value('IRC', 'auto_join_channels')
+        self.channel_values = {option: self.option_value('IRC', option)
+                               for option in ('auto_join_channels', 'pronoun_channels')}
 
         self.create_widgets()

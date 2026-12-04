@@ -137,6 +137,7 @@ class RudeChatClient:
         self.custom_sounds = config.getboolean('IRC', 'custom_sounds')
         self.use_logging = config.getboolean('IRC', 'use_logging')
         self.replace_pronouns = config.getboolean('IRC', 'replace_pronouns')
+        self.pronoun_channels = self._parse_channel_list(config.get('IRC', 'pronoun_channels', fallback=''))
         self.send_ctcp_response = config.getboolean('IRC', 'send_ctcp_response')
         self.green_text = config.getboolean('IRC', 'green_text')
         self.auto_join_invite = config.getboolean('IRC', 'auto_join_invite')
@@ -176,6 +177,7 @@ class RudeChatClient:
         self.use_logging = config.getboolean('IRC', 'use_logging')
         self.use_colors = config.getboolean('IRC', 'use_irc_colors')
         self.replace_pronouns = config.getboolean('IRC', 'replace_pronouns')
+        self.pronoun_channels = self._parse_channel_list(config.get('IRC', 'pronoun_channels', fallback=''))
         self.display_user_modes = config.getboolean('IRC', 'display_user_modes')
         self.send_ctcp_response = config.getboolean('IRC', 'send_ctcp_response')
         self.green_text = config.getboolean('IRC', 'green_text')
@@ -3152,7 +3154,7 @@ class RudeChatClient:
 
         # Replace pronouns if enabled
         if self.replace_pronouns:
-            processed_input = replace_pronouns(escaped_input, self.current_channel)
+            processed_input = replace_pronouns(escaped_input, self.current_channel, self.pronoun_channels)
         else:
             processed_input = escaped_input
 
@@ -5363,4 +5365,4 @@ class RudeChatClient:
             mask = args[0]
             await self.send_who(mask)
 
-    async def cmd_whois(self, target): await self.send_message(f'WHOIS {target}')
+    async def cmd_whois(self, target): await self.send_message(f'WHOIS {target}')
