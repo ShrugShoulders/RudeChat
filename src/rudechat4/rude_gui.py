@@ -376,7 +376,6 @@ class RudeGui(QWidget):
         self.channel_selector_list.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
         self.channel_selector_list.setSizeAdjustPolicy(QAbstractScrollArea.SizeAdjustPolicy.AdjustToContents)
         self.channel_selector_list.itemClicked.connect(self.on_channel_click)
-        self.channel_selector_list.setItemAlignment(Qt.AlignmentFlag.AlignLeading)
         self.channel_selector_list.setAutoFillBackground(True)
 
         self.gridLayout.addWidget(self.channel_selector_list, 3, 2, 1, 1)
