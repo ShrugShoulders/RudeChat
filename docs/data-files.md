@@ -17,7 +17,6 @@ RudeChat keeps its files in `~/.config/rudechat` (`G_CONFIG_DIR` in [`global_var
 | `Logs/irc_log_<server>_<channel>.txt` | `log_message` | Plain text chat logs, when `use_logging` is on |
 | `whois/` | `save_whois_to_file` | Saved WHOIS results |
 | `RudeChat4.log` | `configure_logging` | Application debug log |
-| `*.lock` | Client | Lock files, deleted on client startup by `delete_lock_files` |
 
 ## Sensitive data
 

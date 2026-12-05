@@ -55,7 +55,7 @@ Terms as the RudeChat code uses them. Paths are relative to `src/rudechat4`. For
 | Splashes | Random ASCII art from `Resources/Splashes`, drawn in the chat view when you pick a server and after a connection finishes its welcome sequence. | `rude_gui.py`: `show_startup_art` |
 | Mock | `/mock <text>` sends text with every odd-numbered character upper-cased. | `Client/rude_mock.py`, `rude_client.py`: `cmd_mock` |
 | Broadcast | `/broadcast #a,#b <text>` sends one message to each listed channel. | `rude_client.py`: `cmd_broadcast` |
-| Lock file | `channel_messages_<server_name>.lock`, created while history is being saved. Deleted when any client starts. | `rude_client.py`: `save_channel_messages`, `delete_lock_files` |
+| Save lock | A per-server `asyncio.Lock` that stops two saves of the same history file overlapping. | `rude_gui.py`: `save_lock`; `rude_client.py`: `save_channel_messages` |
 | Stale build copy | `build/lib/rudechat4`, an old build output ignored by git. Not the running code. | See [known-issues.md](known-issues.md) |
 
 ## App shell

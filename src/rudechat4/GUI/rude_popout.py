@@ -774,6 +774,12 @@ class RudePopout(QObject):
                 timestamp = ""
 
             args = text[1:].split() if text.startswith("/") else []
+
+            # Plain text and /me need a connection. Keep the typed text so it can be sent after reconnecting.
+            if self.irc_client.writer is None and (not args or args[0].lower() == "me"):
+                self.insert_text("Not connected. Message not sent.")
+                return
+
             if args:  # A bare "/" has no command, so it falls through and is sent as text.
                 match args[0].lower():
                     case "mac":

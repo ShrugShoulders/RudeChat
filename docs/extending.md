@@ -17,7 +17,7 @@ The example below adds `/yell`.
    There is no `case _`, so a command nobody wrote is dropped without a message.
 2. Write the handler as a `cmd_yell` method near the other `cmd_*` methods. Make it `async def` when it sends to the server or sleeps, and `await` it in the case. A plain `def` is called without `await`, as `cmd_cq` and `cmd_watch` are. Useful pieces, all used by existing commands:
    - `self.current_channel` is the target channel.
-   - `await self.send_message(f'PRIVMSG {channel} :{text}')` sends a raw line.
+   - `await self.send_message(f'PRIVMSG {channel} :{text}')` sends a raw line and returns `True` or `False`. For text the user typed and you echo to the chat, use `await self.send_user_message(...)` and return before echoing when it is `False`.
    - `self.show_text(f"...\n")` prints a local line in the chat view when this client's server is the one selected. When it isn't, the line goes to the server's own buffer and shows when you select that server. Pass `store=False` for text that is already saved elsewhere (channel history, or a line you also pass to `add_server_message`). Don't call `self.gui.insert_text_widget` from client code, because it writes to whatever chat is on screen.
    - `await self.append_to_channel_history(channel, text, mode_symbol)` stores a line you sent, as `cmd_mac` does.
 3. Add a line for it in `display_help`, in the list for the right category in the `categories` dictionary. End every string with a comma. The `/sounds` line in the "Fun" list has none today, so Python joins it to the `/mock` line and the two show as one entry.

@@ -101,7 +101,7 @@ Chunking is simple. If the first line is longer than 420 characters, the whole s
 [`send_message_chunks`](../src/rudechat4/rude_client.py#L2703) loops over chunks, then over `chunk.split('\n')`, skipping empty lines. For each line:
 
 1. `replace_emojis`, then `green_texter` (wraps lines that start with `>` or similar arrows in green when `green_text` is on).
-2. `await send_message("PRIVMSG <channel> :<line>")`.
+2. `await send_user_message("PRIVMSG <channel> :<line>")`. If it returns `False`, the loop stops and steps 3 to 6 are skipped for this line and the rest.
 3. Looks up your mode symbol for the channel with `get_user_mode` and `get_mode_symbol`, and colors any known nicknames in the line with `color_message_mentions`.
 4. If the target is the current channel, inserts the line into the chat view through `gui.insert_text_widget`. It does not go through `display_message`.
 5. Stores and logs the line. For a channel target, `user_input_channel_message` appends to `channel_messages[server][channel]` and calls `log_message(..., is_sent=True)`. For a DM, `user_input_dm_message` does the same and then `_away_user_helper` warns you if the other person is away.
@@ -113,11 +113,11 @@ The channel versus DM decision is `channel.startswith(...)` against `chantypes` 
 
 ### 5. `send_message`
 
-[`send_message`](../src/rudechat4/rude_client.py#L688) is the only place the client writes to the socket. It encodes `f'{message}\r\n'` as UTF-8, writes it, and awaits `drain()` with a 10 second timeout. A connection error prints a notice in the chat view and the line is lost. There is no send queue and no retry. See [irc-protocol.md](irc-protocol.md#keep-alive-and-timeouts) for what does and doesn't trigger a reconnect.
+[`send_message`](../src/rudechat4/rude_client.py#L688) is the only place the client writes to the socket. It encodes `f'{message}\r\n'` as UTF-8, writes it, and awaits `drain()` with a 10 second timeout. It returns `True` when the line was written and `False` otherwise (no writer, or a socket error, which also prints a notice). Protocol callers ignore the result. Lines the user typed go through `send_user_message`, which on failure shows "Not connected. Message not sent." when there is no writer and sets `user_send_failed`. The callers then skip the chat echo, history save and log entry, and `RudeGui.on_enter_key` puts the typed text back in the entry box. There is still no send queue and no retry. If a multi-line paste fails partway, the lines already sent stay sent and the whole text returns to the box. See [irc-protocol.md](irc-protocol.md#keep-alive-and-timeouts) for what does and doesn't trigger a reconnect.
 
 ### Pop-out windows
 
-A pop-out has its own input box. [`RudePopout.insert_and_send_message`](../src/rudechat4/GUI/rude_popout.py#L761) builds the line itself and does not use `command_parser` for plain text. It sends `PRIVMSG` through its own `send_message` method as a new task, so it skips chunking, emoji replacement, green text, pronoun replacement and the away reset. It then calls `save_message` and `log_message` with `is_sent=False`.
+A pop-out has its own input box. Plain text and `/me` are refused with "Not connected. Message not sent." when there is no writer, and the text stays in the box; a send that fails later at the socket is not detected there. [`RudePopout.insert_and_send_message`](../src/rudechat4/GUI/rude_popout.py#L761) builds the line itself and does not use `command_parser` for plain text. It sends `PRIVMSG` through its own `send_message` method as a new task, so it skips chunking, emoji replacement, green text, pronoun replacement and the away reset. It then calls `save_message` and `log_message` with `is_sent=False`.
 
 Inside the pop-out, `/mac` and `/me` have special cases. The `case None` branch for other slash commands can't match, because the code does `match args[0]` on a string. As written, a command such as `/join #x` typed in a pop-out appears to be sent to the channel as chat text.
 
@@ -198,7 +198,7 @@ Other notification-like events skip this path. A friend coming online calls `tri
 
 ### 7. Persistence
 
-`channel_messages` is held in memory and written to `channel_messages_<server_name>.json` in the config folder by `auto_save` every 30 seconds ([`save_channel_messages`](../src/rudechat4/rude_client.py#L248), using a `.lock` file and merging with the file on disk). `auto_trim` cuts each channel to its last 800 entries every 125 seconds. The comment in `trim_messages` says 500, the code keeps 800. The saved strings include the ANSI sequences used for nick coloring. See [data-files.md](data-files.md) for the files.
+`channel_messages` is held in memory and written to `channel_messages_<server_name>.json` in the config folder by `auto_save` every 30 seconds ([`save_channel_messages`](../src/rudechat4/rude_client.py#L248), using a per-server `asyncio.Lock` and merging with the file on disk). `auto_trim` cuts each channel to its last 800 entries every 125 seconds. The comment in `trim_messages` says 500, the code keeps 800. The saved strings include the ANSI sequences used for nick coloring. See [data-files.md](data-files.md) for the files.
 
 ## Text decode path into the chat view
 

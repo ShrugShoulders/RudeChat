@@ -98,51 +98,115 @@ class RudeChatClient:
         self.disconnect_requested = False
         self.reconnecting = False  # True while reconnect() is working, so /disconnect can still stop it
         self.connecting = False  # True while create_tasks is connecting, so a second /connect is refused
-        self.delete_lock_files()
+        self.user_send_failed = False  # Set when a line the user typed could not be sent; the GUI then keeps the text
         self.loop = asyncio.get_event_loop()
         self.time_zone = get_localzone()
         configure_logging()
         self.friends = RudeFriends()
 
+    _MISSING = object()
+
+    # (attribute, option, kind, default) read once when the client is created.
+    # kind is 'str', 'int' or 'bool'. An option with no default must be in the file.
+    _STARTUP_SETTINGS = (
+        ('server', 'server', 'str', _MISSING),
+        ('port', 'port', 'int', _MISSING),
+        ('ssl_enabled', 'ssl_enabled', 'bool', _MISSING),
+        ('nickname', 'nickname', 'str', _MISSING),
+        ('use_nickserv_auth', 'use_nickserv_auth', 'bool', _MISSING),
+        ('use_auto_join', 'use_auto_join', 'bool', _MISSING),
+        ('auto_rejoin', 'auto_rejoin', 'bool', _MISSING),
+        ('sasl_enabled', 'sasl_enabled', 'bool', _MISSING),
+        ('sasl_username', 'sasl_username', 'str', None),
+        ('sasl_password', 'sasl_password', 'str', None),
+        ('server_name', 'server_name', 'str', None),
+        ('znc_connection', 'znc_connection', 'bool', _MISSING),
+        ('znc_password', 'znc_password', 'str', None),
+        ('ignore_cert', 'ignore_cert', 'bool', _MISSING),
+        ('znc_user', 'znc_user', 'str', None),
+        ('auto_connect_to_networks', 'auto_connect_to_networks', 'bool', _MISSING),
+    )
+
+    # The same, for the options that /reload and the config window can change while connected.
+    _RELOADABLE_SETTINGS = (
+        ('use_colors', 'use_irc_colors', 'bool', _MISSING),
+        ('display_user_modes', 'display_user_modes', 'bool', _MISSING),
+        ('use_auto_away', 'use_auto_away', 'bool', _MISSING),
+        ('use_emojis', 'use_emojis', 'bool', _MISSING),
+        ('use_time_stamp', 'use_time_stamp', 'bool', _MISSING),
+        ('show_full_hostmask', 'show_hostmask', 'bool', _MISSING),
+        ('show_join_part_quit_nick', 'show_join_part_quit_nick', 'bool', _MISSING),
+        ('use_beep_noise', 'use_beep_noise', 'bool', _MISSING),
+        ('auto_whois', 'auto_whois', 'bool', _MISSING),
+        ('custom_sounds', 'custom_sounds', 'bool', _MISSING),
+        ('use_logging', 'use_logging', 'bool', _MISSING),
+        ('replace_pronouns', 'replace_pronouns', 'bool', _MISSING),
+        ('send_ctcp_response', 'send_ctcp_response', 'bool', _MISSING),
+        ('green_text', 'green_text', 'bool', _MISSING),
+        ('auto_join_invite', 'auto_join_invite', 'bool', _MISSING),
+        ('log_on', 'log_on', 'bool', _MISSING),
+    )
+
+    @staticmethod
+    def _load_config(config_file):
+        """Read a server file over the template defaults.
+
+            Raises:
+                ValueError: The file is missing or cannot be parsed. The message names the file.
+        """
+        if not os.path.isfile(config_file):
+            raise ValueError(f"The config file {config_file} does not exist.")
+        try:
+            return layered_server_config(config_file)
+        except configparser.Error as e:
+            raise ValueError(f"The config file could not be parsed: {e}")
+
+    @classmethod
+    def _read_settings(cls, config, table):
+        """Return ``{attribute: value}`` for every row of ``table``, changing nothing on the client.
+
+            Raises:
+                ValueError: An option is missing or has a value of the wrong type. The message
+                    names the option.
+        """
+        getters = {'str': config.get, 'int': config.getint, 'bool': config.getboolean}
+        values = {}
+        for attribute, option, kind, default in table:
+            try:
+                if default is cls._MISSING:
+                    values[attribute] = getters[kind]('IRC', option)
+                else:
+                    values[attribute] = getters[kind]('IRC', option, fallback=default)
+            except configparser.Error:
+                raise ValueError(f"The option '{option}' is missing.")
+            except ValueError:
+                raise ValueError(f"The option '{option}' has an invalid value: {config.get('IRC', option)!r}.")
+        return values
+
+    @classmethod
+    def _reloadable_settings(cls, config):
+        """Parse the options that can change while connected. Nothing is applied until all parse."""
+        values = cls._read_settings(config, cls._RELOADABLE_SETTINGS)
+        values['auto_join_channels'] = cls._parse_channel_list(config.get('IRC', 'auto_join_channels', fallback=''))
+        values['pronoun_channels'] = cls._parse_channel_list(config.get('IRC', 'pronoun_channels', fallback=''))
+        values['mention_note_color'] = normalize_note_color(config.get('IRC', 'mention_note_color'), server_default('mention_note_color'))
+        values['activity_note_color'] = normalize_note_color(config.get('IRC', 'activity_note_color'), server_default('activity_note_color'))
+        return values
+
     async def read_config(self, config_file):
-        config = layered_server_config(config_file)
-        self.server = config.get('IRC', 'server')
-        self.port = config.getint('IRC', 'port')
-        self.ssl_enabled = config.getboolean('IRC', 'ssl_enabled')
-        self.nickname = config.get('IRC', 'nickname')
-        self.use_nickserv_auth = config.getboolean('IRC', 'use_nickserv_auth')
-        self.nickserv_password = config.get('IRC', 'nickserv_password') if self.use_nickserv_auth else None
-        self.auto_join_channels = self._parse_channel_list(config.get('IRC', 'auto_join_channels', fallback=''))
-        self.use_auto_join = config.getboolean('IRC', 'use_auto_join')
-        self.auto_rejoin = config.getboolean('IRC', 'auto_rejoin')
-        self.sasl_enabled = config.getboolean('IRC', 'sasl_enabled')
-        self.sasl_username = config.get('IRC', 'sasl_username', fallback=None)
-        self.sasl_password = config.get('IRC', 'sasl_password', fallback=None)
-        self.server_name = config.get('IRC', 'server_name', fallback=None)
-        self.znc_connection = config.getboolean('IRC', 'znc_connection')
-        self.znc_password = config.get('IRC', 'znc_password', fallback=None)
-        self.ignore_cert = config.getboolean('IRC', 'ignore_cert')
-        self.znc_user = config.get('IRC', 'znc_user', fallback=None)
-        self.use_colors = config.getboolean('IRC', 'use_irc_colors')
-        self.display_user_modes = config.getboolean('IRC', 'display_user_modes')
-        self.use_auto_away = config.getboolean('IRC', 'use_auto_away')
-        self.use_emojis = config.getboolean('IRC', 'use_emojis')
-        self.mention_note_color = normalize_note_color(config.get('IRC', 'mention_note_color'), server_default('mention_note_color'))
-        self.activity_note_color = normalize_note_color(config.get('IRC', 'activity_note_color'), server_default('activity_note_color'))
-        self.use_time_stamp = config.getboolean('IRC', 'use_time_stamp')
-        self.show_full_hostmask = config.getboolean('IRC', 'show_hostmask')
-        self.show_join_part_quit_nick = config.getboolean('IRC', 'show_join_part_quit_nick')
-        self.use_beep_noise = config.getboolean('IRC', 'use_beep_noise')
-        self.auto_whois = config.getboolean('IRC', 'auto_whois')
-        self.custom_sounds = config.getboolean('IRC', 'custom_sounds')
-        self.use_logging = config.getboolean('IRC', 'use_logging')
-        self.replace_pronouns = config.getboolean('IRC', 'replace_pronouns')
-        self.pronoun_channels = self._parse_channel_list(config.get('IRC', 'pronoun_channels', fallback=''))
-        self.send_ctcp_response = config.getboolean('IRC', 'send_ctcp_response')
-        self.green_text = config.getboolean('IRC', 'green_text')
-        self.auto_join_invite = config.getboolean('IRC', 'auto_join_invite')
-        self.log_on = config.getboolean('IRC', 'log_on')
-        self.auto_connect_to_networks = config.getboolean('IRC', 'auto_connect_to_networks')
+        """Load a server file into this client.
+
+            The whole file is parsed before anything is applied, so a bad option raises
+            ``ValueError`` and leaves the client exactly as it was. The steps after that
+            (history, friends, ignore list) can still fail on disk errors; the caller
+            should then discard the client.
+        """
+        config = self._load_config(config_file)
+        values = self._read_settings(config, self._STARTUP_SETTINGS)
+        values.update(self._reloadable_settings(config))
+        values['nickserv_password'] = config.get('IRC', 'nickserv_password') if values['use_nickserv_auth'] else None
+        for attribute, value in values.items():
+            setattr(self, attribute, value)
         await self.load_channel_messages()
         self.load_away_users_from_file()
         self.friends.use_server(self.list_file_key())
@@ -162,29 +226,15 @@ class RudeChatClient:
         return [channel.strip() for channel in (raw or '').split(',') if channel.strip()]
 
     def reload_config(self, config_file):
-        config = layered_server_config(config_file)
+        """Apply the changeable options from a server file.
 
-        # Reload specific variables
-        self.auto_join_channels = self._parse_channel_list(config.get('IRC', 'auto_join_channels', fallback=''))
-        self.mention_note_color = normalize_note_color(config.get('IRC', 'mention_note_color'), server_default('mention_note_color'))
-        self.activity_note_color = normalize_note_color(config.get('IRC', 'activity_note_color'), server_default('activity_note_color'))
-        self.use_time_stamp = config.getboolean('IRC', 'use_time_stamp')
-        self.show_full_hostmask = config.getboolean('IRC', 'show_hostmask')
-        self.show_join_part_quit_nick = config.getboolean('IRC', 'show_join_part_quit_nick')
-        self.use_beep_noise = config.getboolean('IRC', 'use_beep_noise')
-        self.auto_whois = config.getboolean('IRC', 'auto_whois')
-        self.custom_sounds = config.getboolean('IRC', 'custom_sounds')
-        self.use_logging = config.getboolean('IRC', 'use_logging')
-        self.use_colors = config.getboolean('IRC', 'use_irc_colors')
-        self.replace_pronouns = config.getboolean('IRC', 'replace_pronouns')
-        self.pronoun_channels = self._parse_channel_list(config.get('IRC', 'pronoun_channels', fallback=''))
-        self.display_user_modes = config.getboolean('IRC', 'display_user_modes')
-        self.send_ctcp_response = config.getboolean('IRC', 'send_ctcp_response')
-        self.green_text = config.getboolean('IRC', 'green_text')
-        self.use_auto_away = config.getboolean('IRC', 'use_auto_away')
-        self.auto_join_invite = config.getboolean('IRC', 'auto_join_invite')
-        self.use_emojis = config.getboolean('IRC', 'use_emojis')
-        self.log_on = config.getboolean('IRC', 'log_on')
+            Raises:
+                ValueError: The file is missing or has a bad option. Nothing is changed then.
+        """
+        config = self._load_config(config_file)
+        for attribute, value in self._reloadable_settings(config).items():
+            setattr(self, attribute, value)
+
         self.watcher = AutoAway(self.config)
         self.watcher.reload_config()
         self.gui.update_nick_channel_label()
@@ -262,16 +312,6 @@ class RudeChatClient:
         if self.nickname in self.away_users_dict:
             del self.away_users_dict[self.nickname]
 
-    def delete_lock_files(self):
-        lock_file_pattern = os.path.join(G_CONFIG_DIR, '*.lock')
-        lock_files = glob.glob(lock_file_pattern)
-
-        for lock_file in lock_files:
-            try:
-                os.remove(lock_file)
-            except OSError as e:
-                logging.error(f"Error deleting {lock_file}: {e}")
-
     async def load_channel_messages(self):
         file_path = os.path.join(G_CONFIG_DIR, f'channel_messages_{self.server_name}.json')
         try:
@@ -296,42 +336,32 @@ class RudeChatClient:
 
     async def save_channel_messages(self):
         file_path = os.path.join(G_CONFIG_DIR, f'channel_messages_{self.server_name}.json')
-        lock_file_path = os.path.join(G_CONFIG_DIR, f'channel_messages_{self.server_name}.lock')
+        temp_path = file_path + '.tmp'
 
-        try:
-            # Acquire the lock
-            while os.path.exists(lock_file_path):
-                await asyncio.sleep(0.1)  # Wait for the lock to be released
-
-            async with aiofiles.open(lock_file_path, 'w') as lock_file:
-                await lock_file.write("locked")
-
-            # Read existing data
-            existing_messages = {}
-            if os.path.exists(file_path):
-                try:
-                    async with aiofiles.open(file_path, 'r') as file:
-                        existing_messages = json.loads(await file.read())
-                except json.JSONDecodeError:
-                    logging.error("JSON decode error occurred, initializing with an empty dictionary.")
-                    existing_messages = {}
-
-            # Update existing data with new channel messages
-            existing_messages.update(self.channel_messages)
-
-            # Write the updated data back to the file
-            async with aiofiles.open(file_path, 'w') as file:
-                await file.write(json.dumps(existing_messages, indent=2))
-
-        except Exception as e:
-            logging.error(f"Error occurred while saving channel messages: {e}")
-
-        finally:
-            # Release the lock
+        # One lock per server name, shared by every client, so saves of the same file never overlap.
+        # It is released on any exit, including a cancelled wait_for at shutdown.
+        async with self.gui.save_lock(self.server_name):
             try:
-                os.remove(lock_file_path)
+                # Read existing data
+                existing_messages = {}
+                if os.path.exists(file_path):
+                    try:
+                        async with aiofiles.open(file_path, 'r') as file:
+                            existing_messages = json.loads(await file.read())
+                    except json.JSONDecodeError:
+                        logging.error("JSON decode error occurred, initializing with an empty dictionary.")
+                        existing_messages = {}
+
+                # Update existing data with new channel messages
+                existing_messages.update(self.channel_messages)
+
+                # Write to a temp file, then swap it in, so a failed or cancelled save leaves the old file intact
+                async with aiofiles.open(temp_path, 'w') as file:
+                    await file.write(json.dumps(existing_messages, indent=2))
+                os.replace(temp_path, file_path)
+
             except Exception as e:
-                logging.error(f"Error occurred while removing lock file: {e}")
+                logging.error(f"Error occurred while saving channel messages: {e}")
 
     async def connect(self, config_file):
         await self.connect_to_server(config_file)
@@ -789,12 +819,19 @@ class RudeChatClient:
             self._rx_leftover = buffer
 
     async def send_message(self, message):
+        """Write one line to the server.
+
+            Returns:
+                True once the line is written and drained, False if it could not be sent
+                (no connection, or a socket error). Protocol callers may ignore the result.
+                Callers that echo the line to the chat should use ``send_user_message``.
+        """
         try:
             if self.log_on:
                 logging.debug(f"Attempting to send message: {message}")
             if self.writer is None:
                 logging.warning("send_message called, but self.writer is not set.")
-                raise AttributeError("Writer is not initialized.")
+                return False
 
             if self.log_on:
                 logging.debug("Writing to writer...")
@@ -803,18 +840,32 @@ class RudeChatClient:
             if self.log_on:
                 logging.debug("Draining writer...")
             await asyncio.wait_for(self.writer.drain(), timeout=10)
+            return True
 
-        except (ssl.SSLError, ConnectionResetError, ConnectionRefusedError, 
+        except (ssl.SSLError, ConnectionResetError, ConnectionRefusedError,
                 BrokenPipeError, TimeoutError, OSError) as e:
             logging.error(f"{type(e).__name__} in send_message: {e}")
             self.show_text(f"Connection Error: {e}: Cannot send message.\n")
 
-        except AttributeError as e:
-            logging.error(f"AttributeError in send_message: {e}")
-
         except Exception as e:
             logging.error(f"Unexpected exception in send_message: {e}")
             self.show_text(f"Unexpected Error: {e}: Cannot send message.\n")
+
+        return False
+
+    async def send_user_message(self, message):
+        """Send a line the user typed. On failure, tell them and flag it so the GUI keeps their text.
+
+            Returns:
+                True if the line was sent. False if not; the caller must then skip any
+                chat echo, history save and log entry for the line.
+        """
+        if await self.send_message(message):
+            return True
+        self.user_send_failed = True
+        if self.writer is None:
+            self.show_text("Not connected. Message not sent.\n", store=False)
+        return False
 
     def is_valid_channel(self, channel):
         return any(channel.startswith(prefix) for prefix in self.chantypes)
@@ -2871,7 +2922,8 @@ class RudeChatClient:
                 else:
                     nickname = args[1]
                     message = " ".join(args[2:])
-                    await self.send_message(f"PRIVMSG {nickname} :{message}")
+                    if not await self.send_user_message(f"PRIVMSG {nickname} :{message}"):
+                        return
                     self.query_msg_handler(nickname, message, timestamp)
                     if nickname not in self.joined_channels:
                         self.open_dm(nickname)
@@ -3019,7 +3071,8 @@ class RudeChatClient:
                     styled_line = self.green_texter(eline)
 
                     # Send the styled line as a message
-                    await self.send_message(f'PRIVMSG {channel} :{styled_line}')
+                    if not await self.send_user_message(f'PRIVMSG {channel} :{styled_line}'):
+                        return
 
                     # Get the mode symbol for the current user
                     user_mode = self.get_user_mode(self.nickname, channel)
@@ -3198,7 +3251,8 @@ class RudeChatClient:
                 await self.register_user_activity()
                 for line in self.ASCII_ART_MACROS[macro_name].splitlines():
                     formatted_message = self.format_message(line, timestamp)
-                    await self.send_message(f'PRIVMSG {channel} :{formatted_message}')
+                    if not await self.send_user_message(f'PRIVMSG {channel} :{formatted_message}'):
+                        return
                     await asyncio.sleep(0.4)
                     if self.use_time_stamp:
                         window.insert_text(f"{timestamp} <{mode_symbol}{self.nickname}> {formatted_message.strip("\n")}")
@@ -3507,7 +3561,8 @@ class RudeChatClient:
                 formatted_message = f"{timestamp}<{mode_symbol}{colored_sender}> {line}\n"
             elif self.use_time_stamp == False:
                 formatted_message = f"<{mode_symbol}{colored_sender}> {line}\n"
-            await self.send_message(f'PRIVMSG {selected_channel} :{line}')
+            if not await self.send_user_message(f'PRIVMSG {selected_channel} :{line}'):
+                return
             await asyncio.sleep(0.4)
             await self.append_to_channel_history(selected_channel, line, mode_symbol)
             if selected_channel == self.current_channel:
@@ -3526,7 +3581,8 @@ class RudeChatClient:
                 formatted_message = f"{timestamp}<{mode_symbol}{colored_sender}> {line}\n"
             elif self.use_time_stamp == False:
                 formatted_message = f"<{mode_symbol}{colored_sender}> {line}\n"
-            await self.send_message(f'PRIVMSG {selected_channel} :{line}')
+            if not await self.send_user_message(f'PRIVMSG {selected_channel} :{line}'):
+                return
             await asyncio.sleep(0.4)
             await self.append_to_channel_history(selected_channel, line, mode_symbol)
             if selected_channel == self.current_channel:
@@ -5103,8 +5159,9 @@ class RudeChatClient:
                         timestamp = ""
                     user_mode = self.get_user_mode(self.nickname, channel)
                     mode_symbol = self.get_mode_symbol(user_mode) if user_mode else ''
+                    if not await self.send_user_message(f"PRIVMSG {channel} :{message}"):
+                        return
                     await self.append_to_channel_history(channel, message, mode_symbol, is_action=False)
-                    await self.send_message(f"PRIVMSG {channel} :{message}")
                     self.show_text(f"Message Sent To: {channel}\n")
                     if channel == self.current_channel:
                         self.show_text(f"{timestamp} <{mode_symbol}{colored_sender}> {message}\n", store=False)
@@ -5172,7 +5229,8 @@ class RudeChatClient:
                 formatted_message = f"{timestamp}<{mode_symbol}{colored_sender}> {line}\n"
             elif self.use_time_stamp == False:
                 formatted_message = f"<{mode_symbol}{colored_sender}> {line}\n"
-            await self.send_message(f'PRIVMSG {selected_channel} :{line}')
+            if not await self.send_user_message(f'PRIVMSG {selected_channel} :{line}'):
+                return
             await asyncio.sleep(0.4)
             await self.append_to_channel_history(selected_channel, line, mode_symbol)
             if selected_channel == self.current_channel:
@@ -5216,7 +5274,8 @@ class RudeChatClient:
             current_time = datetime.now().strftime('[%H:%M:%S] ')
             for line in self.ASCII_ART_MACROS[macro_name].splitlines():
                 formatted_message = self.format_message(line, current_time)
-                await self.send_message(f'PRIVMSG {selected_channel} :{formatted_message}')
+                if not await self.send_user_message(f'PRIVMSG {selected_channel} :{formatted_message}'):
+                    return
                 await asyncio.sleep(0.4)
                 if selected_channel == self.current_channel:
                     if self.use_time_stamp:
@@ -5234,7 +5293,8 @@ class RudeChatClient:
         escaped_input = self.escape_color_codes(action_message)
         formatted_message = f"* {colored_sender} {escaped_input}"
 
-        await self.send_message(f'PRIVMSG {self.current_channel} :\x01ACTION {escaped_input}\x01')
+        if not await self.send_user_message(f'PRIVMSG {self.current_channel} :\x01ACTION {escaped_input}\x01'):
+            return
 
         await self.register_user_activity()
 
@@ -5294,7 +5354,8 @@ class RudeChatClient:
 
             mock_em = genmock.generate_mock()
 
-            await self.send_message(f"PRIVMSG {self.current_channel} :{mock_em}")
+            if not await self.send_user_message(f"PRIVMSG {self.current_channel} :{mock_em}"):
+                return
             await self.append_to_channel_history(self.current_channel, mock_em, mode_symbol, is_action=False)
 
             self.show_text(f"{timestamp} <{mode_symbol}{colored_sender}> {mock_em}\n")
@@ -5308,7 +5369,8 @@ class RudeChatClient:
             return
         target = args[1]
         message = ' '.join(args[2:])
-        await self.send_message(f'NOTICE {target} :{message}\n')
+        if not await self.send_user_message(f'NOTICE {target} :{message}\n'):
+            return
         self.show_text(f"Sent NOTICE to {target}: {message}\n")
 
     async def cmd_query(self, args, timestamp):
@@ -5326,7 +5388,8 @@ class RudeChatClient:
         if nickname not in self.joined_channels:
             self.open_dm(nickname)
             if message:
-                await self.send_message(f"PRIVMSG {nickname} :{message}")
+                if not await self.send_user_message(f"PRIVMSG {nickname} :{message}"):
+                    return
                 self.query_msg_handler(nickname, message, timestamp)
         else:
             self.show_text(f"You already have a DM open with {nickname}.\n")

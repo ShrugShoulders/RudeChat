@@ -573,6 +573,7 @@ class RudeGui(QWidget):
         self.clients = {}
         self.shutting_down = False  # True once a quit has started, so it runs only once
         self.startup_connects = set()  # background connect tasks started at launch
+        self.save_locks = {}  # server name -> asyncio.Lock that guards its channel_messages file
         self.channel_topics = {}
         self.entry_history = []
         self.popped_out_channels = {}
@@ -584,6 +585,10 @@ class RudeGui(QWidget):
         self.iconed = False
         self.url_pattern = re.compile(r'(\w+://[^\s()<>]*\([^\s()<>]*\)[^\s()<>]*(?<![.,;!?])|www\.[^\s()<>]*\([^\s()<>]*\)[^\s()<>]*(?<![.,;!?])|\w+://[^\s()<>]+(?<![.,;!?])|www\.[^\s()<>]+(?<![.,;!?]))')
         self.rude_shutdown = RudeShutdown(self)
+
+    def save_lock(self, server_name):
+        """Return the lock that serialises saves of one server's history file."""
+        return self.save_locks.setdefault(server_name, asyncio.Lock())
 
     def init_client(self):
         self.irc_client = RudeChatClient(self.chat_box, self.text_field, self.master, self)
@@ -731,14 +736,23 @@ class RudeGui(QWidget):
         try:
             await irc_client.read_config(config_file)
         except Exception as e:
+            # Don't add a half-configured client: it would have no config and no watcher.
             logging.error(f"Error reading configuration from {config_file}: {e}")
+            for task in irc_client.tasks.values():
+                task.cancel()
+            self.insert_text_widget(
+                f"Could not load '{os.path.basename(config_file)}': {e}\n"
+                f"The server was not added. Fix the file, then use /connect {fallback_server_name}.\n")
+            return
 
+        # Use the server_name from config, otherwise fallback
+        server_name = irc_client.server_name or fallback_server_name
         try:
-            # Use the server_name from config, otherwise fallback
-            server_name = irc_client.server_name if irc_client.server_name else fallback_server_name
             self.add_client(server_name, irc_client)
         except Exception as e:
             logging.error(f"Error adding client {server_name}: {e}")
+            self.insert_text_widget(f"Could not add the server '{server_name}': {e}\n")
+            return
 
         if not irc_client.auto_connect_to_networks:
             return
@@ -1226,7 +1240,12 @@ class RudeGui(QWidget):
 
                     for server_name, irc_client in self.clients.items():
                         if server_name.lower() == config_server_name:
-                            irc_client.reload_config(config_path)
+                            try:
+                                irc_client.reload_config(config_path)
+                            except Exception as e:
+                                # One bad file must not stop the others. The client keeps its old settings.
+                                logging.error(f"Error reloading {config}: {e}")
+                                self.insert_text_widget(f"Could not reload '{config}': {e}\nKeeping the previous settings.\n")
             except Exception as e:
                 logging.error(f"Error in after_config_window_close: {e}")
 
@@ -1577,7 +1596,18 @@ class RudeGui(QWidget):
 
             self.text_field.clear()
             self.scroll_on_channel_click()
-            await self.irc_client.command_parser(user_input)
+            client = self.irc_client
+            client.user_send_failed = False
+            await client.command_parser(user_input)
+
+            # A line that never reached the server goes back in the box so it can be sent again.
+            if client.user_send_failed and user_input:
+                client.user_send_failed = False
+                if not self.text_field.text():
+                    self.text_field.setText(user_input)
+                if self.entry_history and self.entry_history[-1] == user_input:
+                    self.entry_history.pop()
+                    self.history_index = len(self.entry_history)
         except Exception as e:
             logging.error(f"Error in on_enter_key: {e}")
 
