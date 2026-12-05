@@ -85,7 +85,7 @@ Nothing in the README, `macBuild.sh` or the workflow mentions it. The command wo
 
 ### Linux, Windows and macOS installers from CI
 
-The workflow in [`build-installers.yml`](../.github/workflows/build-installers.yml) is named "Build Cross-Platform Installers". It has five jobs:
+The workflow in [`build-installers.yml`](../.github/workflows/build-installers.yml) is named "Build Cross-Platform Installers". It has four jobs:
 
 | Job | Runs on | Python | Output |
 | --- | --- | --- | --- |
@@ -93,7 +93,6 @@ The workflow in [`build-installers.yml`](../.github/workflows/build-installers.y
 | `build-fedora-rpm` | `ubuntu-latest` with a `fedora:latest` container | Fedora's `python3` | `.rpm` |
 | `build-arch-pkg` | `ubuntu-latest` with an `archlinux:latest` container | Arch's `python`, in a venv at `/opt/venv` | `.pkg.tar.zst` |
 | `build-musl-alpine` | `ubuntu-latest` with an `alpine:latest` container | Alpine's `python3`, in a venv with system site packages | `.tar.gz` |
-| `build-void-xbps` | `ubuntu-latest` with a `ghcr.io/void-linux/void-glibc-full:latest` container | Void's `python3`, in a venv at `/opt/venv` | `.xbps` plus a repository index |
 
 How each package is made:
 
@@ -104,7 +103,6 @@ How each package is made:
 - **Fedora `.rpm`:** the job writes a spec file by hand, with `%global debug_package %{nil}` and stripping disabled, and runs `rpmbuild -bb`. It copies `~/rpmbuild/RPMS/x86_64/*.rpm` to `release/rudechat-Fedora-x86_64.rpm`.
 - **Arch package:** the job creates a `builder` user, writes a `PKGBUILD` and runs `makepkg -f`. The result is `release/rudechat-Arch-x86_64.pkg.tar.zst`.
 - **Alpine musl tarball:** Alpine installs PyQt6 from its own packages (`py3-qt6`, plus `py3-requests`, `py3-tzlocal`, `py3-regex`, `py3-aiofiles`). Pip adds `irctokens`, `emoji`, `pyinstaller` and `pytz`, and installs RudeChat with `--no-deps`. The output is `release/rudechat-Linux-musl-x86_64.tar.gz`, which holds `dist/rudechat`.
-- **Void Linux `.xbps`:** the job installs the runtime libraries (`VOID_RUNTIME_DEPS`: `libEGL`, `libxkbcommon`, `xcb-util-cursor`, `dbus-libs`, `alsa-lib`), builds with PyInstaller in a venv, then lays the files out like the other Linux packages, except the launcher link is `/usr/bin/rudechat`. `xbps-create` builds `rudechat-4.2.0_1.x86_64.xbps` with those libraries as dependencies, and `xbps-rindex -a` writes the repository index `x86_64-repodata` next to it. The job then installs `rudechat` from that folder with `xbps-install -R` and runs the smoke test on `/usr/bin/rudechat`. A wrong dependency name fails the job at the install steps. The index is unsigned, and only the glibc build exists; there is no Void musl package.
 
 On Linux runners the standard job first installs `libegl1`, `libxkbcommon-x11-0`, `libxcb-cursor0`, `libdbus-1-3` and `libasound2-dev`. The Fedora and Arch jobs install the matching packages for their distros.
 
@@ -129,7 +127,6 @@ Every job uploads its `release/` output with `actions/upload-artifact@v4`:
 | `installer-fedora-rpm` | `rudechat-Fedora-x86_64.rpm` |
 | `installer-arch-pkg` | `rudechat-Arch-x86_64.pkg.tar.zst` |
 | `installer-linux-musl` | `rudechat-Linux-musl-x86_64.tar.gz` |
-| `installer-void-xbps` | `rudechat-4.2.0_1.x86_64.xbps` and `x86_64-repodata`, which together are an xbps repository |
 
 The workflow has no step that creates a GitHub Release or attaches files to one. Someone has to download the artifacts from the workflow run and publish them by hand.
 
@@ -143,19 +140,8 @@ Nothing derives one version from another. The values below were read from the fi
 | `setup.py`, line 12 (`VERSION`) | `4.2.0` | py2app bundle version fields only |
 | `src/rudechat4/__main__.py`, line 105 | `4.2.0` | `app.setApplicationVersion(...)`, which Qt reports as the app version |
 | `src/rudechat4/rude_client.py`, lines 1149, 1153 and 1162 | `RudeChat4.2.0` | Replies to CTCP `VERSION`, the cow greeting and `FINGER` |
-| `.github/workflows/build-installers.yml`, lines 72, 110, 150, 158, 162 and 237 | `4.2.0` | Inno Setup `AppVersion`, `.deb` control, `.rpm` spec and tarball name, `PKGBUILD` `pkgver`, and the `xbps-create` package name in the Void job |
+| `.github/workflows/build-installers.yml`, lines 72, 110, 150, 158, 162 and 237 | `4.2.0` | Inno Setup `AppVersion`, `.deb` control, `.rpm` spec and tarball name, `PKGBUILD` `pkgver` |
 
 ## RudeUpdate.py
 
 [`RudeUpdate.py`](../RudeUpdate.py) is a standalone script for people who installed with `pip` and want a newer version without losing settings. Nothing in the repo runs it: the workflow, `setup.py` and the README don't mention it. You run it by hand with `python RudeUpdate.py`. Ignore this as it is not updated at all to the newer verions of RudeChat.
-
-### Installing on Void Linux
-
-`xbps-install` only installs from a repository, so the `installer-void-xbps` artifact must be served from a web address (a GitHub Pages site or a release download folder, for example). The workflow doesn't publish it. Once the folder is hosted, a user adds it and installs:
-
-```sh
-echo 'repository=https://<your-host>/<path-to-folder>' | sudo tee /etc/xbps.d/rudechat.conf
-sudo xbps-install -S rudechat
-```
-
-xbps asks the user to accept the repository key only for a signed repository, and this one is unsigned. Getting RudeChat into Void's own repositories needs a template in the `void-packages` repository, built from source. This workflow doesn't produce one.
