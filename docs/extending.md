@@ -27,7 +27,7 @@ The example below adds `/yell`.
 Check these:
 
 - The command should work in the main input box. That path is `RudeGui.on_enter_key`, which calls `command_parser` directly.
-- Pop-out windows are different. In `GUI/rude_popout.py` the send handler only special-cases `mac` and `me`. The `case None` branch next to them can't match, because `args[0]` is always a string. From reading that code, other slash commands typed in a pop-out seem to go out as ordinary message text instead of reaching `command_parser`. I haven't run it to confirm. If your command needs to work in pop-outs, add a case there too.
+- Pop-out windows pass `pop_out=(channel, window)` to `command_parser`, except `/me` and `/mac`, which the pop-out handles itself. Inside a command, use `self.command_channel` instead of `self.current_channel` so it acts on the pop-out's channel. `show_text` writes to the pop-out window while that context is set.
 - A command that only opens a folder can reuse `show_file_folder` and the existing `case "logs" | "fortunes" | ...` line. Add a branch for your folder inside `show_file_folder`.
 
 ## An ASCII art macro

@@ -116,7 +116,7 @@ class TabEventFilter(QObject):
         input_text = input_text.lower()
 
         # Strip any mode characters
-        modes_to_strip = ''.join(self.gui.irc_client.mode_values)
+        modes_to_strip = ''.join(self.parent.irc_client.mode_values)
 
         # Remove any leading modes from each username in the list
         def strip_modes(username):
@@ -792,7 +792,7 @@ class RudePopout(QObject):
                         return
                     case _:
                         # Every other slash command goes through the same parser as the main window.
-                        self.irc_client.loop.create_task(self.irc_client.command_parser(text))
+                        self.irc_client.loop.create_task(self.irc_client.command_parser(text, pop_out=(self.channel, self)))
                         self.input.clear()
                         self.save_entry_history(text)
                         return

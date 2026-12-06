@@ -396,10 +396,8 @@ Several things keep the link honest:
 | Empty read | same | `read` returns `b''` when the server closes the socket. |
 | Send timeout | `send_message` | `drain()` waits at most 10 s. A failure prints "Connection Error" in the chat view. It doesn't trigger a reconnect. |
 
-The ping label: `prtcl_PONG` ([line 4405](../src/rudechat4/rude_client.py#L4405)) computes `now - ping_start_time`, formats the number with three decimals, strips a leading `0`, appends `ms`, and calls `gui.update_server_ping`. Two issues:
+The ping label: `prtcl_PONG` ([line 4405](../src/rudechat4/rude_client.py#L4405)) computes `now - ping_start_time`, converts it to milliseconds, rounds to a whole number, appends `ms` (a 45 ms round trip shows as `45ms`), and calls `gui.update_server_ping`, which matches the server list entry on its whole name, ignoring case. `keep_alive` sets `ping_start_time` just before it sends `PING`, after its 60 second sleep, so the label shows the round trip only.
 
-- `ping_start_time` is set at the top of the `keep_alive` loop, then the loop sleeps 60 s before it sends `PING`. The measured value includes the sleep, so the keep-alive number would read about 60 plus the round trip.
-- The value is in seconds but labelled `ms`. A 45 ms round trip from `/ping` shows as `.045ms`.
 
 `prtcl_PONG` also hides `PONG` lines from servers whose name starts with `irc`, and (in ZNC mode) names with a dot.
 

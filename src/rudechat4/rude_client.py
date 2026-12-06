@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import contextvars
 from rudechat4.shared_imports import *
 from rudechat4.global_variables import *
 
@@ -39,6 +40,12 @@ def _mention_regex(nicks):
     """One regex that matches any of ``nicks`` (lowercase, longest first) as a whole word."""
     alternation = "|".join(re.escape(n) for n in nicks)
     return re.compile(r'(?<![./])\b(?:' + alternation + r')\b(?![./])', re.IGNORECASE)
+
+# Set while a command typed in a pop-out window runs: (channel, window). The command then acts on
+# that channel and writes its output to that window, not to the channel selected in the main window.
+# Each asyncio task copies the context when it is created, so two windows never see each other's value.
+_pop_out_context = contextvars.ContextVar("pop_out_context", default=None)
+
 
 class RudeChatClient:
     def __init__(self, server_text_widget, entry_widget, master, gui):
@@ -960,6 +967,24 @@ class RudeChatClient:
         """True when this client is the one whose server is selected in the GUI."""
         return self.gui.irc_client is self
 
+    @property
+    def command_channel(self):
+        """The channel a slash command acts on: the pop-out's channel, else the selected one."""
+        context = _pop_out_context.get()
+        return context[0] if context else self.current_channel
+
+    def echoes_here(self, channel):
+        """True when text for ``channel`` should be written by show_text right now."""
+        context = _pop_out_context.get()
+        return channel == self.current_channel or (context is not None and context[0] == channel)
+
+    def pop_out_window(self, channel):
+        """Return the pop-out window showing ``channel`` on this server, or None."""
+        if channel not in self.gui.popped_out_channels.get(self.server_name, []):
+            return None
+        window_list = self.gui.pop_out_windows.get((self.server_name, channel))
+        return window_list[1] if window_list else None
+
     def show_text(self, message, store=True):
         """Write a line to the chat view, but only when this client is the one on screen.
 
@@ -968,7 +993,10 @@ class RudeChatClient:
         shows the next time this server is selected. Pass ``store=False`` for text that is already
         saved elsewhere (channel history, or a line this caller also adds to the server buffer).
         """
-        if self.is_displayed():
+        context = _pop_out_context.get()
+        if context is not None:
+            context[1].insert_text(message.rstrip("\n"))
+        elif self.is_displayed():
             self.gui.insert_text_widget(message)
         elif store:
             self.add_server_message(message if message.endswith("\n") else message + "\n")
@@ -2872,7 +2900,16 @@ class RudeChatClient:
     async def tray_quit(self):
         self.gui.client_shutdown("Client Quit")
 
-    async def command_parser(self, user_input):
+    async def command_parser(self, user_input, pop_out=None):
+        """Run a slash command. ``pop_out`` is ``(channel, window)`` when it was typed in a pop-out."""
+        token = _pop_out_context.set(pop_out) if pop_out is not None else None
+        try:
+            return await self._run_command(user_input)
+        finally:
+            if token is not None:
+                _pop_out_context.reset(token)
+
+    async def _run_command(self, user_input):
         args = user_input[1:].split() if user_input.startswith('/') else []
         primary_command = args[0].lower() if args else None
 
@@ -2995,7 +3032,7 @@ class RudeChatClient:
                 await self.request_send_topic(new_topic)
             case "names": await self.refresh_user_list_for_current_channel()
             case "banlist":
-                channel = args[1] if len(args) > 1 else self.current_channel
+                channel = args[1] if len(args) > 1 else self.command_channel
                 if channel:
                     await self.send_message(f"MODE {channel} +b")
             case "nick":
@@ -3547,7 +3584,7 @@ class RudeChatClient:
         colored_sender = self.ansi_color_nickname(self.nickname)
         timestamp = datetime.now().strftime('[%H:%M:%S] ')
         file_name = self.get_fortune_file(file_name)
-        selected_channel = self.current_channel
+        selected_channel = self.command_channel
 
         with open(file_name, 'r', encoding='utf-8') as f:
             fortunes = f.read().strip().split('%')
@@ -3565,14 +3602,14 @@ class RudeChatClient:
                 return
             await asyncio.sleep(0.4)
             await self.append_to_channel_history(selected_channel, line, mode_symbol)
-            if selected_channel == self.current_channel:
+            if self.echoes_here(selected_channel):
                 self.show_text(formatted_message, store=False)
 
     async def cowsay_custom_message(self, message, mode_symbol):
         """Wrap a custom message using the cowsay format."""
         colored_sender = self.ansi_color_nickname(self.nickname)
         timestamp = datetime.now().strftime('[%H:%M:%S] ')
-        selected_channel = self.current_channel
+        selected_channel = self.command_channel
         wrapped_message = self.wrap_text(message)
         cowsay_output = self.cowsay(wrapped_message)
 
@@ -3585,7 +3622,7 @@ class RudeChatClient:
                 return
             await asyncio.sleep(0.4)
             await self.append_to_channel_history(selected_channel, line, mode_symbol)
-            if selected_channel == self.current_channel:
+            if self.echoes_here(selected_channel):
                 self.show_text(formatted_message, store=False)
 
     async def send_ctcp_request(self, target_nick, ctcp_command):
@@ -3623,20 +3660,23 @@ class RudeChatClient:
             await self.send_message(f'MODE {channel}')
 
     async def request_send_topic(self, new_topic=None):
-        if self.current_channel:
+        channel = self.command_channel
+        if channel:
             if new_topic:
                 # Set the new topic
-                await self.send_message(f'TOPIC {self.current_channel} :{new_topic}')
+                await self.send_message(f'TOPIC {channel} :{new_topic}')
             else:
                 # Request the current topic
-                await self.send_message(f'TOPIC {self.current_channel}')
+                await self.send_message(f'TOPIC {channel}')
         else:
             self.show_text("No channel selected. Use /join to join a channel.\n", store=False)
 
     async def refresh_user_list_for_current_channel(self):
-        self.gui.clear_user_list()
-        if self.current_channel:
-            await self.send_message(f'NAMES {self.current_channel}')
+        channel = self.command_channel
+        if _pop_out_context.get() is None:
+            self.gui.clear_user_list()
+        if channel:
+            await self.send_message(f'NAMES {channel}')
         else:
             self.show_text("No channel selected. Use /join to join a channel.\n", store=False)
 
@@ -3876,7 +3916,12 @@ class RudeChatClient:
                         return
                     data = f"SASL authentication failed. Disconnecting.\n"
 
-            self.show_text(data)
+            # Ban list lines name their channel. A popped-out channel shows them in its own window.
+            window = self.pop_out_window(tokens.params[1]) if tokens.command in ("367", "368") else None
+            if window is not None:
+                window.insert_text(data.rstrip("\n"))
+            else:
+                self.show_text(data)
         except Exception as e:
             logging.error(f"Error in bprtcl_to_client ({tokens.command}): {e}")
 
@@ -3938,13 +3983,19 @@ class RudeChatClient:
                         self.gui.channel_topics[self.server_name] = {}
                     # Set the topic for the channel under the server entry
                     self.gui.channel_topics[self.server_name][channel_name] = topic
-                    if channel_name == self.current_channel and self.is_displayed():
+                    window = self.pop_out_window(channel_name)
+                    if window is not None:
+                        window.insert_text(f"Topic: {topic}")
+                    elif channel_name == self.current_channel and self.is_displayed():
                         self.gui.topic_label.setText(f"Topic: {topic}")
                         self.show_text(f"Topic: {topic}\n", store=False)
                 case "333":
                     # RPL_TOPICWHOTIME (numeric 333) - Who set the topic and when
                     who_set = tokens.params[2]
-                    if channel_name == self.current_channel:
+                    window = self.pop_out_window(channel_name)
+                    if window is not None:
+                        window.insert_text(f"Topic Set By: {who_set}")
+                    elif channel_name == self.current_channel:
                         self.show_text(f"Topic Set By: {who_set}\n", store=False)
                 case "TOPIC":
                     # TOPIC command is received indicating a change in topic
@@ -4753,7 +4804,7 @@ class RudeChatClient:
 
             if self.ping_start_time is not None:
                 ping_time = current_time - self.ping_start_time
-                ping_time_formatted = "{:.3f}".format(ping_time).lstrip('0') + "ms"
+                ping_time_formatted = f"{ping_time * 1000:.0f}ms"  # ping_time is in seconds
                 self.gui.update_server_ping(self.server_name, ping_time_formatted)
 
             self.ping_start_time = None
@@ -5175,7 +5226,7 @@ class RudeChatClient:
 
     async def cmd_cowsay(self, args):
         try:
-            user_mode = self.get_user_mode(self.nickname, self.current_channel)
+            user_mode = self.get_user_mode(self.nickname, self.command_channel)
             mode_symbol = self.get_mode_symbol(user_mode) if user_mode else ''
 
             if len(args) > 1:
@@ -5214,7 +5265,7 @@ class RudeChatClient:
     async def cmd_fortune(self, file_name=None):
         """Choose a random fortune from one of the lists"""
         colored_sender = self.ansi_color_nickname(self.nickname)
-        selected_channel = self.current_channel
+        selected_channel = self.command_channel
         user_mode = self.get_user_mode(self.nickname, selected_channel)
         mode_symbol = self.get_mode_symbol(user_mode) if user_mode else ''
         timestamp = datetime.now().strftime('[%H:%M:%S] ')
@@ -5233,7 +5284,7 @@ class RudeChatClient:
                 return
             await asyncio.sleep(0.4)
             await self.append_to_channel_history(selected_channel, line, mode_symbol)
-            if selected_channel == self.current_channel:
+            if self.echoes_here(selected_channel):
                 self.show_text(formatted_message, store=False)
 
     async def cmd_invite(self, args):
@@ -5345,7 +5396,8 @@ class RudeChatClient:
             else:
                 timestamp = ""
 
-            user_mode = self.get_user_mode(self.nickname, self.current_channel)
+            channel = self.command_channel
+            user_mode = self.get_user_mode(self.nickname, channel)
 
             mode_symbol = self.get_mode_symbol(user_mode) if user_mode else ''
 
@@ -5354,9 +5406,9 @@ class RudeChatClient:
 
             mock_em = genmock.generate_mock()
 
-            if not await self.send_user_message(f"PRIVMSG {self.current_channel} :{mock_em}"):
+            if not await self.send_user_message(f"PRIVMSG {channel} :{mock_em}"):
                 return
-            await self.append_to_channel_history(self.current_channel, mock_em, mode_symbol, is_action=False)
+            await self.append_to_channel_history(channel, mock_em, mode_symbol, is_action=False)
 
             self.show_text(f"{timestamp} <{mode_symbol}{colored_sender}> {mock_em}\n")
 

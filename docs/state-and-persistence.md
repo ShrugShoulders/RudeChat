@@ -157,7 +157,7 @@ Each client holds its own copy of `ignore_list` and its own `RudeFriends`, loade
 | Attribute | Shape | Written by | Read by | Saved |
 | --- | --- | --- | --- | --- |
 | `nickname_colors` | `{nickname: '#rrggbb'}` | `load_nickname_colors`, `reset_nick_colors`, `update_nickname_colors`, `prtcl_353` | `ansi_color_nickname`, `RudeColours` window | `nickname_colours.json` and `nickname_colours_bak.json`. See below. |
-| `clients` | `{server_name: RudeChatClient}` | `add_client` | `on_server_change`, `client_connect`, quit and away fan-out, `Window.on_app_exit` | No |
+| `clients` | `{server_name: RudeChatClient}` | `add_client` (refuses a name already taken, ignoring case) | `on_server_change`, `client_connect`, quit and away fan-out, `Window.on_app_exit` | No |
 | `channel_topics` | `{server_name: {channel: topic}}` | `bprtcl_topic`, `display_help` | `switch_channel`, `RudePopout.set_topic` | No |
 | `entry_history` | `list[str]`, last 10 inputs | `on_enter_key` | `show_previous_entry`, `show_next_entry` | No |
 | `history_index` | `int` position in `entry_history` | `on_enter_key`, arrow keys | Same | No |

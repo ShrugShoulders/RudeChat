@@ -573,6 +573,7 @@ class RudeGui(QWidget):
         self.shutting_down = False  # True once a quit has started, so it runs only once
         self.startup_connects = set()  # background connect tasks started at launch
         self.save_locks = {}  # server name -> asyncio.Lock that guards its channel_messages file
+        self.skipped_configs = {}  # config path -> file mtime, for files that failed to load or were skipped as duplicates
         self.channel_topics = {}
         self.entry_history = []
         self.popped_out_channels = {}
@@ -681,14 +682,34 @@ class RudeGui(QWidget):
             logging.error(f"Exception triggering notification: {e}")
 
     # Client Management
+    @staticmethod
+    def same_path(first, second):
+        """True when two paths point at the same file."""
+        return bool(first) and bool(second) and os.path.abspath(first) == os.path.abspath(second)
+
     def server_checker(self, server):
-        cleaned_items = [
-            self.server_selector_box.itemText(i).lower().split(" ")[0]
-            for i in range(self.server_selector_box.count())
-        ]
-        return server in cleaned_items
+        """True when the config file named ``<server>.rudeserver`` is already loaded by a client.
+
+        The file is matched by its path, not by the ``server_name`` inside it, so a file whose name
+        differs from its ``server_name`` is still recognised. With no such file on disk, the name is
+        compared with the loaded server names instead.
+        """
+        name = server.lower().split(" ")[0]
+        config_path = self.find_config_file(name)
+        if config_path:
+            return any(self.same_path(getattr(client, "config", None), config_path) for client in self.clients.values())
+        return any(key.lower() == name for key in self.clients)
 
     def add_client(self, server_name, irc_client):
+        """Register a client under its server name. Returns False, and changes nothing, if the name is taken.
+
+        Names are compared without regard to case. A second client is never allowed to replace a
+        loaded one, because the replaced client would keep its connection and tasks with nothing
+        left that could reach it.
+        """
+        if any(key.lower() == server_name.lower() for key in self.clients):
+            return False
+
         # Store the IRC client instance.
         self.clients[server_name] = irc_client
 
@@ -708,6 +729,36 @@ class RudeGui(QWidget):
             self.server_selector_box.setCurrentIndex(index)
         
         self.select_first_server()
+        return True
+
+    @staticmethod
+    def peek_server_name(config_file):
+        """The ``server_name`` in a file, or None if it has none or can't be read. Changes nothing."""
+        try:
+            return RudeChatClient._load_config(config_file).get('IRC', 'server_name', fallback=None)
+        except Exception:
+            return None
+
+    def note_unloaded(self, config_file):
+        """Remember a file that was not loaded, so it isn't retried until it changes."""
+        try:
+            self.skipped_configs[os.path.abspath(config_file)] = os.path.getmtime(config_file)
+        except OSError:
+            pass
+
+    def unchanged_since_skip(self, config_file):
+        """True when the file was not loaded earlier and hasn't been edited since."""
+        try:
+            return self.skipped_configs.get(os.path.abspath(config_file)) == os.path.getmtime(config_file)
+        except OSError:
+            return False
+
+    async def discard_client(self, irc_client):
+        """Stop a client that was never added, or is being dropped: cancel every task and close its socket."""
+        irc_client.loop_running = False
+        for task in list(irc_client.tasks.values()):
+            task.cancel()
+        await irc_client.shutdown_connection()
 
     async def init_client_with_config(self, config_file, fallback_server_name, wait=True):
         """Create a client from a config file, add it to the GUI and connect it if auto-connect is on.
@@ -715,6 +766,23 @@ class RudeGui(QWidget):
         With ``wait=False`` the connect runs in the background, so the caller can add the next
         server straight away instead of waiting for this one's connect to finish or time out.
         """
+        # Refuse a file whose server name is already loaded, before building anything.
+        # Two clients with one name would collide, and the second would replace the first.
+        file_name = os.path.basename(config_file)
+        wanted_name = self.peek_server_name(config_file) or fallback_server_name
+        existing_key, existing = self.find_client(wanted_name.lower(), config_file)
+        if existing is not None:
+            existing_file = getattr(existing, "config", None)
+            if self.same_path(existing_file, config_file):
+                self.insert_text_widget(f"'{file_name}' is already loaded.\n")
+            else:
+                self.note_unloaded(config_file)
+                self.insert_text_widget(
+                    f"Skipped '{file_name}': a server named '{existing_key}' is already loaded"
+                    f"{' from ' + repr(os.path.basename(existing_file)) if existing_file else ''}. "
+                    f"Give each .rudeserver file its own server_name.\n")
+            return
+
         irc_client = None
         try:
             irc_client = RudeChatClient(self.chat_box, self.text_field, self.master, self)
@@ -737,8 +805,8 @@ class RudeGui(QWidget):
         except Exception as e:
             # Don't add a half-configured client: it would have no config and no watcher.
             logging.error(f"Error reading configuration from {config_file}: {e}")
-            for task in irc_client.tasks.values():
-                task.cancel()
+            await self.discard_client(irc_client)
+            self.note_unloaded(config_file)
             self.insert_text_widget(
                 f"Could not load '{os.path.basename(config_file)}': {e}\n"
                 f"The server was not added. Fix the file, then use /connect {fallback_server_name}.\n")
@@ -747,11 +815,20 @@ class RudeGui(QWidget):
         # Use the server_name from config, otherwise fallback
         server_name = irc_client.server_name or fallback_server_name
         try:
-            self.add_client(server_name, irc_client)
+            added = self.add_client(server_name, irc_client)
         except Exception as e:
             logging.error(f"Error adding client {server_name}: {e}")
+            await self.discard_client(irc_client)
+            self.note_unloaded(config_file)
             self.insert_text_widget(f"Could not add the server '{server_name}': {e}\n")
             return
+        if not added:
+            # Another file claimed this name while this one was loading.
+            await self.discard_client(irc_client)
+            self.note_unloaded(config_file)
+            self.insert_text_widget(f"Skipped '{file_name}': a server named '{server_name}' is already loaded.\n")
+            return
+        self.skipped_configs.pop(os.path.abspath(config_file), None)
 
         if not irc_client.auto_connect_to_networks:
             return
@@ -870,12 +947,17 @@ class RudeGui(QWidget):
         return None
 
     def find_client(self, name, config_path=None):
-        """Find a client by server name, or by the config file it was loaded from."""
+        """Find a client by the config file it was loaded from, otherwise by server name.
+
+        ``name`` must be lower case. The file match comes first, so a file is never matched to a
+        different file's client just because the names agree.
+        """
+        if config_path:
+            for key, client in self.clients.items():
+                if self.same_path(getattr(client, "config", None), config_path):
+                    return key, client
         for key, client in self.clients.items():
             if key.lower() == name:
-                return key, client
-            client_config = getattr(client, "config", None)
-            if config_path and client_config and os.path.abspath(client_config) == os.path.abspath(config_path):
                 return key, client
         return None, None
 
@@ -940,14 +1022,20 @@ class RudeGui(QWidget):
         logging.error(f"Server '{server_name}' not found in the list.")
 
     def update_server_ping(self, server_name, ping_time=None):
-        """Update the entry for a server in the QListWidget with the new ping time."""
+        """Set or clear the ping suffix on one server's entry in the server list.
+
+        ``ping_time`` is the text to show, such as ``23ms``, or None to clear it. The entry is
+        matched on its whole name, ignoring case, so ``Lib`` never matches ``Libera``. The entry
+        keeps its own spelling of the name, because ``on_server_change`` looks the client up by it.
+        """
+        wanted = server_name.strip().lower()
         for index in range(self.server_selector_box.count()):
-            item = self.server_selector_box.itemText(index)
-            if item.startswith(server_name):  # Find the matching server entry
+            entry_name = self.server_selector_box.itemText(index).split(" ")[0]
+            if entry_name.lower() == wanted:
                 if ping_time is not None:
-                    self.server_selector_box.setItemText(index, f"{server_name} - {ping_time}")
+                    self.server_selector_box.setItemText(index, f"{entry_name} - {ping_time}")
                 else:
-                    self.server_selector_box.setItemText(index, f"{server_name}")
+                    self.server_selector_box.setItemText(index, entry_name)
                 return
 
     def send_away_to_clients(self, away_message=None):
@@ -1220,9 +1308,12 @@ class RudeGui(QWidget):
             config_files.sort()
             for config in config_files:
                 server_name = config.rsplit(".", 1)[0]
-                exists = self.server_checker(server_name.lower())
-                if not exists:
-                    self.irc_client.loop.create_task(self.irc_client.connect_to_specific_server(server_name))
+                config_path = os.path.join(G_CONFIG_DIR, config)
+                if self.server_checker(server_name):
+                    continue  # this file is already loaded
+                if self.unchanged_since_skip(config_path):
+                    continue  # it failed or was skipped before and hasn't been edited, so don't repeat the notice
+                self.irc_client.loop.create_task(self.irc_client.connect_to_specific_server(server_name))
         except Exception as e:
             logging.error(f"Error in new_server_config_connect: {e}")
 
@@ -1230,21 +1321,18 @@ class RudeGui(QWidget):
         def after_config_window_close():
             # Reload configuration after the configuration window is closed
             try:
-                files = os.listdir(G_CONFIG_DIR)
-                config_files = sorted(f for f in files if f.endswith(".rudeserver"))
-
-                for config in config_files:
-                    config_server_name = config.rsplit(".", 1)[0].lower()
-                    config_path = os.path.join(G_CONFIG_DIR, config)
-
-                    for server_name, irc_client in self.clients.items():
-                        if server_name.lower() == config_server_name:
-                            try:
-                                irc_client.reload_config(config_path)
-                            except Exception as e:
-                                # One bad file must not stop the others. The client keeps its old settings.
-                                logging.error(f"Error reloading {config}: {e}")
-                                self.insert_text_widget(f"Could not reload '{config}': {e}\nKeeping the previous settings.\n")
+                # Each client is reloaded from the file it was loaded from, whatever that file is called.
+                for server_name, irc_client in list(self.clients.items()):
+                    config_path = getattr(irc_client, "config", None)
+                    if not config_path or not os.path.isfile(config_path):
+                        continue
+                    try:
+                        irc_client.reload_config(config_path)
+                    except Exception as e:
+                        # One bad file must not stop the others. The client keeps its old settings.
+                        config = os.path.basename(config_path)
+                        logging.error(f"Error reloading {config}: {e}")
+                        self.insert_text_widget(f"Could not reload '{config}': {e}\nKeeping the previous settings.\n")
             except Exception as e:
                 logging.error(f"Error in after_config_window_close: {e}")
 
