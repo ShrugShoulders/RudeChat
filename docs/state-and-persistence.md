@@ -167,7 +167,6 @@ Each client holds its own copy of `ignore_list` and its own `RudeFriends`, loade
 | `download_channel_list` | `{channel: {'user_count', 'topic'}}`, shared by all servers | `prtcl_322`, cleared in `reset_state` | `ChannelListWindow`, `prtcl_323` | `channel_list.txt`, rewritten at the end of each `/list` |
 | `previous_server_index` | `int` or `None` | `on_server_change` | `on_server_change` | No |
 | `iconed` | `bool`, window is hidden in the tray | `send_to_tray`, `restore_from_tray` | Nothing outside those two | No |
-| `url_pattern` | Compiled regex | `set_misc_variables` | `find_urls` | No |
 | `rude_shutdown` | `RudeShutdown` window | `set_misc_variables`, replaced in `client_shutdown` | `destroy_client` | No |
 
 `irc_colors` (a fixed table of IRC colour numbers `00` to `98`) is set in `__init__` and duplicated in `RudePopout`.
@@ -183,7 +182,7 @@ Each client holds its own copy of `ignore_list` and its own `RudeFriends`, loade
 
 ### Nickname colours on disk
 
-`load_nickname_colors` runs at startup and on `reset_nick_colors`. `save_nickname_colors` writes the whole JSON file. It is called for each new nickname the client sees (`update_nickname_colors` on JOIN and NICK, and once per unknown user inside `prtcl_353`), so a join to a busy channel with many new names writes the file many times on the GUI thread. `save_nickname_colors_bak` and `update_bak_file` maintain the backup copy the same way. When `generate_nickname_colors` is off, the loader returns every nickname with `window_fg` and the file is not rewritten from that path.
+`load_nickname_colors` runs at startup and on `reset_nick_colors`. Code that adds or renames a nickname calls `schedule_nickname_colors_save` (JOIN, NICK and each new name in `prtcl_353`). That marks the files out of date and starts a 2 second single-shot timer, so a burst of new names produces one write of `nickname_colours.json` and one of the backup. `flush_nickname_colors` does the write. It also runs from `destroy_client` and before the colour editor opens, so nothing is lost on exit and the editor reads a current file. A write only happens after the timer fires, so a hard crash can lose up to 2 seconds of new colours. `save_nickname_colors` still writes at once when called directly, as the Colors menu Save action does. When `generate_nickname_colors` is off, the loader returns every nickname with `window_fg` and the file is not rewritten from that path.
 
 ### Pop-out window state
 
@@ -221,7 +220,7 @@ Several `create_task` calls keep no reference, so they appear in no dictionary: 
 | Item | Where | What it does |
 | --- | --- | --- |
 | `qt_update` | [`__main__.py`](../src/rudechat4/__main__.py#L123) | Every 100 ms: `loop.stop()`, `loop.run_forever()`, reschedule. This is the only thing that runs asyncio. |
-| `BatchDecoderWorker` | `QThreadPool` in [`rude_gui.py`](../src/rudechat4/rude_gui.py#L31) | One per `insert_text_widget` call and per channel switch. Decodes text off the main thread and emits a signal back. |
+| `BatchDecoderWorker` | `decode_pool` (a one-thread `QThreadPool`) in [`rude_gui.py`](../src/rudechat4/rude_gui.py) | One per `insert_text_widget` call and per channel switch, all on the single-thread `decode_pool`. Decodes text off the main thread and emits a signal back. |
 | Sound threads | `trigger_beep_notification` | One `threading.Thread` per mention with sound on. Tracked in `ping_threads`. |
 | `QTimer.singleShot` | `bind_return_key`, config window close, `destroy_client`, `on_channel_click` | Short delays only |
 

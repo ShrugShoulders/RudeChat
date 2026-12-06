@@ -2120,7 +2120,7 @@ class RudeChatClient:
                         new_color = self.gui.generate_random_color()
                         # Store the new color in the nickname_colors dictionary
                         self.gui.nickname_colors[nickname] = new_color
-                self.gui.save_nickname_colors()
+                self.gui.schedule_nickname_colors_save(bak_check=True)
                 
         elif NICK == True:
             try:
@@ -2133,8 +2133,7 @@ class RudeChatClient:
                 old_color = self.gui.nickname_colors.get(old_nick)
                 self.gui.nickname_colors[new_nick] = old_color
                 del self.gui.nickname_colors[old_nick]
-                self.gui.save_nickname_colors()
-        self.gui.update_bak_file()
+                self.gui.schedule_nickname_colors_save(bak_check=True)
 
     def _nickname_color_key(self, nickname_colors, lower_nickname):
         """Find the key in nickname_colors that matches a nick ignoring case, or None."""
@@ -5052,7 +5051,7 @@ class RudeChatClient:
                     if user == self.nickname:
                         if self.gui.generate_nickname_colors:
                             self.gui.nickname_colors[user] = self.gui.main_nickname_color
-                            self.gui.save_nickname_colors_bak()
+                            self.gui.schedule_nickname_colors_save(bak_rewrite=True)
                         else:
                             self.gui.nickname_colors[user] = self.gui.window_fg
                     else:
@@ -5061,10 +5060,10 @@ class RudeChatClient:
                     
                             # Store the new color in the nickname_colors dictionary
                             self.gui.nickname_colors[user] = new_color
-                            self.gui.save_nickname_colors_bak()
+                            self.gui.schedule_nickname_colors_save(bak_rewrite=True)
                         else:
                             self.gui.nickname_colors[user] = self.gui.window_fg
-                    self.gui.save_nickname_colors()
+                    self.gui.schedule_nickname_colors_save()
 
         except Exception as e:
             logging.error(f"Error in prtcl_353 (RPL_NAMREPLY): {e}")

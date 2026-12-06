@@ -8,7 +8,7 @@ Line numbers refer to the files under `src/rudechat4`. They drift as the code ch
 
 1. **Receive.** `handle_incoming_message` in `rude_client.py` reads bytes, decodes them as UTF-8 (bad bytes dropped) and removes four things: the sequences `ESC[?25h` and `ESC[?7h`, `\x06` and the bell character (line 2186). If `use_irc_colors` is `False` (the code's default), it also strips every `\x03` colour code with a regex (line 2190). Bold, italic and the other control codes stay.
 2. **Handle.** `prtcl_PRIVMSG` runs `replace_emojis` and then `green_texter` on the message text (lines 4481 and 4484). Nicknames in the text get wrapped in ANSI colour sequences by `color_message_mentions`, and the sender's name by `ansi_color_nickname`.
-3. **Display.** `RudeGui.insert_text_widget` hands the finished string to a `BatchDecoderWorker`. The worker calls `RudeFormatter.decoder` (turns control codes and ANSI into Qt formats) and `find_urls` on a thread-pool thread. The GUI thread then inserts the text with `tag_text` and links URLs with `RudeFormatter.tag_urls`. Pop-outs use the same formatter. The threading model is in [pyqt.md](pyqt.md#threads).
+3. **Display.** `RudeGui.insert_text_widget` hands the finished string to a `BatchDecoderWorker`. The worker calls `RudeFormatter.decode_message` (turns control codes and ANSI into Qt formats and marks URLs as links) on a decode thread. The GUI thread then inserts the runs with `tag_text`. Pop-outs use the same formatter. The threading model is in [pyqt.md](pyqt.md#threads).
 
 On the way out, `handle_user_input` runs `escape_color_codes` and the pronoun filter. `send_message_chunks` then runs `replace_emojis` and `green_texter` before the line goes to the server.
 
@@ -127,7 +127,7 @@ Each nickname gets one hex colour, stored in `nickname_colours.json` in the conf
 
 ### Saving and the backup file
 
-- `save_nickname_colors` writes `nickname_colours.json` after passing the dictionary through `clean_nicknames`.
+- `save_nickname_colors` writes `nickname_colours.json` after passing the dictionary through `clean_nicknames`. The client does not call it per nickname. It calls `schedule_nickname_colors_save`, and `flush_nickname_colors` writes once after 2 seconds of quiet.
 - `nickname_colours_bak.json` keeps the real colours. `save_nickname_colors_bak` writes it, and `update_bak_file` adds any nickname the backup is missing.
 - `load_nickname_colors` (`rude_gui.py:1983`) handles the switch between modes. With generation off, it returns the saved names all set to `window_fg` and leaves the backup alone. With generation on, it reads the main file. If the first nickname's colour equals `window_fg`, it assumes the file was overwritten while generation was off and loads the backup instead. If there's no backup, it generates new random colours. This "first entry" check is a heuristic. A genuine first entry that happens to equal `window_fg` triggers it.
 
@@ -177,7 +177,7 @@ It runs on incoming channel and direct messages and on lines you type. It doesn'
 
 A match runs until whitespace, `(`, `)`, `<` or `>`, with two refinements: balanced round brackets inside a URL are allowed (so Wikipedia links work), and a trailing `.`, `,`, `;`, `!` or `?` isn't part of the match.
 
-`find_urls` runs in the worker thread on the raw message. `tag_urls` (`rude_gui.py:1854`) then runs on the GUI thread. For each URL it builds a `QTextCharFormat` with the anchor set, `url_color` as the colour and underline on. It searches the whole chat document for that URL string and merges the format into every match, so older copies of the same link get linked too. Each URL needs a full document search, so a very long chat history with many links is slower to tag.
+`RudeFormatter.link_runs` runs in the worker thread, after the decoder. It searches the text with the control codes removed, so a colour code next to a URL is never part of it. It splits the runs so each URL is its own run with the anchor set, `url_color` as the colour and underline on. Only the URL in that message is linked, and no document search is needed.
 
 `RudeTextBrowser` (`Components/rude_text_browser.py`) turns off Qt's own link handling. A left click on an anchor calls `webbrowser.open`. A `www.` link has no scheme, so it's passed to `webbrowser.open` as written. I didn't check how that behaves on each platform.
 

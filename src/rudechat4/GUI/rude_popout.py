@@ -253,19 +253,21 @@ class RudePopout(QObject):
         return self._formatter
 
     def insert_text(self, message):
-        urls = self.formatter.find_urls(message)
-        formatted_text = self.formatter.decoder(message + "\n")
-        self.tag_text(formatted_text)
-        self.formatter.tag_urls(self.display_text.document(), urls)
+        self.tag_text(self.formatter.decode_message(message + "\n"))
         self.insert_and_scroll()
 
     def tag_text(self, formatted_text):
         cursor = self.display_text.textCursor()
-        for text, char_format in formatted_text:
-            try:
-                cursor.insertText(text, char_format)
-            except Exception as e:
-                logging.error(f"Error in tag_text: {e}")
+        cursor.movePosition(QTextCursor.MoveOperation.End)  # Always append, wherever the user last clicked
+        cursor.beginEditBlock()  # One layout pass for all the runs of a line
+        try:
+            for text, char_format in formatted_text:
+                try:
+                    cursor.insertText(text, char_format)
+                except Exception as e:
+                    logging.error(f"Error in tag_text: {e}")
+        finally:
+            cursor.endEditBlock()
 
     def load_channel_messages(self):
         try:

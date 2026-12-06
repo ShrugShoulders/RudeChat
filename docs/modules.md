@@ -64,7 +64,7 @@ Dialogs and secondary windows.
 | `nick_cleaner.py` | `is_valid_nickname` and `clean_nicknames` filter out nicknames IRC wouldn't accept. | 0 / 2 |
 | `config_values.py` | `checked_color` and `checked_font_size` check colours and font sizes from `gui_config.ini` and fall back to the default with a logged warning. | 2 / 2 |
 | `server_defaults.py` | `default_server_options`, `server_default` and `layered_server_config` read `DefaultConfig/libera.rudeserver`, the single source of `.rudeserver` defaults. | 3 / 3 |
-| `rude_formatter.py` | `RudeFormatter` decodes IRC and ANSI text into Qt formats and tags links. `escape_color_codes` and the `IRC_COLORS` table live here. Used by the main window, the pop-outs and the client. | 3 / 5 |
+| `rude_formatter.py` | `RudeFormatter` decodes IRC and ANSI text into Qt format runs, caches the formats and marks URLs as links. `escape_color_codes` and the `IRC_COLORS` table live here. Used by the main window, the pop-outs and the client. | 3 / 5 |
 | `rude_log_writer.py` | `write_line`, `log_file_path` and `flush_and_stop`: a background thread that appends chat log lines in batches. | 3 / 4 |
 
 ## Non-code resources

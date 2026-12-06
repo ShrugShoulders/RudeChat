@@ -59,7 +59,7 @@ The list widgets all take the `RudeGui` as `parent`, store it as `self.gui`, and
 Where the code uses Qt signals:
 
 - **Widget signals:** `itemClicked` on the channel list calls `on_channel_click`. `currentIndexChanged` on the server combo box calls `on_server_change`. `returnPressed` on the input box starts the async handler (see below). `triggered` on menu and tray `QAction`s calls GUI methods.
-- **Custom signals:** `BatchDecoderWorkerSignals` in `rude_gui.py` defines `message_decoded = pyqtSignal(list, list)` and `finished = pyqtSignal()`. They are on a separate `QObject` because a `QRunnable` can't carry signals itself.
+- **Custom signals:** `BatchDecoderWorkerSignals` in `rude_gui.py` defines `decoded = pyqtSignal(list, int)` (decoded runs and the display generation) and `finished = pyqtSignal()`. They are on a separate `QObject` because a `QRunnable` can't carry signals itself.
 - **Auto-connect:** `RudePopout.setupUi` calls `QMetaObject.connectSlotsByName(Form)`, the standard Designer call that connects slots named `on_<objectName>_<signal>`. I didn't check whether any slot in the pop-out relies on it.
 
 ## Threads
@@ -70,13 +70,13 @@ The GUI runs on the main thread. There are two ways work leaves it.
 
 **Text decoding in a thread pool.** Turning IRC control codes into formatted Qt text is slow for long histories, so `BatchDecoderWorker` (a `QRunnable`) does it off the main thread:
 
-1. `display_last_messages` and similar methods build a `BatchDecoderWorker` with the messages, `self.formatter.decoder` and `self.formatter.find_urls`.
-2. `worker.signals.message_decoded` is connected to `self.handle_decoded_text`.
-3. `QThreadPool.globalInstance().start(worker)` runs it.
-4. For each message the worker emits `message_decoded(formatted_text, urls)`. Because the receiver lives on the main thread, Qt queues the call, and `handle_decoded_text` runs there.
-5. `handle_decoded_text` calls `tag_text` and `tag_urls`, which insert the text into the chat view.
+1. `display_last_messages` and `insert_text_widget` call `start_decoder`, which builds a `BatchDecoderWorker` with the messages, `self.formatter.decode_message` and the current `display_generation`.
+2. `worker.signals.decoded` is connected to `self.handle_decoded_text`.
+3. The worker goes to `self.decode_pool`, a `QThreadPool` limited to one thread, so work runs in the order it was started.
+4. The worker emits `decoded(runs, generation)` once per 100 messages, and once more for the remainder. Because the receiver lives on the main thread, Qt queues the call, and `handle_decoded_text` runs there.
+5. `handle_decoded_text` drops the runs if `clear_text_widget` ran since the worker started (it adds one to `display_generation`). Otherwise `tag_text` inserts the group in one edit block.
 
-Rule: only the main thread touches widgets. The worker only builds data (`QTextCharFormat` lists and URL strings) and emits it.
+Rule: only the main thread touches widgets. The worker only builds data (lists of text and `QTextCharFormat` runs, with links already marked) and emits it.
 
 ## Event filters
 

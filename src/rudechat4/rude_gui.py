@@ -26,16 +26,24 @@ from rudechat4.Util.rude_formatter import RudeFormatter, escape_color_codes
 from rudechat4.Util.rude_logger import configure_logging
 
 class BatchDecoderWorkerSignals(QObject):
-    # This signal carries BOTH formatted_text (list) AND urls (list)
-    message_decoded = pyqtSignal(list, list) 
-    
+    # Decoded runs for a group of messages, and the display generation they were started under
+    decoded = pyqtSignal(list, int)
+
     # Signal batch completion
     finished = pyqtSignal()
 
 class BatchDecoderWorker(QRunnable):
-    def __init__(self, messages_input, decoder_func, find_urls_func): 
+    """Decode messages off the GUI thread and hand the runs back in groups.
+
+        Every worker runs on one shared single-thread pool, so groups reach the GUI in the order the
+        messages were submitted. A group is inserted in one edit block, so ``CHUNK`` trades how often
+        the window can repaint during a long batch against how much layout work is repeated.
+    """
+    CHUNK = 100
+
+    def __init__(self, messages_input, decode_func, generation):
         super().__init__()
-        
+
         # Unify the input: wrap a single string in a list
         if isinstance(messages_input, str):
             self.messages_list = [messages_input]
@@ -43,25 +51,25 @@ class BatchDecoderWorker(QRunnable):
             self.messages_list = messages_input
         else:
             self.messages_list = []
-            
-        self.decoder_func = decoder_func
-        self.find_urls_func = find_urls_func
+
+        self.decode_func = decode_func
+        self.generation = generation
         self.signals = BatchDecoderWorkerSignals()
 
     def run(self):
-        """Processes all messages sequentially and emits results on message_decoded."""
-        for message in self.messages_list:
+        """Decode all messages in order and emit ``decoded`` once per CHUNK messages."""
+        pending = []
+        for count, message in enumerate(self.messages_list, 1):
             try:
-                formatted_text = self.decoder_func(message)
-                
-                urls = self.find_urls_func(message)
-                
-                # Emit formatted_text and urls
-                self.signals.message_decoded.emit(formatted_text, urls)
-                
+                pending.extend(self.decode_func(message))
             except Exception as e:
                 logging.error(f"BatchDecoderWorker error: {e} for message: {message}...")
-        
+            if count % self.CHUNK == 0 and pending:
+                self.signals.decoded.emit(pending, self.generation)
+                pending = []
+        if pending:
+            self.signals.decoded.emit(pending, self.generation)
+
         self.signals.finished.emit()
 
 class RudeGui(QWidget):
@@ -77,6 +85,17 @@ class RudeGui(QWidget):
 
         self.read_config()
         self.formatter = RudeFormatter(self)  # Reads this window's fonts and colours each time it formats
+        self.decode_pool = QThreadPool(self)  # One thread, so decoded text arrives in the order it was sent
+        self.decode_pool.setMaxThreadCount(1)
+        self.display_generation = 0
+        # Nickname colour saves are batched: callers mark the files dirty and one timer writes them.
+        self.colors_dirty = False
+        self.colors_bak_rewrite = False
+        self.colors_bak_check = False
+        self.colors_save_timer = QTimer(self)
+        self.colors_save_timer.setSingleShot(True)
+        self.colors_save_timer.setInterval(2000)
+        self.colors_save_timer.timeout.connect(self.flush_nickname_colors)
 
         # Initialise layout
         self.init_layout()
@@ -995,6 +1014,7 @@ class RudeGui(QWidget):
         )
 
     def destroy_client(self):
+        self.flush_nickname_colors()  # Write any colour changes still waiting for the timer.
         flush_log_writer()  # Write any chat log lines still queued before the app exits.
         try:
             if hasattr(self, 'rude_shutdown'):
@@ -1052,6 +1072,8 @@ class RudeGui(QWidget):
         self.user_selector_list.clear()
 
     def clear_text_widget(self):
+        # Text still being decoded for the old view must not land in the new one.
+        self.display_generation += 1
         self.chat_box.clear()
 
     def clear_chat_window(self):
@@ -1066,6 +1088,7 @@ class RudeGui(QWidget):
         loop.create_task(self.irc_client.update_available_macros())
 
     def open_color_selector(self):
+        self.flush_nickname_colors()  # The editor reads the file, so it must be current.
         self.color_selector = RudeColours(self.reset_nick_colors)
 
         self.color_selector.show()
@@ -1454,20 +1477,8 @@ class RudeGui(QWidget):
                     messages_to_process = []
                 
                 if messages_to_process:
-                    # Create a single worker for the entire batch
-                    worker = BatchDecoderWorker(
-                        messages_to_process, 
-                        self.formatter.decoder, 
-                        self.formatter.find_urls # Pass the method that finds URLs because why not
-                    )
-                    
-                    # Connect the signal to a new handler (or your existing one)
-                    # The handle_decoded_text method is now used for *each* message
-                    worker.signals.message_decoded.connect(self.handle_decoded_text)
-                    
-                    # Start the batch worker
-                    QThreadPool.globalInstance().start(worker)
-                
+                    self.start_decoder(messages_to_process)
+
             else:
                 logging.info(f"display_last_messages: given server_name \'{server_name}\' or given channel \'{channel}\' is None")
 
@@ -1553,37 +1564,36 @@ class RudeGui(QWidget):
 
     # Text & Formatting
     def insert_text_widget(self, message):
-            """
-            Handles messages using the unified BatchDecoderWorker.
-            """
-            # Use the unified worker, processing in batches or single messages
-            worker = BatchDecoderWorker(
-                message, 
-                self.formatter.decoder,
-                self.formatter.find_urls
-            )
-            
-            # Connect to the 'message_decoded' signal, which provides 2 arguments.
-            worker.signals.message_decoded.connect(self.handle_decoded_text)
-            
-            QThreadPool.globalInstance().start(worker)
+        """Decode ``message`` (a string or a list of strings) in the background and append it."""
+        self.start_decoder(message)
 
-    def handle_decoded_text(self, formatted_text, urls):
-        """Handles inserting decoded text and tagging URLs once decoding is finished."""
+    def start_decoder(self, messages):
+        worker = BatchDecoderWorker(messages, self.formatter.decode_message, self.display_generation)
+        worker.signals.decoded.connect(self.handle_decoded_text)
+        self.decode_pool.start(worker)
+
+    def handle_decoded_text(self, formatted_text, generation):
+        """Append decoded runs, unless the view was cleared after they were requested."""
+        if generation != self.display_generation:
+            return
         self.tag_text(formatted_text)
-        self.formatter.tag_urls(self.chat_box.document(), urls)
 
     def tag_text(self, formatted_text):
-        temp_cursor = self.chat_box.textCursor()
-        temp_cursor.movePosition(QTextCursor.MoveOperation.End)
+        cursor = self.chat_box.textCursor()
+        cursor.movePosition(QTextCursor.MoveOperation.End)
 
-        for text, char_format in formatted_text:
-            try:
-                # Insertion happens at the end of the document, 
-                # leaving the user's view/selection undisturbed
-                temp_cursor.insertText(text, char_format)
-            except Exception as e:
-                logging.error(f"Error in tag_text: {e}")
+        # One edit block means one layout pass for the whole group instead of one per run.
+        cursor.beginEditBlock()
+        try:
+            for text, char_format in formatted_text:
+                try:
+                    # Insertion happens at the end of the document,
+                    # leaving the user's view/selection undisturbed
+                    cursor.insertText(text, char_format)
+                except Exception as e:
+                    logging.error(f"Error in tag_text: {e}")
+        finally:
+            cursor.endEditBlock()
         self.insert_and_scroll()
 
     def scroll_on_channel_click(self):
@@ -1731,6 +1741,27 @@ class RudeGui(QWidget):
             except Exception as e:
                 logging.error(f"Unexpected error: {e}")
                 return {}
+
+    def schedule_nickname_colors_save(self, bak_rewrite=False, bak_check=False):
+        """Mark the colour files as out of date and write them once, shortly after the last change."""
+        self.colors_dirty = True
+        self.colors_bak_rewrite = self.colors_bak_rewrite or bak_rewrite
+        self.colors_bak_check = self.colors_bak_check or bak_check
+        if not self.colors_save_timer.isActive():
+            self.colors_save_timer.start()
+
+    def flush_nickname_colors(self):
+        """Write any pending nickname colour changes now. Safe to call when nothing is pending."""
+        self.colors_save_timer.stop()
+        if not (self.colors_dirty or self.colors_bak_rewrite or self.colors_bak_check):
+            return
+        bak_rewrite, bak_check = self.colors_bak_rewrite, self.colors_bak_check
+        self.colors_dirty = self.colors_bak_rewrite = self.colors_bak_check = False
+        if bak_rewrite:
+            self.save_nickname_colors_bak()  # Writes every colour, so it also covers the missing-nick check.
+        elif bak_check:
+            self.update_bak_file()
+        self.save_nickname_colors()
 
     def update_bak_file(self):
         nickname_colors_path_bak = os.path.join(G_CONFIG_DIR, 'nickname_colours_bak.json')

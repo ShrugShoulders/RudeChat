@@ -33,13 +33,13 @@ Files and methods named here live in [`rude_gui.py`](../src/rudechat4/rude_gui.p
    |                                                 gui.insert_text_widget
    +--> local echo + history + log                      |
         (the server does not echo)                      v
-                                                     BatchDecoderWorker (thread pool)
-                                                        |  decoder: IRC and ANSI codes -> (text, format)
-                                                        |  find_urls
+                                                     BatchDecoderWorker (one decode thread)
+                                                        |  decode_message: IRC and ANSI codes -> (text, format),
+                                                        |  URLs marked as link runs
                                                         v
-                                                     message_decoded signal (queued to main thread)
+                                                     decoded signal (queued to main thread)
                                                         v
-                                                     handle_decoded_text -> tag_text -> tag_urls
+                                                     handle_decoded_text -> tag_text (one edit block)
                                                         v
                                                      insert_and_scroll
                                                      then: notify_user_if_mentioned
@@ -209,41 +209,39 @@ gui.insert_text_widget(str)                      one string
 gui.display_last_messages(channel, num=800)      a list, oldest first
         |
         v
-BatchDecoderWorker(messages, self.formatter.decoder, self.formatter.find_urls)   QRunnable
-        |  signals.message_decoded.connect(handle_decoded_text)
+start_decoder(messages) -> BatchDecoderWorker(messages, self.formatter.decode_message, display_generation)
+        |  signals.decoded.connect(handle_decoded_text)
         v
-QThreadPool.globalInstance().start(worker)
+decode_pool.start(worker)                        QThreadPool with one thread
         |
         |  worker thread
         |    for each message:
-        |       formatted = decoder(message)       -> [(text, QTextCharFormat), ...]
-        |       urls      = find_urls(message)     -> [str, ...]
-        |       emit message_decoded(formatted, urls)
-        |    emit finished
+        |       runs += decode_message(message)    -> [(text, QTextCharFormat), ...], links included
+        |       every 100 messages: emit decoded(runs, generation)
+        |    emit decoded for the rest, then finished
         v
 main thread (queued signal)
-   handle_decoded_text(formatted, urls)
-        |-- tag_text(formatted)     insert each run at the end of the document
-        |-- tag_urls(urls)          search the whole document for each URL, merge link format
+   handle_decoded_text(runs, generation)
+        |-- skip if generation != display_generation (the view was cleared)
+        |-- tag_text(runs)          insert every run at the end of the document in one edit block
         v
    insert_and_scroll()              scroll down if you were within 60 px of the bottom
 ```
 
 ### Where the work happens
 
-- [`BatchDecoderWorker`](../src/rudechat4/rude_gui.py#L31) accepts a string (wrapped in a list) or a list of strings. `run` loops over them and emits one `message_decoded(list, list)` per message. A failure logs the error and skips that message.
+- [`BatchDecoderWorker`](../src/rudechat4/rude_gui.py#L31) accepts a string (wrapped in a list) or a list of strings. `run` loops over them and emits `decoded(runs, generation)` once per 100 messages. A failure logs the error and skips that message.
 - [`RudeFormatter.decoder`](../src/rudechat4/Util/rude_formatter.py) is shared by the main window and the pop-outs, and the worker calls it from its own thread. It walks the string one character at a time and keeps an attribute dict (bold, italic, underline, strikethrough, inverse, foreground, background). Each time an attribute changes it calls `flush()`, which makes a `QTextCharFormat` through `configure_tag_based_on_attributes` and appends `(text, format)` to the output. It handles:
   - IRC control codes: `\x02` bold, `\x1D` italic, `\x1F` underline, `\x1E` strikethrough, `\x16` inverse, `\x0F` reset, and `\x03` color with one or two digits for foreground and an optional `,` plus one or two digits for background.
   - ANSI SGR sequences (`ESC [ ... m`): reset, bold, italic, underline, strikethrough, inverse, basic 16 colors, 256 colors (`38;5;n`, `48;5;n`) and 24-bit color (`38;2;r;g;b`). The client uses 24-bit sequences for nickname colors (`ansi_color_nickname`).
-- `find_urls` runs the compiled `url_pattern` regex on the raw string.
-- `tag_text` and `tag_urls` run on the main thread. `tag_text` inserts at the end of the document through a fresh `QTextCursor`, so your selection and scroll position stay put. `tag_urls` calls `document().find(url)` in a loop, so it scans the whole document once per URL per message. In a long chat this gets slower.
+- `RudeFormatter.decode_message` runs the decoder, then `link_runs` finds URLs in the visible text (control codes already removed) and splits the runs so each URL carries the link format. `format_for` builds each distinct `QTextCharFormat` once and reuses it.
+- `tag_text` runs on the main thread. It inserts at the end of the document through a fresh `QTextCursor`, so your selection and scroll position stay put, and wraps the whole group in `beginEditBlock` and `endEditBlock` so Qt lays the document out once per group.
 
 ### Rules and risks
 
 - The worker thread only builds data (`QTextCharFormat` objects and strings). It never touches a widget. Keep it that way.
-- `insert_text_widget` starts one worker per call. Two calls in quick succession may land on two pool threads, and the signals are queued in whichever order the workers finish. A history redraw uses one worker for the whole list, so its lines stay in order.
-- `switch_channel` clears the chat view and then starts the history worker. A line drawn by `insert_text_widget` while that worker runs would interleave with history lines. The code doesn't guard against it.
-- `tag_urls` only finds URLs by text match, so every identical string in the document gets the link format, not just the new one.
+- Every worker runs on `decode_pool`, which has one thread, so lines reach the chat view in the order they were submitted. A long history redraw delays the lines behind it.
+- `clear_text_widget` adds one to `display_generation`. Runs decoded for an earlier generation are dropped, so a slow history redraw can't land in the view you switched to.
 
 ### Channel switch
 

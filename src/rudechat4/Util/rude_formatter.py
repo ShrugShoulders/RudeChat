@@ -54,16 +54,78 @@ def escape_color_codes(line):
 
 
 class RudeFormatter:
-    """Decode chat lines into ``(text, QTextCharFormat)`` pieces and tag links in a text document.
+    """Decode chat lines into ``(text, QTextCharFormat)`` runs, with URLs already marked as links.
 
         ``style`` needs ``chat_font_family``, ``chat_font_size``, ``window_bg``, ``window_fg`` and
-        ``url_color``. ``decoder`` is safe to call from a worker thread.
+        ``url_color``. ``decode_message`` is safe to call from a worker thread.
     """
     def __init__(self, style):
         self.style = style
+        self._formats = {}
 
-    def find_urls(self, text):
-        return URL_PATTERN.findall(text)
+    def format_for(self, attr):
+        """Return the format for an attribute dict, building each distinct one only once.
+
+        The cached objects are shared between lines and must not be changed. The key holds the
+        font and colours too, so a theme change builds fresh formats on the next line.
+        """
+        style = self.style
+        key = (attr["bold"], attr["italic"], attr["underline"], attr["strikethrough"],
+               attr["colour"], attr["background"],
+               style.chat_font_family, style.chat_font_size, style.window_bg, style.window_fg)
+        fmt = self._formats.get(key)
+        if fmt is None:
+            fmt = self.configure_tag_based_on_attributes(attr)
+            if len(self._formats) > 2000:   # Truecolour nicknames can make many; don't grow forever.
+                self._formats.clear()
+            self._formats[key] = fmt
+        return fmt
+
+    def decode_message(self, text):
+        """Decode one chat line into ``(text, format)`` runs, with each URL as its own link run."""
+        return self.link_runs(self.decoder(text))
+
+    def link_runs(self, runs):
+        """Split runs so every URL in the visible text is a run carrying the link format.
+
+        URLs are found in the text with the control codes already removed, so a colour code next
+        to a URL never becomes part of it. A URL that crosses a colour change becomes several
+        runs with the same link.
+        """
+        plain = "".join(text for text, _ in runs)
+        spans = [match.span() for match in URL_PATTERN.finditer(plain)]
+        if not spans:
+            return runs
+        out = []
+        position = 0
+        index = 0
+        for text, fmt in runs:
+            start, end = position, position + len(text)
+            position = end
+            cursor = start
+            while cursor < end:
+                while index < len(spans) and spans[index][1] <= cursor:
+                    index += 1
+                if index < len(spans) and spans[index][0] < end:
+                    url_start, url_end = spans[index]
+                    if url_start > cursor:
+                        out.append((text[cursor - start:url_start - start], fmt))
+                        cursor = url_start
+                    stop = min(url_end, end)
+                    out.append((text[cursor - start:stop - start], self.link_format(fmt, plain[url_start:url_end])))
+                    cursor = stop
+                else:
+                    out.append((text[cursor - start:], fmt))
+                    cursor = end
+        return out
+
+    def link_format(self, fmt, url):
+        link = QTextCharFormat(fmt)
+        link.setAnchor(True)
+        link.setAnchorHref(url)
+        link.setForeground(QColor(self.style.url_color))
+        link.setFontUnderline(True)
+        return link
 
     def decoder(self, input_text: str) -> List[Tuple[str, QTextCharFormat]]:
         output = []
@@ -88,7 +150,7 @@ class RudeFormatter:
         def flush():
             if text_buffer:
                 try:
-                    fmt = self.configure_tag_based_on_attributes(current_attr)
+                    fmt = self.format_for(current_attr)
                     output.append(("".join(text_buffer), fmt))
                 except Exception as e:
                     logging.error(f"Error creating format during flush: {e}")
@@ -332,20 +394,3 @@ class RudeFormatter:
         except Exception as e:
             logging.error(f"Error in configure_tag_based_on_attributes: {e}")
             return QTextCharFormat()
-
-    def tag_urls(self, document, urls):
-        """Underline and colour every occurrence of each URL in ``document`` as a link."""
-        for url in urls:
-            try:
-                char_format = QTextCharFormat()
-                char_format.setAnchor(True)
-                char_format.setAnchorHref(url)
-                char_format.setForeground(QColor(self.style.url_color))
-                char_format.setFontUnderline(True)
-
-                cursor = document.find(url, 0)
-                while not cursor.isNull():
-                    cursor.mergeCharFormat(char_format)
-                    cursor = document.find(url, cursor)
-            except Exception as e:
-                logging.error(f"Error in tag_urls: {e}")
