@@ -109,7 +109,7 @@ class RudeGui(QWidget):
         # Initialise client
         self.init_client()
 
-        self.master.chat_upload_file_action.triggered.connect(lambda: self.irc_client.loop.create_task(self.irc_client.handle_upload(), name="handle_upload"))
+        self.master.chat_upload_file_action.triggered.connect(self.start_upload)
         self.master.chat_clear_chat_action.triggered.connect(self.clear_chat_window)
         self.master.chat_reload_macros_action.triggered.connect(self.reload_macros)
         self.master.colors_color_selector_action.triggered.connect(self.open_color_selector)
@@ -975,8 +975,9 @@ class RudeGui(QWidget):
             give_up = time.time() + 12
             try:
                 while not task.done() and time.time() < give_up:
-                    loop.stop()
-                    loop.run_forever()  # one pass over the ready callbacks
+                    if not loop.is_running():  # Already running means a nested Qt loop is open: just pump events.
+                        loop.stop()
+                        loop.run_forever()  # one pass over the ready callbacks
                     QApplication.processEvents()
                     time.sleep(0.001)
                 if task.done() and not task.cancelled() and task.exception():
@@ -1086,6 +1087,12 @@ class RudeGui(QWidget):
     def reload_macros(self):
         loop = asyncio.get_event_loop()
         loop.create_task(self.irc_client.update_available_macros())
+
+    def start_upload(self):
+        """Pick a file here, in a Qt slot, so no dialog opens while the asyncio loop is running."""
+        filename, _ = QFileDialog.getOpenFileName(self, 'Open File')
+        if filename:
+            self.irc_client.loop.create_task(self.irc_client.handle_upload(filename), name="handle_upload")
 
     def open_color_selector(self):
         self.flush_nickname_colors()  # The editor reads the file, so it must be current.

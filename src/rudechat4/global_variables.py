@@ -5,6 +5,9 @@ from rudechat4.shared_imports import *
 G_SOURCE_DIR = os.path.dirname(os.path.abspath(__file__))
 G_CONFIG_DIR = os.path.join(os.path.expanduser("~"), ".config", "rudechat")
 HOSTMASK_RE = re.compile(r"^[^\s!@]+![^\s!@]+@[^\s@]+$")
+UPLOAD_URL = "https://bpa.st/api/v1/paste"
+UPLOAD_TIMEOUT = (5, 15)  # Seconds to connect, then seconds to wait for a reply.
+UPLOAD_TEXT_EXTENSIONS = ('.txt', '.csv', '.log', '.py', '.js', '.html', '.css')
 
 #IRC Formats
 IRC_FORMAT = [

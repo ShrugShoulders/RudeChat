@@ -125,8 +125,9 @@ def __main__():
 
     def qt_update():
         try:
-            loop.stop()
-            loop.run_forever()
+            if not loop.is_running():  # Running already means a nested Qt loop is open inside a loop step.
+                loop.stop()
+                loop.run_forever()
         finally:
             loop.stop()
             QTimer.singleShot(100, qt_update)

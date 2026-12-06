@@ -49,6 +49,10 @@ def _mention_regex(nicks):
 _pop_out_context = contextvars.ContextVar("pop_out_context", default=None)
 
 
+class UploadError(Exception):
+    """An upload failed. The message is shown to the user."""
+
+
 class RudeChatClient:
     def __init__(self, server_text_widget, entry_widget, master, gui):
         self.master = master
@@ -3836,58 +3840,56 @@ class RudeChatClient:
             messages = self.motd_dict.get(server_name, f"You're not connected to: {self.server_name}")
             self.gui.insert_text_widget(f"{messages}\n")
 
-    async def handle_upload(self):
-        filename_tuple = QFileDialog().getOpenFileName(self.gui, 'Open File')
-        filename = filename_tuple[0]
-        if not filename:
-            return
+    def show_upload_error(self, message):
+        """Show an upload error without a nested Qt loop, so the asyncio loop keeps running."""
+        box = QMessageBox(QMessageBox.Icon.Warning, "Upload Error", message, parent=self.gui)
+        box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        box.open()
 
-        if not filename.lower().endswith(('.txt', '.csv', '.log', '.py', '.js', '.html', '.css')): #add other text based extensions here.
-            try:
-                with open(filename, 'rb') as f:
-                    chunk = f.read(1024) #read the first 1024 bytes.
-                    try:
-                        chunk.decode('utf-8') #try to decode as utf-8.
-                    except UnicodeDecodeError:
-                        QMessageBox.warning(self.gui, "Upload Error", "Not a supported filetype.")
-                        return
-            except Exception as e:
-                QMessageBox.warning(self.gui, "Upload Error", f"Error checking file content or extension: {e}")
-                return
+    def upload_paste(self, filename):
+        """Read the file and post it to the paste service. Blocking: run it in a worker thread.
+
+        Returns the paste link. Raises UploadError with a message fit to show the user.
+        """
+        try:
+            with open(filename, 'rb') as f:
+                raw = f.read()
+        except FileNotFoundError:
+            raise UploadError("File not found.")
+        except OSError as e:
+            raise UploadError(f"Error checking file content or extension: {e}")
 
         try:
-            with open(filename, "r") as f:
-                outcome = requests.post(
-                    url="https://bpa.st/api/v1/paste",
-                    json={
-                        "expiry": "1day",
-                        "files": [
-                            {
-                                "lexer": "autodetect",
-                                "content": f.read()
-                            }
-                        ]
-                    }
-                )
+            content = raw.decode('utf-8')
+        except UnicodeDecodeError:
+            raise UploadError("Not a supported filetype.")
 
+        try:
+            outcome = requests.post(
+                url=self.UPLOAD_URL,
+                json={"expiry": "1day", "files": [{"lexer": "autodetect", "content": content}]},
+                timeout=self.UPLOAD_TIMEOUT,
+            )
             if outcome.status_code == 200:
-                asyncio.get_event_loop().create_task(self.command_parser("RudeChat Upload: " + outcome.json()["link"]))
-            else:
-                QMessageBox.warning(self.gui, "Upload Error", str(outcome.json().get("message", "Unknown Error")))
-            return
-
-        except FileNotFoundError:
-            QMessageBox.warning(self.gui, "Upload Error", "File not found.")
-            return
+                return outcome.json()["link"]
+            raise UploadError(str(outcome.json().get("message", "Unknown Error")))
+        except UploadError:
+            raise
         except requests.exceptions.RequestException as e:
-            QMessageBox.warning(self.gui, "Upload Error", f"Network error during upload: {e}")
-            return
+            raise UploadError(f"Network error during upload: {e}")
         except KeyError:
-            QMessageBox.warning(self.gui, "Upload Error", "Error parsing server response.")
-            return
+            raise UploadError("Error parsing server response.")
         except Exception as e:
-            QMessageBox.warning(self.gui, "Upload Error", f"An unexpected error occured: {e}")
+            raise UploadError(f"An unexpected error occured: {e}")
+
+    async def handle_upload(self, filename):
+        """Upload the chosen file and post the link. The file dialog is opened by the caller, not here."""
+        try:
+            link = await asyncio.to_thread(self.upload_paste, filename)
+        except UploadError as e:
+            self.show_upload_error(str(e))
             return
+        await self.command_parser("RudeChat Upload: " + link)
 
     # Combined Handlers
     def bprtcl_to_client(self, tokens):
@@ -5476,4 +5478,4 @@ class RudeChatClient:
             mask = args[0]
             await self.send_who(mask)
 
-    async def cmd_whois(self, target): await self.send_message(f'WHOIS {target}')
+    async def cmd_whois(self, target): await self.send_message(f'WHOIS {target}')
