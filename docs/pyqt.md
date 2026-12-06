@@ -45,7 +45,7 @@ Rows 1 and 3 have stretch 1, so the chat area and the two lists share the spare 
 | --- | --- | --- | --- |
 | `RudeTextBrowser` | `QTextBrowser` | `Components/rude_text_browser.py` | Turns off `setOpenLinks` and opens links with `webbrowser.open` on left click |
 | `RudeMessageEntry` | `QLineEdit` | `Components/rude_message_entry.py` | Formatting shortcuts and a Colors and Formatting context menu |
-| `RudeUserListWidget` | `QListWidget` | `Components/rude_user_list_widget.py` | Context menu: DM, whois, ignore, unignore, kick, user data |
+| `RudeUserListWidget` | `QListWidget` | `Components/rude_user_list_widget.py` | Context menu: DM, whois, ignore, unignore, kick, and user data in the main window. A pop-out passes its own client and channel, so its menu acts on its own server. |
 | `RudeChannelListWidget` | `QListWidget` | `Components/rude_channel_list_widget.py` | Context menu: leave or close, pop out |
 | `RudeServerListWidget` | `QListWidget` | `Components/rude_server_list_widget.py` | Context menu: connect, disconnect |
 | `RudeColorOption` | `QWidget` | `Components/rude_color_option.py` | Line edit plus a button that opens `QColorDialog` |
@@ -70,7 +70,7 @@ The GUI runs on the main thread. There are two ways work leaves it.
 
 **Text decoding in a thread pool.** Turning IRC control codes into formatted Qt text is slow for long histories, so `BatchDecoderWorker` (a `QRunnable`) does it off the main thread:
 
-1. `display_last_messages` and similar methods build a `BatchDecoderWorker` with the messages, `self.decoder` and `self.find_urls`.
+1. `display_last_messages` and similar methods build a `BatchDecoderWorker` with the messages, `self.formatter.decoder` and `self.formatter.find_urls`.
 2. `worker.signals.message_decoded` is connected to `self.handle_decoded_text`.
 3. `QThreadPool.globalInstance().start(worker)` runs it.
 4. For each message the worker emits `message_decoded(formatted_text, urls)`. Because the receiver lives on the main thread, Qt queues the call, and `handle_decoded_text` runs there.
@@ -88,9 +88,9 @@ Event filters are `QObject`s installed on the input box with `installEventFilter
 | `ArrowKeyEventFilter` | Up and Down walk through `entry_history` |
 | `EnterFilter` (pop-out only) | Handles Enter in a pop-out input box |
 
-The main window and the pop-out each have their own `TabEventFilter` and `ArrowKeyEventFilter` classes. They're separate classes with the same names, one in `rude_gui.py` and one in `GUI/rude_popout.py`.
+`TabEventFilter` and `ArrowKeyEventFilter` live in `Components/rude_input_filters.py`. The main window and each pop-out build their own instance, passing their input box, user list and a function that returns their client.
 
-The tab-complete command list in `TabEventFilter.command_list` is a hard-coded copy. Add new slash commands there as well as in `command_parser`. See [commands.md](commands.md).
+The tab-complete command list, `COMMAND_LIST` in `Components/rude_input_filters.py`, is a hard-coded copy. Add new slash commands there as well as in `command_parser`. See [commands.md](commands.md).
 
 ## Shortcuts
 
@@ -118,7 +118,7 @@ Theme values come from `gui_config.ini`, which `RudeGui.read_config` reads. `Rud
 - `ChannelListWindow` and `RudePopout` build their own style sheets from values on the parent `RudeGui`, such as `gui.scrollbar_bg`.
 - The selected-channel colour is appended to the channel list style sheet as `selection-background-color`.
 
-The `irc_colors` dict on `RudeGui` (and on `RudePopout`) maps IRC colour codes `00` to `98` to hex values. The decoder uses it when it builds `QTextCharFormat` objects.
+`IRC_COLORS` in `Util/rude_formatter.py` maps IRC colour codes `00` to `98` to hex values. The decoder uses it when it builds `QTextCharFormat` objects.
 
 ## System tray
 

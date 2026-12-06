@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 import contextvars
 from rudechat4.shared_imports import *
+from rudechat4.Util.rude_formatter import escape_color_codes
+from rudechat4.Util.rude_log_writer import write_line as write_log_line, log_file_path
 from rudechat4.global_variables import *
 
 from rudechat4.Client.rude_auto_away import AutoAway
@@ -60,6 +62,7 @@ class RudeChatClient:
         self.topiclen = 390
         self.current_channel = ''
         self.nickname = ''
+        self.display_user_modes = True 
         self.chantypes = ['#', '&']
         self.joined_channels = []
         self.motd_lines = []
@@ -2703,14 +2706,11 @@ class RudeChatClient:
         try:
             if channel == self.nickname:
                 channel = sender
-            # Create the Logs directory if it doesn't exist
-            os.makedirs(logs_directory, exist_ok=True)
-
             # Construct the full path for the log file inside the Logs directory
-            filename = os.path.join(logs_directory, f'irc_log_{server}_{self.sanitize_save_text(channel)}.txt')
+            filename = log_file_path(logs_directory, server, channel)
 
-            with open(filename, 'a', encoding='utf-8') as file:
-                file.write(log_line)
+            # A background thread creates the folder and writes the line, so this returns at once.
+            write_log_line(filename, log_line)
         except Exception as e:
             logging.error(f"Error logging message: {e}")
 
@@ -3118,10 +3118,10 @@ class RudeChatClient:
 
                     # Insert the message into the text widget
                     if self.use_time_stamp:
-                        if channel == self.current_channel:
+                        if self.echoes_here(channel):
                             self.show_text(f"{timestamp}<{mode_symbol}{colored_sender}> {styled_line}\n", store=False)
                     else:
-                        if channel == self.current_channel:
+                        if self.echoes_here(channel):
                             self.show_text(f"<{mode_symbol}{colored_sender}> {styled_line}\n", store=False)
 
                     # Check if it's a DM or channel
@@ -3209,7 +3209,7 @@ class RudeChatClient:
         server_name = self.server
         if server_name not in self.channel_messages:
             self.channel_messages[server_name] = {}
-        if self.current_channel not in self.channel_messages[server_name]:
+        if channel not in self.channel_messages[server_name]:
             self.channel_messages[server_name][channel] = []
         if self.use_time_stamp == True:
             self.channel_messages[server_name][channel].append(f"{timestamp}<{colored_sender}> {chunk}\n")
@@ -3244,12 +3244,12 @@ class RudeChatClient:
 
         # Replace pronouns if enabled
         if self.replace_pronouns:
-            processed_input = replace_pronouns(escaped_input, self.current_channel, self.pronoun_channels)
+            processed_input = replace_pronouns(escaped_input, self.command_channel, self.pronoun_channels)
         else:
             processed_input = escaped_input
 
-        if self.current_channel:
-            channel = self.current_channel
+        channel = self.command_channel
+        if channel:
             # Split the input into lines
             lines = processed_input.splitlines()
 
@@ -3309,10 +3309,7 @@ class RudeChatClient:
         return formatted_message
 
     def escape_color_codes(self, line):
-        # Escape color codes in the string
-        escaped_line = re.sub(r'\\x([0-9a-fA-F]{2})', lambda match: bytes.fromhex(match.group(1)).decode('utf-8'), line)
-
-        return escaped_line
+        return escape_color_codes(line)
 
     async def load_ascii_art_macros(self):
         """Load ASCII art from files into a dictionary asynchronously."""

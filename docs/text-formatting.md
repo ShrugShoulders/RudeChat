@@ -8,7 +8,7 @@ Line numbers refer to the files under `src/rudechat4`. They drift as the code ch
 
 1. **Receive.** `handle_incoming_message` in `rude_client.py` reads bytes, decodes them as UTF-8 (bad bytes dropped) and removes four things: the sequences `ESC[?25h` and `ESC[?7h`, `\x06` and the bell character (line 2186). If `use_irc_colors` is `False` (the code's default), it also strips every `\x03` colour code with a regex (line 2190). Bold, italic and the other control codes stay.
 2. **Handle.** `prtcl_PRIVMSG` runs `replace_emojis` and then `green_texter` on the message text (lines 4481 and 4484). Nicknames in the text get wrapped in ANSI colour sequences by `color_message_mentions`, and the sender's name by `ansi_color_nickname`.
-3. **Display.** `RudeGui.insert_text_widget` hands the finished string to a `BatchDecoderWorker`. The worker calls `RudeGui.decoder` (turns control codes and ANSI into Qt formats) and `find_urls` on a thread-pool thread. The GUI thread then inserts the text with `tag_text` and links URLs with `tag_urls`. The threading model is in [pyqt.md](pyqt.md#threads).
+3. **Display.** `RudeGui.insert_text_widget` hands the finished string to a `BatchDecoderWorker`. The worker calls `RudeFormatter.decoder` (turns control codes and ANSI into Qt formats) and `find_urls` on a thread-pool thread. The GUI thread then inserts the text with `tag_text` and links URLs with `RudeFormatter.tag_urls`. Pop-outs use the same formatter. The threading model is in [pyqt.md](pyqt.md#threads).
 
 On the way out, `handle_user_input` runs `escape_color_codes` and the pronoun filter. `send_message_chunks` then runs `replace_emojis` and `green_texter` before the line goes to the server.
 
@@ -16,7 +16,7 @@ Chat content is personal data. When you share screenshots, logs or saved history
 
 ## IRC control codes
 
-The control characters are defined by value in the decoder (`rude_gui.py:1570`). `global_variables.py` also lists them for the input box menu.
+The control characters are defined by value in the decoder (`Util/rude_formatter.py`). `global_variables.py` also lists them for the input box menu.
 
 | Code | Name | What the decoder does |
 | --- | --- | --- |
@@ -44,7 +44,7 @@ There are three places that define colours. They don't line up by name.
 
 | Table | File | Contents | Used by |
 | --- | --- | --- | --- |
-| `irc_colors` | `rude_gui.py:195`, copy at `GUI/rude_popout.py:180` | Two-digit string `'00'` to `'98'` mapped to a hex colour | The decoder, for IRC colour codes |
+| `IRC_COLORS` | `Util/rude_formatter.py` | Two-digit string `'00'` to `'98'` mapped to a hex colour | The decoder, for IRC colour codes |
 | `IRC_COLORS` | `global_variables.py:108` | Name mapped to a two-digit code, for example `"Red": "04"` | The Colors submenu in the input box (`Components/rude_message_entry.py:47`) |
 | `IRC_FORMAT` | `global_variables.py:9` | Label and control character for bold, italic, underline, strike through and inverse | The Formatting submenu |
 
@@ -111,7 +111,7 @@ The comments above the table in `global_variables.py` list different numbers for
 
 ## Pop-out decoders
 
-`GUI/rude_popout.py` has its own copy of the decoder (line 426) and `irc_colors` table. The copy differs slightly from the main one: it uses `isdigit()` instead of an ASCII-only check, so other Unicode digits count, and it doesn't have the unterminated-sequence guard. Fix a bug in both places, or expect the two to disagree.
+The main window and the pop-outs share one decoder, `RudeFormatter` in `Util/rude_formatter.py`, so a fix applies to both. `escape_color_codes` is in the same module. A `\xNN` sequence that isn't valid UTF-8 is left as typed.
 
 ## Nickname colouring
 

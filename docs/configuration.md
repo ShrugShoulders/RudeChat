@@ -81,7 +81,7 @@ Step-by-step setup is in [SASL setup](#sasl-setup), [NickServ setup](#nickserv-s
 | `auto_away_minutes` | int (1 to 1440 in the editor) | `30` | Idle minutes before auto away. Read by `AutoAway`, not by the client. A non-numeric value logs an error and uses the template's value. The check runs every 120 seconds, so the real delay can be up to two minutes longer. | `Client/rude_auto_away.py:34`, `rude_client.py:119` | Yes |
 | `use_beep_noise` | bool | `True` | Play a sound and show a tray notification when you're mentioned. | `rude_client.py:103`, used at `:1284` | Yes |
 | `custom_sounds` | bool | `False` | Use `Resources/Sounds/Notification4.wav` instead of the system sound. macOS uses `afplay` and Linux uses `paplay`. The README says "Linux Only", but the macOS branch exists too. Windows always uses `winsound.Beep`. | `rude_client.py:105`, used at `:1391`, `:1399` | Yes |
-| `use_logging` | bool | `True` | Write plain text chat logs to `Logs/irc_log_<server>_<channel>.txt`. | `rude_client.py:106`, used at `:2284` | Yes |
+| `use_logging` | bool | `True` | Write plain text chat logs to `Logs/irc_log_<server>.<channel>.txt`. | `rude_client.py:106`, used at `:2284` | Yes |
 | `log_on` | bool | `False` | Turn on verbose client debug logging to `RudeChat4.log`. Don't confuse it with `use_logging`. | `rude_client.py:111` | Yes |
 
 ### Auto away in detail

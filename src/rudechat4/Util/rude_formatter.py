@@ -1,0 +1,351 @@
+#!/usr/bin/env python3
+"""Turn IRC and ANSI text into styled Qt text.
+
+The main window and every pop-out window format chat text the same way, so the colour table, the
+decoder and the URL handling live here once. A ``RudeFormatter`` takes a ``style`` object (the main
+window) and reads its font, colours and URL colour each time it formats, so a theme change shows up
+on the next line without rebuilding the formatter.
+"""
+from rudechat4.shared_imports import *
+from rudechat4.global_variables import *
+
+IRC_COLORS = {
+    '00': '#ffffff', '01': '#000000', '02': '#0000AA', '03': '#00AA00',
+    '04': '#AA0000', '05': '#AA5500', '06': '#AA00AA', '07': '#FFAA00',
+    '08': '#FFFF00', '09': '#00ff00', '10': '#00AAAA', '11': '#00FFAA',
+    '12': '#2576ff', '13': '#ff00ff', '14': '#AAAAAA', '15': '#D3D3D3',
+    '16': '#470000', '17': '#472100', '18': '#474700', '19': '#324700',
+    '20': '#004700', '21': '#00472c', '22': '#004747', '23': '#002747',
+    '24': '#000047', '25': '#2e0047', '26': '#470047', '27': '#47002a',
+    '28': '#740000', '29': '#743a00', '30': '#747400', '31': '#517400',
+    '32': '#007400', '33': '#007449', '34': '#007474', '35': '#004074',
+    '36': '#000074', '37': '#4b0074', '38': '#740074', '39': '#740045',
+    '40': '#b50000', '41': '#b56300', '42': '#b5b500', '43': '#7db500',
+    '44': '#00b500', '45': '#00b571', '46': '#00b5b5', '47': '#0063b5',
+    '48': '#0000b5', '49': '#7500b5', '50': '#b500b5', '51': '#b5006b',
+    '52': '#ff0000', '53': '#ff8c00', '54': '#ffff00', '55': '#b2ff00',
+    '56': '#00ff00', '57': '#00ffa0', '58': '#00ffff', '59': '#008cff',
+    '60': '#0000ff', '61': '#a500ff', '62': '#ff00ff', '63': '#ff0098',
+    '64': '#ff5959', '65': '#ffb459', '66': '#ffff71', '67': '#cfff60',
+    '68': '#6fff6f', '69': '#65ffc9', '70': '#6dffff', '71': '#59b4ff',
+    '72': '#5959ff', '73': '#c459ff', '74': '#ff66ff', '75': '#ff59bc', 
+    '76': '#ff9c9c', '77': '#ffd39c', '78': '#ffff9c', '79': '#e2ff9c', 
+    '80': '#9cff9c', '81': '#9cffdb', '82': '#9cffff', '83': '#9cd3ff', 
+    '84': '#9c9cff', '85': '#dc9cff', '86': '#ff9cff', '87': '#ff94d3', 
+    '88': '#000000', '89': '#131313', '90': '#282828', '91': '#363636', 
+    '92': '#4d4d4d', '93': '#656565', '94': '#818181', '95': '#9f9f9f',
+    '96': '#bcbcbc', '97': '#e2e2e2', '98': '#ffffff'
+}
+
+URL_PATTERN = re.compile(r'(\w+://[^\s()<>]*\([^\s()<>]*\)[^\s()<>]*(?<![.,;!?])|www\.[^\s()<>]*\([^\s()<>]*\)[^\s()<>]*(?<![.,;!?])|\w+://[^\s()<>]+(?<![.,;!?])|www\.[^\s()<>]+(?<![.,;!?]))')
+
+
+def escape_color_codes(line):
+    """Turn literal ``\\xNN`` sequences in typed text into the characters they name.
+
+    A sequence that doesn't decode as UTF-8 (a lone ``\\xff``) is left as typed.
+    """
+    def decode(match):
+        try:
+            return bytes.fromhex(match.group(1)).decode('utf-8')
+        except UnicodeDecodeError:
+            return match.group(0)
+    return re.sub(r'\\x([0-9a-fA-F]{2})', decode, line)
+
+
+class RudeFormatter:
+    """Decode chat lines into ``(text, QTextCharFormat)`` pieces and tag links in a text document.
+
+        ``style`` needs ``chat_font_family``, ``chat_font_size``, ``window_bg``, ``window_fg`` and
+        ``url_color``. ``decoder`` is safe to call from a worker thread.
+    """
+    def __init__(self, style):
+        self.style = style
+
+    def find_urls(self, text):
+        return URL_PATTERN.findall(text)
+
+    def decoder(self, input_text: str) -> List[Tuple[str, QTextCharFormat]]:
+        output = []
+        text_buffer = []
+        VALID_DIGITS = set('0123456789')
+
+        # Mutable state. Colour and background are now tuples: (Type, Value)
+        # Type 0: Reset/Default
+        # Type 1: IRC Color Index (0-15)
+        # Type 2: ANSI 256-Color Index (0-255)
+        # Type 3: ANSI True Color RGB Tuple (R, G, B)
+        current_attr = {
+            "bold": False,
+            "italic": False,
+            "underline": False,
+            "strikethrough": False,
+            "inverse": False,
+            "colour": (0, 0),    # (Type, Value) - Default FG (Type 0, Value 0)
+            "background": (0, 0) # (Type, Value) - Default BG (Type 0, Value 1)
+        }
+
+        def flush():
+            if text_buffer:
+                try:
+                    fmt = self.configure_tag_based_on_attributes(current_attr)
+                    output.append(("".join(text_buffer), fmt))
+                except Exception as e:
+                    logging.error(f"Error creating format during flush: {e}")
+                text_buffer.clear()
+
+        def parse_ansi_sgr(start_index: int) -> int:
+            # start_index is the index of the '[' character
+            i = start_index + 1
+            codes = []
+            num_buf = []
+
+            # Collect all numerical SGR codes
+            while i < len(input_text):
+                char = input_text[i]
+                if char == 'm': # Sequence Terminator
+                    break
+                elif char.isdigit():
+                    num_buf.append(char)
+                elif char == ';' or char == ':':
+                    if num_buf:
+                        codes.append(int("".join(num_buf)))
+                        num_buf.clear()
+                i += 1
+            
+            # Check if the sequence terminated correctly with 'm'
+            if i == len(input_text) or input_text[i] != 'm':
+                # If not terminated, return the index right after the '[' (start_index + 1)
+                # This ensures the partial sequence is treated as literal text.
+                return start_index + 1
+
+            # Add the last code if it wasn't followed by a semicolon
+            if num_buf:
+                codes.append(int("".join(num_buf)))
+
+            # Process SGR codes
+            j = 0
+            while j < len(codes):
+                code = codes[j]
+                
+                if code == 0: # Reset
+                    current_attr.update({
+                        "bold": False, "italic": False, "underline": False, "strikethrough": False,
+                        "inverse": False, "colour": (0, 0), "background": (0, 0)
+                    })
+                elif code == 1: current_attr["bold"] = True
+                elif code == 3: current_attr["italic"] = True
+                elif code == 4: current_attr["underline"] = True
+                elif code == 9: current_attr["strikethrough"] = True
+                elif code == 7: # Inverse (Reverse)
+                    fg, bg = current_attr["colour"], current_attr["background"]
+                    current_attr["colour"], current_attr["background"] = bg, fg
+                
+                # Reset codes (2x means reset X or dim)
+                elif code == 22: current_attr["bold"] = False # Reset bold/dim
+                elif code == 23: current_attr["italic"] = False # Reset italic
+                elif code == 24: current_attr["underline"] = False # Reset underline
+                elif code == 29: current_attr["strikethrough"] = False # Reset strikethrough
+                elif code == 27: # Reset inverse (un-reverse)
+                     # Reversing inverse is complex, better to skip or rely on a new 0 code
+                    pass
+
+                # Handle Color Codes (3/4-bit and extended)
+                
+                # Default Colors
+                elif code == 39: current_attr["colour"] = (0, 0)  # Default FG
+                elif code == 49: current_attr["background"] = (0, 1) # Default BG
+                
+                # Basic 3/4-bit Colors
+                elif 30 <= code <= 37 or 90 <= code <= 97:
+                    current_attr["colour"] = (1, ANSI_TO_IRC_MAP.get(code, 0)) # Type 1 = IRC/Basic
+                elif 40 <= code <= 47 or 100 <= code <= 107:
+                    current_attr["background"] = (1, ANSI_TO_IRC_MAP.get(code, 1)) # Type 1 = IRC/Basic
+
+                # Extended Colors (256-color or True Color)
+                elif code == 38 or code == 48:
+                    is_bg = (code == 48)
+                    
+                    if j + 1 < len(codes):
+                        # 256-color (8-bit) format: ...;5;N...
+                        if codes[j+1] == 5 and j + 2 < len(codes):
+                            color_val = codes[j+2]
+                            attr_key = "background" if is_bg else "colour"
+                            current_attr[attr_key] = (2, color_val) # Type 2 = 256-color
+                            j += 2 # Consume the 5 and the color index
+                        
+                        # True Color (24-bit RGB) format: ...;2;R;G;B...
+                        elif codes[j+1] == 2 and j + 4 <= len(codes): 
+                            r, g, b = codes[j+2], codes[j+3], codes[j+4]
+                            attr_key = "background" if is_bg else "colour"
+                            current_attr[attr_key] = (3, (r, g, b)) # Type 3 = RGB tuple
+                            j += 4 # Consume the 2, R, G, and B
+                
+                j += 1 # Move to the next code
+
+            # Return the index immediately after 'm'
+            return i + 1 if i < len(input_text) and input_text[i] == 'm' else i
+
+        c_index = 0
+        while c_index < len(input_text):
+            c = input_text[c_index]
+            
+            if c == '\x1b' and c_index + 1 < len(input_text) and input_text[c_index+1] == '[':
+                flush()
+                # Pass the index of '\x1b' to the parser, it will handle the rest
+                c_index = parse_ansi_sgr(c_index + 1)
+                continue # Skip the normal c_index += 1 at the end
+            
+            match c:
+                case '\x02':  # Bold
+                    flush()
+                    current_attr["bold"] = not current_attr["bold"]
+                case '\x1D':  # Italic
+                    flush()
+                    current_attr["italic"] = not current_attr["italic"]
+                case '\x1F':  # Underline
+                    flush()
+                    current_attr["underline"] = not current_attr["underline"]
+                case '\x1E':  # Strikethrough
+                    flush()
+                    current_attr["strikethrough"] = not current_attr["strikethrough"]
+                case '\x16':  # Inverse
+                    flush()
+                    fg, bg = current_attr["colour"], current_attr["background"]
+                    current_attr["colour"], current_attr["background"] = bg, fg
+                case '\x03':  # Color code (IRC format)
+                    flush()
+                    c_index += 1
+                    num_buf = []
+                    fg = bg = None
+
+                    # Only allow standard ASCII digits
+                    while c_index < len(input_text) and input_text[c_index] in VALID_DIGITS and len(num_buf) < 2:
+                        num_buf.append(input_text[c_index])
+                        c_index += 1
+
+                    if num_buf:
+                        fg = int("".join(num_buf))
+                    if c_index < len(input_text) and input_text[c_index] == ',':
+                        c_index += 1
+                        num_buf = []
+                            
+                        # Only allow standard ASCII digits
+                        while c_index < len(input_text) and input_text[c_index] in VALID_DIGITS and len(num_buf) < 2:
+                            num_buf.append(input_text[c_index])
+                            c_index += 1
+
+                        if num_buf:
+                            bg = int("".join(num_buf))
+
+                    current_attr["colour"] = (1, fg if fg is not None else 0)
+                    
+                    if bg is not None:
+                        current_attr["background"] = (1, bg) # Type 1 if explicitly set
+                    else:
+                        current_attr["background"] = (0, 0) # Type 0 if no BG is specified
+                        
+                    c_index -= 1 
+                case '\x0F':  # Reset
+                    flush()
+                    current_attr = {
+                        "bold": False, "italic": False, "underline": False, "strikethrough": False,
+                        "inverse": False, "colour": (0, 0), "background": (0, 0) # Reset to Type 0 (Default)
+                    }
+                case _:
+                    text_buffer.append(c)
+
+            c_index += 1
+
+        flush()
+        return output
+
+    def configure_tag_based_on_attributes(self, attr: dict) -> QTextCharFormat:
+        """
+        Configures a QTextCharFormat based on the IRC/ANSI attributes, supporting
+        24-bit True Color (Type 3) and ensuring no background is set for defaults.
+        """
+        try:
+            fmt = QTextCharFormat()
+            fmt.setFontFamily(self.style.chat_font_family)
+            fmt.setFontPointSize(self.style.chat_font_size)
+
+            if attr["bold"]:
+                fmt.setFontWeight(QFont.Weight.Bold) 
+            if attr["italic"]:
+                fmt.setFontItalic(True)
+            if attr["underline"]:
+                fmt.setFontUnderline(True)
+            if attr["strikethrough"]:
+                fmt.setFontStrikeOut(True)
+
+            def get_qcolor_from_attr(color_attr: tuple, is_background: bool) -> QColor:
+                color_type, color_value = color_attr
+
+                # Type 0: Default Color (from ANSI 39 or 49 reset)
+                if color_type == 0:
+                    if is_background:
+                        # Code 49: Return the actual default background color
+                        return QColor(self.style.window_bg)
+                    else:
+                        # Code 39: Return the actual default foreground color
+                        return QColor(self.style.window_fg)
+
+                # Type 1: IRC Color Index (or Mapped 3/4-bit ANSI)
+                if color_type == 1:
+                    # IRC index (0-15)
+                    irc_code_str = f"{color_value:02d}"
+                    default_color = self.style.window_bg if is_background else self.style.window_fg 
+                    hex_color = IRC_COLORS.get(irc_code_str, default_color)
+                    return QColor(hex_color)
+
+                # Type 2: ANSI 256-Color Index (8-bit)
+                if color_type == 2:
+                    hex_color = ANSI_256_COLOR_MAP.get(color_value)
+                    if hex_color:
+                        return QColor(hex_color)
+                    return QColor('gray') 
+
+                # Type 3: ANSI True Color (24-bit RGB)
+                if color_type == 3:
+                    # The value is a tuple: (R, G, B)
+                    r, g, b = color_value
+                    # QColor can be instantiated directly with RGB values (0-255)
+                    return QColor(r, g, b)
+                
+                # Fallback in case of an unknown Type (should not happen)
+                return QColor(self.style.window_bg)
+
+            fg_color_type = attr["colour"][0]
+            if fg_color_type != 0:
+                fg_color = get_qcolor_from_attr(attr["colour"], is_background=False)
+                fmt.setForeground(fg_color)
+            
+            bg_color_type = attr["background"][0]
+            
+            if bg_color_type != 0:
+                bg_color = get_qcolor_from_attr(attr["background"], is_background=True)
+                fmt.setBackground(bg_color)
+
+            return fmt
+
+        except Exception as e:
+            logging.error(f"Error in configure_tag_based_on_attributes: {e}")
+            return QTextCharFormat()
+
+    def tag_urls(self, document, urls):
+        """Underline and colour every occurrence of each URL in ``document`` as a link."""
+        for url in urls:
+            try:
+                char_format = QTextCharFormat()
+                char_format.setAnchor(True)
+                char_format.setAnchorHref(url)
+                char_format.setForeground(QColor(self.style.url_color))
+                char_format.setFontUnderline(True)
+
+                cursor = document.find(url, 0)
+                while not cursor.isNull():
+                    cursor.mergeCharFormat(char_format)
+                    cursor = document.find(url, cursor)
+            except Exception as e:
+                logging.error(f"Error in tag_urls: {e}")

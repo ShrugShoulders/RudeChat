@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 from rudechat4.shared_imports import *
+from rudechat4.Util.rude_log_writer import flush_and_stop as flush_log_writer
 from rudechat4.global_variables import *
 
 from rudechat4.rude_client import RudeChatClient
@@ -9,7 +10,8 @@ from rudechat4.Components.rude_message_entry import RudeMessageEntry
 from rudechat4.Components.rude_server_list_widget import RudeServerListWidget
 from rudechat4.Components.rude_text_browser import RudeTextBrowser
 from rudechat4.Util.config_values import checked_color, checked_font_size
-from rudechat4.Components.rude_user_list_widget import *
+from rudechat4.Components.rude_user_list_widget import RudeUserListWidget
+from rudechat4.Components.rude_input_filters import TabEventFilter, ArrowKeyEventFilter
 
 from rudechat4.GUI.list_window import ChannelListWindow
 from rudechat4.GUI.rude_colours import RudeColours
@@ -20,6 +22,7 @@ from rudechat4.GUI.rude_shutdown import RudeShutdown
 from rudechat4.GUI.user_data_display import RudeUserData
 
 from rudechat4.Util.nick_cleaner import clean_nicknames
+from rudechat4.Util.rude_formatter import RudeFormatter, escape_color_codes
 from rudechat4.Util.rude_logger import configure_logging
 
 class BatchDecoderWorkerSignals(QObject):
@@ -61,125 +64,6 @@ class BatchDecoderWorker(QRunnable):
         
         self.signals.finished.emit()
 
-class TabEventFilter(QObject):
-    def __init__(self, gui):
-        super().__init__()
-        self.gui = gui
-        self.command_list = [
-            'join', 'query', 'cq', 'quote', 'mentions', 'away', 'back', 'msg', 'ctcp', 'mode', 'who', 'whois', 'part', 'time',
-            'me', 'list', 'sw', 'topic', 'names', 'banlist', 'nick', 'ping', 'quit', 'help', 'fortune', 'cowsay', 'ignore',
-            'unignore', 'kick', 'invite', 'clear', 'mac', 'notice', 'connect', 'disconnect', 'detach', 'watch', 'broadcast',
-            'logs', 'fortunes', 'macros', 'swhois', 'mock'
-        ]
-
-    def eventFilter(self, obj, event):
-        if event.type() == QEvent.Type.KeyPress and event.key() == Qt.Key.Key_Tab:
-            self.handle_tab_complete()
-            return True  # Block TAB behavior
-        return super().eventFilter(obj, event)
-
-    def handle_tab_complete(self):
-            try:
-                current_text = self.gui.text_field.text()
-                cursor_pos = self.gui.text_field.cursorPosition()
-
-                # Find the last word before the cursor
-                before_cursor = current_text[:cursor_pos]
-                last_word = before_cursor.split()[-1] if before_cursor else ""
-                is_first_word = before_cursor == last_word
-                
-                if not last_word:
-                    return
-
-                # Only complete a command if it starts with '/' AND the last word is the command itself
-                if current_text.startswith('/') and is_first_word:
-                    command_input = last_word.lstrip('/')
-                    matched_command = self.find_closest_match(command_input, self.command_list)
-                    
-                    if matched_command:
-                        prefix = before_cursor[:-len(last_word)]
-                        # Ensure the command is correctly prefixed with /
-                        new_text = prefix + '/' + matched_command + " "
-                        new_text += current_text[cursor_pos:]  # Preserve text after cursor
-                        
-                        self.gui.text_field.setText(new_text)
-                        # Set cursor position to the end of the newly inserted space
-                        self.gui.text_field.setCursorPosition(len(prefix) + 1 + len(matched_command) + 1) 
-                    return
-                
-                # Get list of usernames from QListWidget
-                user_list = [self.gui.user_selector_list.item(i).text() for i in range(self.gui.user_selector_list.count())]
-
-                # Find the closest match for a nickname
-                matched_name = self.find_closest_match(last_word, user_list)
-
-                # Replace the last word with the matched nickname
-                if matched_name:
-                    prefix = before_cursor[:-len(last_word)]
-                    new_text = prefix + matched_name
-
-                    if current_text.lstrip().startswith(last_word):
-                        new_text += f"{self.gui.tab_complete_terminator} "
-                        new_cursor_pos = len(prefix) + len(matched_name) + len(self.gui.tab_complete_terminator) + 1
-                    else:
-                        new_text += f" "
-                        # Move cursor to end of space
-                        new_cursor_pos = len(prefix) + len(matched_name) + 1
-
-                    new_text += current_text[cursor_pos:]  # Preserve text after cursor
-
-                    self.gui.text_field.setText(new_text)
-                    self.gui.text_field.setCursorPosition(new_cursor_pos)
-                return
-            except Exception as e:
-                logging.error(f"Error in TabEventFilter.handle_tab_complete: {e}")
-                return
-
-    def find_closest_match(self, input_text, user_list):
-        """Returns the closest match to input_text from user_list (case insensitive), after stripping mode prefixes."""
-
-        input_text = input_text.lower()
-
-        # Strip any mode characters
-        modes_to_strip = ''.join(self.gui.irc_client.mode_values)
-
-        # Remove any leading modes from each username in the list
-        def strip_modes(username):
-            for mode in modes_to_strip:
-                if username.startswith(mode):
-                    username = username[1:]
-            return username
-
-        # Get matches after stripping modes
-        matches = [
-            user for user in user_list
-            if strip_modes(user).lower().startswith(input_text)
-        ]
-
-        # Strip modes from the match
-        matched_nick = matches[0] if matches else None
-        if matched_nick is None:
-            return
-
-        plain_nickname = matched_nick.lstrip(modes_to_strip)
-
-        return plain_nickname
-
-class ArrowKeyEventFilter(QObject):
-    def __init__(self, parent):
-        super().__init__(parent)
-        self.parent = parent
-
-    def eventFilter(self, obj, event):
-        if obj == self.parent.text_field and event.type() == QEvent.Type.KeyPress:
-            if event.key() == Qt.Key.Key_Up:
-                self.parent.show_previous_entry()
-                return True
-            elif event.key() == Qt.Key.Key_Down:
-                self.parent.show_next_entry()
-                return True
-        return super().eventFilter(obj, event)
-
 class RudeGui(QWidget):
     # Initialisation and Setup
     def __init__(self, master):
@@ -192,34 +76,7 @@ class RudeGui(QWidget):
         self.gridLayout.setSpacing(5)
 
         self.read_config()
-
-        self.irc_colors = {
-            '00': '#ffffff', '01': '#000000', '02': '#0000AA', '03': '#00AA00',
-            '04': '#AA0000', '05': '#AA5500', '06': '#AA00AA', '07': '#FFAA00',
-            '08': '#FFFF00', '09': '#00ff00', '10': '#00AAAA', '11': '#00FFAA',
-            '12': '#2576ff', '13': '#ff00ff', '14': '#AAAAAA', '15': '#D3D3D3',
-            '16': '#470000', '17': '#472100', '18': '#474700', '19': '#324700',
-            '20': '#004700', '21': '#00472c', '22': '#004747', '23': '#002747',
-            '24': '#000047', '25': '#2e0047', '26': '#470047', '27': '#47002a',
-            '28': '#740000', '29': '#743a00', '30': '#747400', '31': '#517400',
-            '32': '#007400', '33': '#007449', '34': '#007474', '35': '#004074',
-            '36': '#000074', '37': '#4b0074', '38': '#740074', '39': '#740045',
-            '40': '#b50000', '41': '#b56300', '42': '#b5b500', '43': '#7db500',
-            '44': '#00b500', '45': '#00b571', '46': '#00b5b5', '47': '#0063b5',
-            '48': '#0000b5', '49': '#7500b5', '50': '#b500b5', '51': '#b5006b',
-            '52': '#ff0000', '53': '#ff8c00', '54': '#ffff00', '55': '#b2ff00',
-            '56': '#00ff00', '57': '#00ffa0', '58': '#00ffff', '59': '#008cff',
-            '60': '#0000ff', '61': '#a500ff', '62': '#ff00ff', '63': '#ff0098',
-            '64': '#ff5959', '65': '#ffb459', '66': '#ffff71', '67': '#cfff60',
-            '68': '#6fff6f', '69': '#65ffc9', '70': '#6dffff', '71': '#59b4ff',
-            '72': '#5959ff', '73': '#c459ff', '74': '#ff66ff', '75': '#ff59bc', 
-            '76': '#ff9c9c', '77': '#ffd39c', '78': '#ffff9c', '79': '#e2ff9c', 
-            '80': '#9cff9c', '81': '#9cffdb', '82': '#9cffff', '83': '#9cd3ff', 
-            '84': '#9c9cff', '85': '#dc9cff', '86': '#ff9cff', '87': '#ff94d3', 
-            '88': '#000000', '89': '#131313', '90': '#282828', '91': '#363636', 
-            '92': '#4d4d4d', '93': '#656565', '94': '#818181', '95': '#9f9f9f',
-            '96': '#bcbcbc', '97': '#e2e2e2', '98': '#ffffff'
-        }
+        self.formatter = RudeFormatter(self)  # Reads this window's fonts and colours each time it formats
 
         # Initialise layout
         self.init_layout()
@@ -323,10 +180,8 @@ class RudeGui(QWidget):
 
         self.text_field = RudeMessageEntry(self)
         self.text_field.setFrame(False)
-        self.arrow_key_filter = ArrowKeyEventFilter(self)
+        self.arrow_key_filter = ArrowKeyEventFilter(self.text_field, lambda: self.show_previous_entry(), lambda: self.show_next_entry())
         self.text_field.installEventFilter(self.arrow_key_filter)
-        self.tab_filter = TabEventFilter(self)
-        self.text_field.installEventFilter(self.tab_filter)
         self.text_field.setPlaceholderText("Connecting... please wait...")
         self.text_field.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         # self.text_field.sizePolicy().setHorizontalStretch(0)
@@ -342,6 +197,10 @@ class RudeGui(QWidget):
         self.gridLayout.addWidget(self.user_selector_label, 0, 2, 1, 1)
 
         self.user_selector_list = RudeUserListWidget(self)
+        self.tab_filter = TabEventFilter(
+            self.text_field, self.user_selector_list,
+            get_client=lambda: self.irc_client, get_terminator=lambda: self.tab_complete_terminator)
+        self.text_field.installEventFilter(self.tab_filter)
         self.user_selector_list.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
         self.user_selector_list.setSizeAdjustPolicy(QAbstractScrollArea.SizeAdjustPolicy.AdjustToContents)
         self.user_selector_list.setItemAlignment(Qt.AlignmentFlag.AlignLeading)
@@ -583,7 +442,6 @@ class RudeGui(QWidget):
         self.history_index = 0
         self.previous_server_index = None
         self.iconed = False
-        self.url_pattern = re.compile(r'(\w+://[^\s()<>]*\([^\s()<>]*\)[^\s()<>]*(?<![.,;!?])|www\.[^\s()<>]*\([^\s()<>]*\)[^\s()<>]*(?<![.,;!?])|\w+://[^\s()<>]+(?<![.,;!?])|www\.[^\s()<>]+(?<![.,;!?]))')
         self.rude_shutdown = RudeShutdown(self)
 
     def save_lock(self, server_name):
@@ -1137,6 +995,7 @@ class RudeGui(QWidget):
         )
 
     def destroy_client(self):
+        flush_log_writer()  # Write any chat log lines still queued before the app exits.
         try:
             if hasattr(self, 'rude_shutdown'):
                 self.rude_shutdown.close()
@@ -1444,17 +1303,11 @@ class RudeGui(QWidget):
                 art_content = art_file.read()
 
                 # Escape color codes in the art content
-                escaped_art_content = self.escape_color_codes(art_content)
+                escaped_art_content = escape_color_codes(art_content)
 
                 self.insert_text_widget(escaped_art_content)
         except FileNotFoundError as e:
             logging.error(f"Error displaying startup art: {e}")
-
-    def escape_color_codes(self, line):
-        # Escape color codes in the string
-        escaped_line = re.sub(r'\\x([0-9a-fA-F]{2})', lambda match: bytes.fromhex(match.group(1)).decode('utf-8'), line)
-
-        return escaped_line
 
     # Event Handling
     def on_server_change(self, event):
@@ -1604,8 +1457,8 @@ class RudeGui(QWidget):
                     # Create a single worker for the entire batch
                     worker = BatchDecoderWorker(
                         messages_to_process, 
-                        self.decoder, 
-                        self.find_urls # Pass the method that finds URLs because why not
+                        self.formatter.decoder, 
+                        self.formatter.find_urls # Pass the method that finds URLs because why not
                     )
                     
                     # Connect the signal to a new handler (or your existing one)
@@ -1706,8 +1559,8 @@ class RudeGui(QWidget):
             # Use the unified worker, processing in batches or single messages
             worker = BatchDecoderWorker(
                 message, 
-                self.decoder,
-                self.find_urls
+                self.formatter.decoder,
+                self.formatter.find_urls
             )
             
             # Connect to the 'message_decoded' signal, which provides 2 arguments.
@@ -1715,210 +1568,10 @@ class RudeGui(QWidget):
             
             QThreadPool.globalInstance().start(worker)
 
-    def find_urls(self, text):
-        # Use the precompiled regex pattern to find URLs
-        urls = self.url_pattern.findall(text)
-        return urls
-
     def handle_decoded_text(self, formatted_text, urls):
         """Handles inserting decoded text and tagging URLs once decoding is finished."""
         self.tag_text(formatted_text)
-        self.tag_urls(urls)
-
-    def decoder(self, input_text: str) -> List[Tuple[str, QTextCharFormat]]:
-        output = []
-        text_buffer = []
-        VALID_DIGITS = set('0123456789')
-
-        # Mutable state. Colour and background are now tuples: (Type, Value)
-        # Type 0: Reset/Default
-        # Type 1: IRC Color Index (0-15)
-        # Type 2: ANSI 256-Color Index (0-255)
-        # Type 3: ANSI True Color RGB Tuple (R, G, B)
-        current_attr = {
-            "bold": False,
-            "italic": False,
-            "underline": False,
-            "strikethrough": False,
-            "inverse": False,
-            "colour": (0, 0),    # (Type, Value) - Default FG (Type 0, Value 0)
-            "background": (0, 0) # (Type, Value) - Default BG (Type 0, Value 1)
-        }
-
-        def flush():
-            if text_buffer:
-                try:
-                    fmt = self.configure_tag_based_on_attributes(current_attr)
-                    output.append(("".join(text_buffer), fmt))
-                except Exception as e:
-                    logging.error(f"Error creating format during flush: {e}")
-                text_buffer.clear()
-
-        def parse_ansi_sgr(start_index: int) -> int:
-            # start_index is the index of the '[' character
-            i = start_index + 1
-            codes = []
-            num_buf = []
-
-            # Collect all numerical SGR codes
-            while i < len(input_text):
-                char = input_text[i]
-                if char == 'm': # Sequence Terminator
-                    break
-                elif char.isdigit():
-                    num_buf.append(char)
-                elif char == ';' or char == ':':
-                    if num_buf:
-                        codes.append(int("".join(num_buf)))
-                        num_buf.clear()
-                i += 1
-            
-            # Check if the sequence terminated correctly with 'm'
-            if i == len(input_text) or input_text[i] != 'm':
-                # If not terminated, return the index right after the '[' (start_index + 1)
-                # This ensures the partial sequence is treated as literal text.
-                return start_index + 1
-
-            # Add the last code if it wasn't followed by a semicolon
-            if num_buf:
-                codes.append(int("".join(num_buf)))
-
-            # Process SGR codes
-            j = 0
-            while j < len(codes):
-                code = codes[j]
-                
-                if code == 0: # Reset
-                    current_attr.update({
-                        "bold": False, "italic": False, "underline": False, "strikethrough": False,
-                        "inverse": False, "colour": (0, 0), "background": (0, 0)
-                    })
-                elif code == 1: current_attr["bold"] = True
-                elif code == 3: current_attr["italic"] = True
-                elif code == 4: current_attr["underline"] = True
-                elif code == 9: current_attr["strikethrough"] = True
-                elif code == 7: # Inverse (Reverse)
-                    fg, bg = current_attr["colour"], current_attr["background"]
-                    current_attr["colour"], current_attr["background"] = bg, fg
-                
-                # Reset codes (2x means reset X or dim)
-                elif code == 22: current_attr["bold"] = False # Reset bold/dim
-                elif code == 23: current_attr["italic"] = False # Reset italic
-                elif code == 24: current_attr["underline"] = False # Reset underline
-                elif code == 29: current_attr["strikethrough"] = False # Reset strikethrough
-                elif code == 27: # Reset inverse (un-reverse)
-                     # Reversing inverse is complex, better to skip or rely on a new 0 code
-                    pass
-
-                # Handle Color Codes (3/4-bit and extended)
-                
-                # Default Colors
-                elif code == 39: current_attr["colour"] = (0, 0)  # Default FG
-                elif code == 49: current_attr["background"] = (0, 1) # Default BG
-                
-                # Basic 3/4-bit Colors
-                elif 30 <= code <= 37 or 90 <= code <= 97:
-                    current_attr["colour"] = (1, ANSI_TO_IRC_MAP.get(code, 0)) # Type 1 = IRC/Basic
-                elif 40 <= code <= 47 or 100 <= code <= 107:
-                    current_attr["background"] = (1, ANSI_TO_IRC_MAP.get(code, 1)) # Type 1 = IRC/Basic
-
-                # Extended Colors (256-color or True Color)
-                elif code == 38 or code == 48:
-                    is_bg = (code == 48)
-                    
-                    if j + 1 < len(codes):
-                        # 256-color (8-bit) format: ...;5;N...
-                        if codes[j+1] == 5 and j + 2 < len(codes):
-                            color_val = codes[j+2]
-                            attr_key = "background" if is_bg else "colour"
-                            current_attr[attr_key] = (2, color_val) # Type 2 = 256-color
-                            j += 2 # Consume the 5 and the color index
-                        
-                        # True Color (24-bit RGB) format: ...;2;R;G;B...
-                        elif codes[j+1] == 2 and j + 4 <= len(codes): 
-                            r, g, b = codes[j+2], codes[j+3], codes[j+4]
-                            attr_key = "background" if is_bg else "colour"
-                            current_attr[attr_key] = (3, (r, g, b)) # Type 3 = RGB tuple
-                            j += 4 # Consume the 2, R, G, and B
-                
-                j += 1 # Move to the next code
-
-            # Return the index immediately after 'm'
-            return i + 1 if i < len(input_text) and input_text[i] == 'm' else i
-
-        c_index = 0
-        while c_index < len(input_text):
-            c = input_text[c_index]
-            
-            if c == '\x1b' and c_index + 1 < len(input_text) and input_text[c_index+1] == '[':
-                flush()
-                # Pass the index of '\x1b' to the parser, it will handle the rest
-                c_index = parse_ansi_sgr(c_index + 1)
-                continue # Skip the normal c_index += 1 at the end
-            
-            match c:
-                case '\x02':  # Bold
-                    flush()
-                    current_attr["bold"] = not current_attr["bold"]
-                case '\x1D':  # Italic
-                    flush()
-                    current_attr["italic"] = not current_attr["italic"]
-                case '\x1F':  # Underline
-                    flush()
-                    current_attr["underline"] = not current_attr["underline"]
-                case '\x1E':  # Strikethrough
-                    flush()
-                    current_attr["strikethrough"] = not current_attr["strikethrough"]
-                case '\x16':  # Inverse
-                    flush()
-                    fg, bg = current_attr["colour"], current_attr["background"]
-                    current_attr["colour"], current_attr["background"] = bg, fg
-                case '\x03':  # Color code (IRC format)
-                    flush()
-                    c_index += 1
-                    num_buf = []
-                    fg = bg = None
-
-                    # Only allow standard ASCII digits
-                    while c_index < len(input_text) and input_text[c_index] in VALID_DIGITS and len(num_buf) < 2:
-                        num_buf.append(input_text[c_index])
-                        c_index += 1
-
-                    if num_buf:
-                        fg = int("".join(num_buf))
-                    if c_index < len(input_text) and input_text[c_index] == ',':
-                        c_index += 1
-                        num_buf = []
-                            
-                        # Only allow standard ASCII digits
-                        while c_index < len(input_text) and input_text[c_index] in VALID_DIGITS and len(num_buf) < 2:
-                            num_buf.append(input_text[c_index])
-                            c_index += 1
-
-                        if num_buf:
-                            bg = int("".join(num_buf))
-
-                    current_attr["colour"] = (1, fg if fg is not None else 0)
-                    
-                    if bg is not None:
-                        current_attr["background"] = (1, bg) # Type 1 if explicitly set
-                    else:
-                        current_attr["background"] = (0, 0) # Type 0 if no BG is specified
-                        
-                    c_index -= 1 
-                case '\x0F':  # Reset
-                    flush()
-                    current_attr = {
-                        "bold": False, "italic": False, "underline": False, "strikethrough": False,
-                        "inverse": False, "colour": (0, 0), "background": (0, 0) # Reset to Type 0 (Default)
-                    }
-                case _:
-                    text_buffer.append(c)
-
-            c_index += 1
-
-        flush()
-        return output
+        self.formatter.tag_urls(self.chat_box.document(), urls)
 
     def tag_text(self, formatted_text):
         temp_cursor = self.chat_box.textCursor()
@@ -1932,106 +1585,6 @@ class RudeGui(QWidget):
             except Exception as e:
                 logging.error(f"Error in tag_text: {e}")
         self.insert_and_scroll()
-
-    def configure_tag_based_on_attributes(self, attr: dict) -> QTextCharFormat:
-            """
-            Configures a QTextCharFormat based on the IRC/ANSI attributes, supporting
-            24-bit True Color (Type 3) and ensuring no background is set for defaults.
-            """
-            try:
-                fmt = QTextCharFormat()
-                fmt.setFontFamily(self.chat_font_family)
-                fmt.setFontPointSize(self.chat_font_size)
-
-                if attr["bold"]:
-                    fmt.setFontWeight(QFont.Weight.Bold) 
-                if attr["italic"]:
-                    fmt.setFontItalic(True)
-                if attr["underline"]:
-                    fmt.setFontUnderline(True)
-                if attr["strikethrough"]:
-                    fmt.setFontStrikeOut(True)
-
-                def get_qcolor_from_attr(color_attr: tuple, is_background: bool) -> QColor:
-                    color_type, color_value = color_attr
-
-                    # Type 0: Default Color (from ANSI 39 or 49 reset)
-                    if color_type == 0:
-                        if is_background:
-                            # Code 49: Return the actual default background color
-                            return QColor(self.window_bg)
-                        else:
-                            # Code 39: Return the actual default foreground color
-                            return QColor(self.window_fg)
-
-                    # Type 1: IRC Color Index (or Mapped 3/4-bit ANSI)
-                    if color_type == 1:
-                        # IRC index (0-15)
-                        irc_code_str = f"{color_value:02d}"
-                        default_color = self.window_bg if is_background else self.window_fg 
-                        hex_color = self.irc_colors.get(irc_code_str, default_color)
-                        return QColor(hex_color)
-
-                    # Type 2: ANSI 256-Color Index (8-bit)
-                    if color_type == 2:
-                        hex_color = ANSI_256_COLOR_MAP.get(color_value)
-                        if hex_color:
-                            return QColor(hex_color)
-                        return QColor('gray') 
-
-                    # Type 3: ANSI True Color (24-bit RGB)
-                    if color_type == 3:
-                        # The value is a tuple: (R, G, B)
-                        r, g, b = color_value
-                        # QColor can be instantiated directly with RGB values (0-255)
-                        return QColor(r, g, b)
-                    
-                    # Fallback in case of an unknown Type (should not happen)
-                    return QColor(self.window_bg)
-
-                fg_color_type = attr["colour"][0]
-                if fg_color_type != 0:
-                    fg_color = get_qcolor_from_attr(attr["colour"], is_background=False)
-                    fmt.setForeground(fg_color)
-                
-                bg_color_type = attr["background"][0]
-                
-                if bg_color_type != 0:
-                    bg_color = get_qcolor_from_attr(attr["background"], is_background=True)
-                    fmt.setBackground(bg_color)
-
-                return fmt
-
-            except Exception as e:
-                logging.error(f"Error in configure_tag_based_on_attributes: {e}")
-                return QTextCharFormat()
-
-    def tag_urls(self, urls, index=0):
-            if index < len(urls):
-                url = urls[index]
-                try:
-                    # Prepare the character format for the hyperlink
-                    char_format = QTextCharFormat()
-                    char_format.setAnchor(True)
-                    char_format.setAnchorHref(url)
-                    char_format.setForeground(QColor(self.url_color))
-                    char_format.setFontUnderline(True)
-                    
-                    # Loop through the document to find and merge the format
-                    cursor = self.chat_box.document().find(url, 0)
-                    
-                    while not cursor.isNull():
-                        # Apply the hyperlink format to the found text
-                        cursor.mergeCharFormat(char_format)
-                        
-                        # Search for the next occurrence
-                        cursor = self.chat_box.document().find(url, cursor)
-
-                    # Call the function again for the next URL in the list
-                    self.tag_urls(urls, index + 1)
-
-                except Exception as e:
-                    logging.error(f"Error in tag_urls: {e}")
 
     def scroll_on_channel_click(self):
         self.chat_box.moveCursor(QTextCursor.MoveOperation.End)
@@ -2122,15 +1675,13 @@ class RudeGui(QWidget):
             logging.error(f"Exception in highlight_who_channels: {e}")
 
     # Utility
-    def get_mode_symbol(self, mode):
-        """Return the symbol corresponding to the IRC mode."""
-        return self.irc_client.mode_to_symbol.get(mode, '')
+    def get_mode_symbol(self, modes):
+        """Return the combined symbols for a list of modes. The client owns the logic."""
+        return self.irc_client.get_mode_symbol(modes)
 
     def get_user_mode(self, user, channel):
-        """Retrieve the user's mode for the given channel."""
-        channel_modes = self.irc_client.user_modes.get(channel, {})
-        user_modes = channel_modes.get(user, set())
-        return next(iter(user_modes), None)  # Get the first mode if available, else None
+        """Return the user's modes for the channel, highest rank first, or [] when the option is off."""
+        return self.irc_client.get_user_mode(user, channel)
 
     def load_nickname_colors(self):
         """Loads the saved nickname colours for use when formatting text.

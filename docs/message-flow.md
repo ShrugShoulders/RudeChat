@@ -117,9 +117,9 @@ The channel versus DM decision is `channel.startswith(...)` against `chantypes` 
 
 ### Pop-out windows
 
-A pop-out has its own input box. Plain text and `/me` are refused with "Not connected. Message not sent." when there is no writer, and the text stays in the box; a send that fails later at the socket is not detected there. [`RudePopout.insert_and_send_message`](../src/rudechat4/GUI/rude_popout.py#L761) builds the line itself and does not use `command_parser` for plain text. It sends `PRIVMSG` through its own `send_message` method as a new task, so it skips chunking, emoji replacement, green text, pronoun replacement and the away reset. It then calls `save_message` and `log_message` with `is_sent=False`.
+A pop-out has its own input box. Empty input is ignored. Plain text and `/me` are refused with "Not connected. Message not sent." when there is no writer, and the text stays in the box; a send that fails later at the socket is not detected there.
 
-Inside the pop-out, `/mac` and `/me` have special cases. The `case None` branch for other slash commands can't match, because the code does `match args[0]` on a string. As written, a command such as `/join #x` typed in a pop-out appears to be sent to the channel as chat text.
+[`RudePopout.insert_and_send_message`](../src/rudechat4/GUI/rude_popout.py#L762) sends `/me` and `/mac` through its own handlers. Plain text and every other slash command go to `command_parser(text, pop_out=(channel, window))`. Plain text then follows the same path as the main window: colour-code escaping, pronoun replacement, 420 character chunking, emoji replacement, green text and the away reset. `pop_out` sets a context variable, so `command_channel` returns the pop-out's channel and `show_text` writes to the pop-out window.
 
 ## Incoming: socket to chat view
 
@@ -165,7 +165,7 @@ The same method runs for ZNC playback, with `znc_privmsg=True`. That flag change
 The helpers:
 
 - [`save_message`](../src/rudechat4/rude_client.py#L1812) appends a formatted line (`[time] <@nick> text\n`, with the nick colored by `ansi_color_nickname` and known nicknames in the text colored by `color_message_mentions`) to `channel_messages[server][channel]`. For a DM it keys the list by the sender. This list is the source for redrawing a channel when you switch to it.
-- [`log_message`](../src/rudechat4/rude_client.py#L2280) appends to `Logs/irc_log_<server_name>_<channel>.txt` in the config folder, but only when `use_logging` is on. It writes `[date time] <nick> text` using the text before nick coloring. IRC control codes in the text stay in the file. Multi-line text gets continuation lines.
+- [`log_message`](../src/rudechat4/rude_client.py#L2280) appends to `Logs/irc_log_<server_name>.<channel>.txt` in the config folder, but only when `use_logging` is on. It writes `[date time] <nick> text` using the text before nick coloring. IRC control codes in the text stay in the file. Multi-line text gets continuation lines. The line is queued and a background thread appends it (see `Util/rude_log_writer.py`), so a line can reach the file about 50 ms later. `destroy_client` flushes the queue at shutdown.
 - [`display_message`](../src/rudechat4/rude_client.py#L1859) draws the line only if the target is the current channel and this client is the selected one. It builds `timestamp<symbol nick> text`, colors known nicknames, and calls `gui.insert_text_widget`. If the channel isn't the visible one, it falls to the highlight step.
 - `pip_to_pop_out` builds the same line and calls `window.insert_text` on the pop-out window object stored in `gui.pop_out_windows`.
 - [`highlight_channel_if_not_current`](../src/rudechat4/rude_client.py#L1899) marks the entry in the channel list. A mention (the nickname appears anywhere in the text, case-insensitive substring) gets the mention color, other traffic gets the activity color. `save_highlight` remembers the choice in `highlighted_channels` so it survives a redraw of the list. The code skips activity coloring when the entry is already `#ff0000`, which is the default mention color. A custom `mention_note_color` wouldn't be recognised there.
@@ -209,7 +209,7 @@ gui.insert_text_widget(str)                      one string
 gui.display_last_messages(channel, num=800)      a list, oldest first
         |
         v
-BatchDecoderWorker(messages, self.decoder, self.find_urls)      QRunnable
+BatchDecoderWorker(messages, self.formatter.decoder, self.formatter.find_urls)   QRunnable
         |  signals.message_decoded.connect(handle_decoded_text)
         v
 QThreadPool.globalInstance().start(worker)
@@ -232,7 +232,7 @@ main thread (queued signal)
 ### Where the work happens
 
 - [`BatchDecoderWorker`](../src/rudechat4/rude_gui.py#L31) accepts a string (wrapped in a list) or a list of strings. `run` loops over them and emits one `message_decoded(list, list)` per message. A failure logs the error and skips that message.
-- [`RudeGui.decoder`](../src/rudechat4/rude_gui.py#L1570) is a method on the GUI that the worker calls from its own thread. It walks the string one character at a time and keeps an attribute dict (bold, italic, underline, strikethrough, inverse, foreground, background). Each time an attribute changes it calls `flush()`, which makes a `QTextCharFormat` through `configure_tag_based_on_attributes` and appends `(text, format)` to the output. It handles:
+- [`RudeFormatter.decoder`](../src/rudechat4/Util/rude_formatter.py) is shared by the main window and the pop-outs, and the worker calls it from its own thread. It walks the string one character at a time and keeps an attribute dict (bold, italic, underline, strikethrough, inverse, foreground, background). Each time an attribute changes it calls `flush()`, which makes a `QTextCharFormat` through `configure_tag_based_on_attributes` and appends `(text, format)` to the output. It handles:
   - IRC control codes: `\x02` bold, `\x1D` italic, `\x1F` underline, `\x1E` strikethrough, `\x16` inverse, `\x0F` reset, and `\x03` color with one or two digits for foreground and an optional `,` plus one or two digits for background.
   - ANSI SGR sequences (`ESC [ ... m`): reset, bold, italic, underline, strikethrough, inverse, basic 16 colors, 256 colors (`38;5;n`, `48;5;n`) and 24-bit color (`38;2;r;g;b`). The client uses 24-bit sequences for nickname colors (`ansi_color_nickname`).
 - `find_urls` runs the compiled `url_pattern` regex on the raw string.

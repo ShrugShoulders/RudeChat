@@ -73,4 +73,4 @@ Closing the window with `minimize_to_tray` off calls `Window.on_app_exit`, which
 ## Things worth knowing
 
 - `build/lib/` holds a stale copy of the source from a past build. Edit `src/`, not `build/`.
-- Some class names repeat across files (`RudeUserListWidget` in `Components/` and `GUI/rude_popout.py`, and `TabEventFilter` and `ArrowKeyEventFilter` in both `rude_gui.py` and `GUI/rude_popout.py`). Check the import path when reading code.
+- The main window and the pop-outs share `RudeUserListWidget`, `TabEventFilter` and `ArrowKeyEventFilter` (in `Components/`) and `RudeFormatter` (in `Util/rude_formatter.py`).

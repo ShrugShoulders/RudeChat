@@ -7,7 +7,7 @@ Paths are relative to `src/rudechat4`. "Docstrings" shows how many classes and f
 | Module | Purpose | Docstrings |
 | --- | --- | --- |
 | `__main__.py` | Entry point. Defines `Window` (menu bar, close handling) and `__main__()` (startup, Qt and asyncio bridge). Installed as the `rudechat` command. | 3 / 9 |
-| `rude_gui.py` | `RudeGui`, the main widget, plus `BatchDecoderWorker`, `TabEventFilter` and `ArrowKeyEventFilter`. Builds the layout, loads GUI config, owns the clients dict, handles input, tray icon and nickname colours. | 11 / 104 |
+| `rude_gui.py` | `RudeGui`, the main widget, plus `BatchDecoderWorker`. Builds the layout, loads GUI config, owns the clients dict, handles input, tray icon and nickname colours. | 11 / 104 |
 | `rude_client.py` | `RudeChatClient`, one IRC connection. Connection handling, protocol parsing, slash commands, history, logging, notifications. See [commands.md](commands.md). | 52 / 209 |
 | `global_variables.py` | `G_SOURCE_DIR`, `G_CONFIG_DIR`, IRC format and colour tables, ANSI to IRC colour maps. | none (constants) |
 | `shared_imports.py` | Star-import hub for standard library and PyQt6 names, plus the GPL notice. | none (imports) |
@@ -31,7 +31,8 @@ Small Qt widget subclasses used by `RudeGui`.
 | Module | Class | Docstrings |
 | --- | --- | --- |
 | `rude_channel_list_widget.py` | `RudeChannelListWidget` | 3 / 5 |
-| `rude_user_list_widget.py` | `RudeUserListWidget` | 3 / 9 |
+| `rude_user_list_widget.py` | `RudeUserListWidget`, used by the main window and the pop-outs | 3 / 9 |
+| `rude_input_filters.py` | `TabEventFilter`, `ArrowKeyEventFilter` and `COMMAND_LIST`, shared by the main window and the pop-outs | 2 / 7 |
 | `rude_server_list_widget.py` | `RudeServerListWidget` | 0 / 5 |
 | `rude_text_browser.py` | `RudeTextBrowser`, the chat view | 1 / 11 |
 | `rude_message_entry.py` | `RudeMessageEntry`, the input box | 0 / 6 |
@@ -63,6 +64,8 @@ Dialogs and secondary windows.
 | `nick_cleaner.py` | `is_valid_nickname` and `clean_nicknames` filter out nicknames IRC wouldn't accept. | 0 / 2 |
 | `config_values.py` | `checked_color` and `checked_font_size` check colours and font sizes from `gui_config.ini` and fall back to the default with a logged warning. | 2 / 2 |
 | `server_defaults.py` | `default_server_options`, `server_default` and `layered_server_config` read `DefaultConfig/libera.rudeserver`, the single source of `.rudeserver` defaults. | 3 / 3 |
+| `rude_formatter.py` | `RudeFormatter` decodes IRC and ANSI text into Qt formats and tags links. `escape_color_codes` and the `IRC_COLORS` table live here. Used by the main window, the pop-outs and the client. | 3 / 5 |
+| `rude_log_writer.py` | `write_line`, `log_file_path` and `flush_and_stop`: a background thread that appends chat log lines in batches. | 3 / 4 |
 
 ## Non-code resources
 

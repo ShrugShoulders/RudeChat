@@ -14,7 +14,7 @@ RudeChat keeps its files in `~/.config/rudechat` (`G_CONFIG_DIR` in [`global_var
 | `ignore_list.txt` | `save_ignore_list` | Ignored nicknames or hostmasks, shared across servers |
 | `friend_list.txt` | `RudeFriends` | One friend per line, shared across servers |
 | `channel_list.txt` | Channel list handler | Cached result of the last `/list` |
-| `Logs/irc_log_<server>_<channel>.txt` | `log_message` | Plain text chat logs, when `use_logging` is on |
+| `Logs/irc_log_<server>.<channel>.txt` | `log_message` | Plain text chat logs, when `use_logging` is on. Characters other than letters, digits, brackets, braces, `-`, `^`, backtick and `_` are written as `%` plus the hex code, so `#general` is `%23general` and `#a.b` and `#a_b` get different files. Logs named the old way (`irc_log_<server>_<channel>.txt`) are not renamed or read. [`Util/rude_log_writer.py`](../src/rudechat4/Util/rude_log_writer.py) writes them from a background thread, in batches |
 | `whois/` | `save_whois_to_file` | Saved WHOIS results |
 | `RudeChat4.log` | `configure_logging` | Application debug log |
 

@@ -4,18 +4,36 @@ from rudechat4.shared_imports import *
 from rudechat4.global_variables import *
 
 class RudeUserListWidget(QListWidget):
-    """List of users in the current channel.
+    """List of users in a channel, with a context menu for actions on one of them.
 
-        The parent must be the ``RudeGui`` window. Mode prefixes (such as ``@``
-        or ``+``) shown in the list are stripped before an action is run on a
-        nickname.
+        In the main window ``parent`` is the ``RudeGui`` and the list follows whichever client
+        and channel are on screen. A pop-out passes its own ``client`` and ``channel``, which
+        are used instead, so its menu acts on its own server. Mode prefixes (such as ``@`` or
+        ``+``) shown in the list are stripped before an action is run on a nickname.
     """
-    def __init__(self, parent=None):
-        """Enable the custom context menu and keep a reference to the GUI."""
+    def __init__(self, parent=None, client=None, channel=None):
+        """Enable the custom context menu and keep references to the GUI, client and channel."""
         super().__init__(parent)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self.show_context_menu)
         self.gui = parent
+        self.pinned_client = client
+        self.pinned_channel = channel
+
+    @property
+    def irc_client(self):
+        return self.pinned_client if self.pinned_client is not None else self.gui.irc_client
+
+    @property
+    def channel(self):
+        return self.pinned_channel if self.pinned_client is not None else self.gui.irc_client.current_channel
+
+    def selected_nickname(self):
+        """Return the selected user without mode prefixes, or None."""
+        item = self.currentItem()
+        if not item:
+            return None
+        return item.text().lstrip(''.join(self.irc_client.mode_values))
 
     def show_context_menu(self, pos: QPoint):
         """Displays user list context menu"""
@@ -43,7 +61,8 @@ class RudeUserListWidget(QListWidget):
         menu.addAction(ignore_action)
         menu.addAction(unignore_action)
         menu.addAction(kick_action)
-        menu.addAction(open_user_data_action)
+        if self.pinned_client is None:  # The data window shows the client on screen, so a pop-out has no entry for it
+            menu.addAction(open_user_data_action)
 
         # Show menu at cursor position
         menu.exec(self.mapToGlobal(pos))
@@ -51,55 +70,39 @@ class RudeUserListWidget(QListWidget):
     def open_user_data_window(self):
         """Open the user data window for the selected user if WHO data exists for them."""
         try:
-            # Get the user
-            selected_item = self.currentItem()
-            username = selected_item.text()
-            modes_to_strip = ''.join(self.gui.irc_client.mode_values)
-            cleaned_nickname = username.lstrip(modes_to_strip)
-
-            # Retrieve WHO data if it exists
-            if cleaned_nickname in self.gui.irc_client.who_user_data:
-                self.gui.open_user_info(cleaned_nickname)
-
+            nickname = self.selected_nickname()
+            if nickname and nickname in self.irc_client.who_user_data:
+                self.gui.open_user_info(nickname)
         except Exception as e:
             logging.error(f"Error Showing User Data: {e}")
 
     def open_dm_with_user(self):
-        """Removes the selected channel from the list."""
-        selected_item = self.currentItem()
-        if selected_item:
-            self.gui.irc_client.loop.create_task(self.gui.irc_client.command_parser(f"/query {selected_item.text()}"))
+        """Open a DM with the selected user."""
+        item = self.currentItem()
+        if item:
+            self.irc_client.loop.create_task(self.irc_client.command_parser(f"/query {item.text()}"))
 
     def whois_the_user(self):
         """Runs a whois command on the selected user."""
-        selected_item = self.currentItem()
-        if selected_item:
-            modes_to_strip = ''.join(self.gui.irc_client.mode_values)
-            user = selected_item.text().lstrip(modes_to_strip)
-            self.gui.irc_client.whois_user_request = True
-            self.gui.irc_client.loop.create_task(self.gui.irc_client.cmd_whois(user))
+        user = self.selected_nickname()
+        if user:
+            self.irc_client.whois_user_request = True
+            self.irc_client.loop.create_task(self.irc_client.cmd_whois(user))
 
     def ignore_user(self):
         """Add the selected user to the ignore list."""
-        selected_item = self.currentItem()
-        if selected_item:
-            modes_to_strip = ''.join(self.gui.irc_client.mode_values)
-            cleaned_nickname = selected_item.text().lstrip(modes_to_strip)
-            self.gui.irc_client.loop.create_task(self.gui.irc_client.ignore_user_from_gui(cleaned_nickname))
+        user = self.selected_nickname()
+        if user:
+            self.irc_client.loop.create_task(self.irc_client.ignore_user_from_gui(user))
 
     def unignore_user(self):
         """Remove the selected user from the ignore list."""
-        selected_item = self.currentItem()
-        if selected_item:
-            modes_to_strip = ''.join(self.gui.irc_client.mode_values)
-            cleaned_nickname = selected_item.text().lstrip(modes_to_strip)
-            self.gui.irc_client.loop.create_task(self.gui.irc_client.unignore_user_from_gui(cleaned_nickname))
+        user = self.selected_nickname()
+        if user:
+            self.irc_client.loop.create_task(self.irc_client.unignore_user_from_gui(user))
 
     def kick_user_from_channel(self):
-        """Kick the selected user from the current channel with the message "Bye <3"."""
-        selected_item = self.currentItem()
-        if selected_item:
-            modes_to_strip = ''.join(self.gui.irc_client.mode_values)
-            channel = self.gui.irc_client.current_channel
-            selected_user = selected_item.text().lstrip(modes_to_strip)
-            self.gui.irc_client.loop.create_task(self.gui.irc_client.cmd_kick(["/kick", selected_user, channel, "Bye <3"]))
+        """Kick the selected user from the list's channel with the message "Bye <3"."""
+        user = self.selected_nickname()
+        if user:
+            self.irc_client.loop.create_task(self.irc_client.cmd_kick(["/kick", user, self.channel, "Bye <3"]))

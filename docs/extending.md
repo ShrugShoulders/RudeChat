@@ -21,7 +21,7 @@ The example below adds `/yell`.
    - `self.show_text(f"...\n")` prints a local line in the chat view when this client's server is the one selected. When it isn't, the line goes to the server's own buffer and shows when you select that server. Pass `store=False` for text that is already saved elsewhere (channel history, or a line you also pass to `add_server_message`). Don't call `self.gui.insert_text_widget` from client code, because it writes to whatever chat is on screen.
    - `await self.append_to_channel_history(channel, text, mode_symbol)` stores a line you sent, as `cmd_mac` does.
 3. Add a line for it in `display_help`, in the list for the right category in the `categories` dictionary. End every string with a comma. The `/sounds` line in the "Fun" list has none today, so Python joins it to the `/mock` line and the two show as one entry.
-4. Add the name to `TabEventFilter.command_list` in [`rude_gui.py`](../src/rudechat4/rude_gui.py). That list drives Tab completion after a `/`. `sounds` is missing from it today.
+4. Add the name to `COMMAND_LIST` in [`Components/rude_input_filters.py`](../src/rudechat4/Components/rude_input_filters.py). That list drives Tab completion after a `/`. `sounds` is missing from it today.
 5. Add a row to the right table in [commands.md](commands.md).
 
 Check these:
