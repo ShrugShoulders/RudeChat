@@ -43,6 +43,12 @@ class SpellBackend:
         self._spell = None
         self._session_ignored = set()
 
+    def set_language(self, language):
+        """Switch dictionary. The new one loads on the next check."""
+        if language != self.language:
+            self.language = language
+            self._spell = None
+
     def _load(self):
         if self._spell is not None:
             return self._spell

@@ -121,6 +121,11 @@ class RudeMessageEntry(QPlainTextEdit):
         self.spell_enabled = enabled
         self.run_spell_check()
 
+    def set_spell_language(self, language):
+        """Use another pyspellchecker dictionary and recheck the line."""
+        self.spell.set_language(language)
+        self.run_spell_check()
+
     def run_spell_check(self):
         """Underline every misspelled word in the line."""
         if not self.spell_enabled:

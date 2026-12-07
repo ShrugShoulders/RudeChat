@@ -515,6 +515,15 @@ class RudeGui(QWidget):
         self.set_gui_theme()
         self.load_nickname_colors()
         self.reset_nick_colors()
+        self.apply_spellcheck_settings()
+
+    def apply_spellcheck_settings(self):
+        """Push the spell check options to the main entry and every open pop-out."""
+        entries = [self.text_field]
+        entries += [ui.input for _, ui in self.pop_out_windows.values() if hasattr(ui, 'input')]
+        for entry in entries:
+            entry.spell.set_language(self.spellcheck_language)
+            entry.set_spell_enabled(self.spellcheck_enabled)
 
     def bind_return_key(self):
         loop = asyncio.get_event_loop()

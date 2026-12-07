@@ -29,6 +29,7 @@ class RudeConfigGui(QScrollArea):
 
         self.config = configparser.ConfigParser(interpolation=None)
         self.config.read(config_file)
+        self.add_new_options()
 
         self.defaults = {}      # option -> text shown when the file has no value for it
         self.dependencies = {}  # option -> checkbox option that switches it on or off
@@ -38,6 +39,21 @@ class RudeConfigGui(QScrollArea):
         self.channel_values = {}  # channel-list option -> comma separated text, edited in memory until saved
 
         self.start()
+
+    # Options added after the first release, as {section: {option: default}}. A gui_config.ini
+    # written by an older version lacks them, so they are added here and the window can show them.
+    NEW_GUI_OPTIONS = {'Entry': {'spellcheck': 'true', 'spellcheck_language': 'en'}}
+
+    def add_new_options(self):
+        """Fill gui_config.ini with the newer options it doesn't have yet. Other files are left alone."""
+        if os.path.basename(self.config_file) != 'gui_config.ini':
+            return
+        for section, options in self.NEW_GUI_OPTIONS.items():
+            if not self.config.has_section(section):
+                self.config.add_section(section)
+            for option, default in options.items():
+                if not self.config.has_option(section, option):
+                    self.config.set(section, option, default)
 
     def start(self):
         self.label_map = {
@@ -55,6 +71,8 @@ class RudeConfigGui(QScrollArea):
             'entry_selected_bg' : ['Entry Selection Colour', 'color'],
             'entry_font_family' : ['Entry Font Family', 'string'],
             'entry_font_size' : ['Entry Font Size', 'int'],
+            'spellcheck' : ['Check Spelling', 'bool'],
+            'spellcheck_language' : ['Spell Check Language (en, es, fr, de...)', 'string'],
 
             'list_bg' : ['List BG Color', 'color'],
             'list_font_family' : ['List Font Family', 'string'],
