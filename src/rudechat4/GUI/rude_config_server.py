@@ -37,12 +37,19 @@ class RudeConfigServer(RudeConfigGui):
         'auto_away_minutes': 'use_auto_away',
     }
 
+    # checkbox -> checkboxes that are unticked when it is ticked. A ZNC login handles authentication itself.
+    EXCLUSIONS = {
+        'znc_connection': ['sasl_enabled', 'use_nickserv_auth'],
+        'sasl_enabled': ['znc_connection'],
+    }
+
     def __init__(self, parent, config_file, close_callback):
         super().__init__(parent, config_file, close_callback)
 
     def start(self):
         self.defaults = {k: ('' if k in self.BLANK_BY_DEFAULT else v) for k, v in default_server_options().items()}
         self.dependencies = dict(self.DEPENDENCIES)
+        self.exclusions = dict(self.EXCLUSIONS)
 
         self.prepare_config()
 

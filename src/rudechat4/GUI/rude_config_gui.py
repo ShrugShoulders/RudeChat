@@ -32,6 +32,7 @@ class RudeConfigGui(QScrollArea):
 
         self.defaults = {}      # option -> text shown when the file has no value for it
         self.dependencies = {}  # option -> checkbox option that switches it on or off
+        self.exclusions = {}    # checkbox option -> checkbox options it switches off when it is ticked
         self.entries = {}
         self.labels = {}
         self.channel_values = {}  # channel-list option -> comma separated text, edited in memory until saved
@@ -183,6 +184,22 @@ class RudeConfigGui(QScrollArea):
             self.widget.layout.addWidget(section_frame)
 
         self.apply_dependencies()
+        self.apply_exclusions()
+
+    def apply_exclusions(self):
+        """Untick the listed checkboxes when their controlling checkbox is ticked by the user."""
+        for (section, option), controller in self.entries.items():
+            if not isinstance(controller, QCheckBox) or option not in self.exclusions:
+                continue
+            others = [self.entries.get((section, name)) for name in self.exclusions[option]]
+
+            def on_toggled(checked, others=others):
+                if checked:
+                    for other in others:
+                        if isinstance(other, QCheckBox):
+                            other.setChecked(False)
+
+            controller.toggled.connect(on_toggled)
 
     def apply_dependencies(self):
         """Grey out an option while the checkbox it depends on is off."""
