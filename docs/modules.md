@@ -60,7 +60,7 @@ Dialogs and secondary windows.
 
 | Module | Purpose | Docstrings |
 | --- | --- | --- |
-| `copy_configs.py` | `CopyConfigs()` copies `DefaultConfig/` into the config folder when it's empty. | 0 / 1 |
+| `copy_configs.py` | `CopyConfigs()` copies `DefaultConfig/` into the config folder when it's empty. It copies file contents only, not permission bits, so a read-only install (the Nix store) does not make the config folder read-only. | 0 / 1 |
 | `rude_logger.py` | `configure_logging()` sets up console logging at DEBUG and rotating file logging at INFO, once. `enable_debug_logging()` lowers the file to DEBUG. Log file is `RudeChat4.log` in the config folder. | 0 / 1 |
 | `nick_cleaner.py` | `is_valid_nickname` and `clean_nicknames` filter out nicknames IRC wouldn't accept. | 0 / 2 |
 | `config_values.py` | `checked_color` and `checked_font_size` check colours and font sizes from `gui_config.ini` and fall back to the default with a logged warning. | 2 / 2 |

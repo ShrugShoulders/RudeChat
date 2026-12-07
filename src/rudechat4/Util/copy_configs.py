@@ -9,9 +9,17 @@ def CopyConfigs():
         Copies ``DefaultConfig/`` into ``G_CONFIG_DIR`` only when that folder is
         empty, so existing user configs are never overwritten. The destination
         folder must already exist; ``os.listdir`` raises if it doesn't.
+
+        Files are copied without their permission bits. ``shutil.copytree`` would copy
+        them, and when the package is read-only (the Nix store is) the config folder would
+        become read-only too, so the app could not write its log or any other file there.
     """
     source_dir = G_SOURCE_DIR + "/DefaultConfig"
     dest_dir = G_CONFIG_DIR
 
     if len(os.listdir(dest_dir)) == 0:
-        shutil.copytree(source_dir, dest_dir, dirs_exist_ok=True)
+        for folder, _, files in os.walk(source_dir):
+            target = os.path.join(dest_dir, os.path.relpath(folder, source_dir))
+            os.makedirs(target, exist_ok=True)
+            for name in files:
+                shutil.copyfile(os.path.join(folder, name), os.path.join(target, name))
