@@ -162,6 +162,8 @@ class RudeGui(QWidget):
         self.entry_selected_bg = color('Entry', 'entry_selected_bg', '#C0FFEE')
         self.entry_font_family = config.get('Entry', 'entry_font_family', fallback='Courier')
         self.entry_font_size = size('Entry', 'entry_font_size')
+        self.spellcheck_enabled = config.getboolean('Entry', 'spellcheck', fallback=True)
+        self.spellcheck_language = config.get('Entry', 'spellcheck_language', fallback='en').strip().lower() or 'en'
         self.list_bg = color('Lists', 'list_bg', '#1b1e20')
         self.list_server_fg = color('Lists', 'list_server_fg', '#C0FFEE')
         self.list_channel_fg = color('Lists', 'list_channel_fg', '#C0FFEE')
@@ -181,6 +183,15 @@ class RudeGui(QWidget):
         self.tab_complete_terminator = config.get('Utility', 'tab_complete_terminator', fallback=':')
         self.scrollbar_bg = color('Utility', 'scrollbar_bg', '#2a2e32')
         self.url_color = color('Utility', 'url_color', '#3d85c6')
+
+    def spellcheck_nicknames(self):
+        """Return the nicknames in the user list, without mode prefixes, so spell check skips them."""
+        try:
+            prefixes = ''.join(self.irc_client.mode_values)
+        except AttributeError:
+            prefixes = '~&@%+!.'
+        return [self.user_selector_list.item(i).text().lstrip(prefixes)
+                for i in range(self.user_selector_list.count())]
 
     def init_layout(self):
 
@@ -203,7 +214,9 @@ class RudeGui(QWidget):
 
         self.gridLayout.addWidget(self.id_label, 4, 0, 1, 1)
 
-        self.text_field = RudeMessageEntry(self)
+        self.text_field = RudeMessageEntry(
+            self, spell_enabled=self.spellcheck_enabled, spell_language=self.spellcheck_language,
+            nick_provider=self.spellcheck_nicknames)
         self.text_field.setFrame(False)
         self.arrow_key_filter = ArrowKeyEventFilter(self.text_field, lambda: self.show_previous_entry(), lambda: self.show_next_entry())
         self.text_field.installEventFilter(self.arrow_key_filter)

@@ -36,6 +36,7 @@ setup(
     scripts=["src/rudechat4/__main__.py"],
     install_requires=[
         'pytz',
+        'pyspellchecker',
         'regex',
         'irctokens',
         'aiofiles',

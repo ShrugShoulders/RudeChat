@@ -7,5 +7,6 @@ PyQt6
 requests
 certifi
 regex
+pyspellchecker
 pyinstaller
 pyobjc-core; sys_platform == 'darwin'

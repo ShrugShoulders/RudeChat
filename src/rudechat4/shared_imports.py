@@ -55,6 +55,7 @@ from PyQt6.QtWidgets import (
     QSizePolicy,
     QTableWidget,
     QTableWidgetItem,
+    QPlainTextEdit,
     QTextEdit,
     QTextBrowser,
     QToolButton,

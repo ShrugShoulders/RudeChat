@@ -65,7 +65,7 @@ The README says the app isn't signed and that you may have to authorize it. Noth
 CI doesn't use `RudeChat.spec`. Every job in the workflow writes a small launcher and calls PyInstaller with flags:
 
 1. A one-line Python command writes `ci_entry.py`. The file calls `runpy.run_module("rudechat4", run_name="__main__")`, with the strings spelled out through `chr()` calls. It runs `rudechat4/__main__.py` as the main module.
-2. PyInstaller runs with `--noconfirm --windowed --name rudechat --paths=src --collect-submodules=rudechat4`.
+2. PyInstaller runs with `--noconfirm --windowed --name rudechat --paths=src --collect-submodules=rudechat4 --collect-data=spellchecker`. The last flag bundles the spell-check dictionaries.
 3. `--add-data` copies `src/rudechat4/Resources` and `src/rudechat4/DefaultConfig` into the bundle under `rudechat4/`.
 4. The icon comes from `Resources/Icons`, and it varies by target: `rude.icns` on macOS, `rude.ico` on Windows, `rude_icon_round.png` on Linux.
 

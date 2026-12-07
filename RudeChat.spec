@@ -1,4 +1,5 @@
 # rudechat4.spec
+from PyInstaller.utils.hooks import collect_data_files
 # -*- mode: python ; coding: utf-8 -*-
 
 block_cipher = None
@@ -18,8 +19,8 @@ a = Analysis(
         ('src/rudechat4/Resources/Macros/*', 'rudechat4/Resources/Macros'),
         ('src/rudechat4/Resources/Icons/*', 'rudechat4/Resources/Icons'),
         ('src/rudechat4/Resources/Fortunes/*', 'rudechat4/Resources/Fortunes'),
-    ],
-    hiddenimports=['emoji'],
+    ] + collect_data_files('spellchecker'),
+    hiddenimports=['emoji', 'spellchecker'],
     hookspath=[],
     runtime_hooks=[],
     excludes=[],

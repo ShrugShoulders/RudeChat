@@ -19,6 +19,7 @@ classifiers = [
 ]
 dependencies = [
     "pytz",
+    "pyspellchecker",
     "regex",
     "irctokens",
     "aiofiles",

@@ -5,6 +5,7 @@ from rudechat4.global_variables import *
 from rudechat4.Components.rude_text_browser import RudeTextBrowser
 from rudechat4.Components.rude_user_list_widget import RudeUserListWidget
 from rudechat4.Components.rude_topic_label import RudeTopicLabel
+from rudechat4.Components.rude_message_entry import RudeMessageEntry
 from rudechat4.Components.rude_input_filters import TabEventFilter, ArrowKeyEventFilter
 from rudechat4.Util.rude_formatter import RudeFormatter, escape_color_codes
 
@@ -83,8 +84,11 @@ class RudePopout(QObject):
         self.text_input.setSpacing(5)
         self.text_input.setObjectName("text_input")
 
-        # * Line edit for typing messages *
-        self.input = QLineEdit(parent=Form)
+        # * Message entry with spell check *
+        self.input = RudeMessageEntry(
+            Form, spell_enabled=self.parentGui.spellcheck_enabled, spell_language=self.parentGui.spellcheck_language,
+            nick_provider=self.spellcheck_nicknames)
+        self.input.setFrame(True)
         sizePolicy = QSizePolicy(
             QSizePolicy.Policy.Expanding,
             QSizePolicy.Policy.Preferred
@@ -169,6 +173,14 @@ class RudePopout(QObject):
         self.input.installEventFilter(self.arrow_key_filter)
         if self.parentGui.log_on:
             logging.info("UI setup complete")
+
+    def spellcheck_nicknames(self):
+        """Return this pop-out's nicknames, without mode prefixes, so spell check skips them."""
+        try:
+            prefixes = ''.join(self.irc_client.mode_values)
+        except AttributeError:
+            prefixes = '~&@%+!.'
+        return [self.user_list.item(i).text().lstrip(prefixes) for i in range(self.user_list.count())]
 
     def set_theme(self, Form):
         self.display_text.setStyleSheet(f"""

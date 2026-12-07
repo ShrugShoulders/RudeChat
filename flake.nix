@@ -38,6 +38,7 @@
               irctokens
               pyqt6
               pytz
+              pyspellchecker
               regex
               requests
               tzlocal
@@ -80,7 +81,7 @@
         default = pkgs.mkShell {
           packages = [
             (pkgs.python313.withPackages (ps: with ps; [
-              aiofiles emoji irctokens pyqt6 pytz regex requests tzlocal
+              aiofiles emoji irctokens pyqt6 pyspellchecker pytz regex requests tzlocal
             ]))
           ];
           shellHook = ''
