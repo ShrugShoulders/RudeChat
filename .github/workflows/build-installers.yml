@@ -154,6 +154,9 @@ jobs:
           python3 -c "import pathlib; pathlib.Path('ci_entry.py').write_text('import runpy\nrunpy.run_module(chr(114)+chr(117)+chr(100)+chr(101)+chr(99)+chr(104)+chr(97)+chr(116)+chr(52), run_name=chr(95)*2+chr(109)+chr(97)+chr(105)+chr(110)+chr(95)*2)\n')"
           python3 -m PyInstaller --noconfirm --windowed --name "rudechat" --paths=src --collect-submodules=rudechat4 --icon=src/rudechat4/Resources/Icons/rude_icon_round.png "--add-data=src/rudechat4/Resources:rudechat4/Resources" "--add-data=src/rudechat4/DefaultConfig:rudechat4/DefaultConfig" ci_entry.py
 
+      - name: Smoke test the bundled app
+        run: python3 .github/scripts/smoke_test.py dist/rudechat/rudechat 15
+
       - name: Package .rpm
         run: |
           mkdir -p ~/rpmbuild/{BUILD,RPMS,SOURCES,SPECS,SRPMS} release
@@ -239,6 +242,9 @@ jobs:
           /opt/venv/bin/python -c "import pathlib; pathlib.Path('ci_entry.py').write_text('import runpy\nrunpy.run_module(chr(114)+chr(117)+chr(100)+chr(101)+chr(99)+chr(104)+chr(97)+chr(116)+chr(52), run_name=chr(95)*2+chr(109)+chr(97)+chr(105)+chr(110)+chr(95)*2)\n')"
           /opt/venv/bin/python -m PyInstaller --noconfirm --windowed --name "rudechat" --paths=src --collect-submodules=rudechat4 --icon=src/rudechat4/Resources/Icons/rude_icon_round.png "--add-data=src/rudechat4/Resources:rudechat4/Resources" "--add-data=src/rudechat4/DefaultConfig:rudechat4/DefaultConfig" ci_entry.py
 
+      - name: Smoke test the bundled app
+        run: python .github/scripts/smoke_test.py dist/rudechat/rudechat 15
+
       - name: Package Arch .pkg.tar.zst
         run: |
           useradd -m builder
@@ -312,6 +318,9 @@ jobs:
           /opt/venv/bin/pip install --no-deps .
           /opt/venv/bin/python -c "import pathlib; pathlib.Path('ci_entry.py').write_text('import runpy\nrunpy.run_module(chr(114)+chr(117)+chr(100)+chr(101)+chr(99)+chr(104)+chr(97)+chr(116)+chr(52), run_name=chr(95)*2+chr(109)+chr(97)+chr(105)+chr(110)+chr(95)*2)\n')"
           /opt/venv/bin/python -m PyInstaller --noconfirm --windowed --name "rudechat" --paths=src --collect-submodules=rudechat4 --icon=src/rudechat4/Resources/Icons/rude_icon_round.png "--add-data=src/rudechat4/Resources:rudechat4/Resources" "--add-data=src/rudechat4/DefaultConfig:rudechat4/DefaultConfig" ci_entry.py
+
+      - name: Smoke test the bundled app
+        run: python3 .github/scripts/smoke_test.py dist/rudechat/rudechat 15
 
       - name: Package musl tarball
         run: |
