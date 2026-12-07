@@ -11,6 +11,8 @@ class RudeUserListWidget(QListWidget):
         are used instead, so its menu acts on its own server. Mode prefixes (such as ``@`` or
         ``+``) shown in the list are stripped before an action is run on a nickname.
     """
+    MAX_NICK_CHARS = 16  # Widest the list grows, in characters of its own font. Longer names scroll sideways.
+
     def __init__(self, parent=None, client=None, channel=None):
         """Enable the custom context menu and keep references to the GUI, client and channel."""
         super().__init__(parent)
@@ -19,6 +21,19 @@ class RudeUserListWidget(QListWidget):
         self.gui = parent
         self.pinned_client = client
         self.pinned_channel = channel
+        self.setTextElideMode(Qt.TextElideMode.ElideNone)  # Keep the whole nickname and scroll to reach the end of it
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+
+    def max_list_width(self):
+        """Widest the list may be: MAX_NICK_CHARS characters plus the frame and a vertical scroll bar."""
+        text = self.fontMetrics().horizontalAdvance('n') * self.MAX_NICK_CHARS
+        return text + 2 * self.frameWidth() + self.verticalScrollBar().sizeHint().width() + 8
+
+    def sizeHint(self):
+        """Fit the contents, but never wider than max_list_width, so one long nickname cannot widen the window."""
+        hint = super().sizeHint()
+        hint.setWidth(min(hint.width(), self.max_list_width()))
+        return hint
 
     @property
     def irc_client(self):

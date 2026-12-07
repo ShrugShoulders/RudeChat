@@ -72,6 +72,24 @@ class ChannelListWindow(QDialog):
                 border: none;
             }}
 
+            QScrollBar:horizontal {{
+                border: none;
+                background: {self.gui.scrollbar_bg };
+                height: 12px;
+                margin: 0px 0px 0px 0px;
+            }}
+
+            QScrollBar::handle:horizontal {{
+                background: white;
+                min-width: 20px;
+                border-radius: 5px;
+            }}
+
+            QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{
+                background: none;
+                border: none;
+            }}
+
         """)
 
     def show_context_menu(self, position):

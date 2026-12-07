@@ -427,6 +427,24 @@ class RudeGui(QWidget):
                 border: none;
             }}
 
+            QScrollBar:horizontal {{
+                border: none;
+                background: {self.scrollbar_bg };
+                height: 12px;
+                margin: 0px 0px 0px 0px;
+            }}
+
+            QScrollBar::handle:horizontal {{
+                background: {self.scrollbar_bg };
+                min-width: 20px;
+                border-radius: 5px;
+            }}
+
+            QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{
+                background: none;
+                border: none;
+            }}
+
         """)
 
         # Apply Labels (User, Server, and Channel Sections)

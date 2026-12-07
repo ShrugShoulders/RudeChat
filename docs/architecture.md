@@ -73,4 +73,4 @@ Closing the window with `minimize_to_tray` off calls `Window.on_app_exit`, which
 ## Things worth knowing
 
 - `build/lib/` holds a stale copy of the source from a past build. Edit `src/`, not `build/`.
-- The main window and the pop-outs share `RudeUserListWidget`, `TabEventFilter` and `ArrowKeyEventFilter` (in `Components/`) and `RudeFormatter` (in `Util/rude_formatter.py`).
+- The main window and the pop-outs share `RudeUserListWidget`, `TabEventFilter` and `ArrowKeyEventFilter` (in `Components/`) and `RudeFormatter` (in `Util/rude_formatter.py`). `RudeUserListWidget` caps its own width at 24 characters of the list font (`MAX_NICK_CHARS`). A longer nickname keeps its full text and the list scrolls sideways to reach it, so one long name cannot widen the window.
