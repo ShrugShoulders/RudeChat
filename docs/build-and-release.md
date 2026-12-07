@@ -85,7 +85,7 @@ Nothing in the README, `macBuild.sh` or the workflow mentions it. The command wo
 
 ### Linux, Windows and macOS installers from CI
 
-The workflow in [`build-installers.yml`](../.github/workflows/build-installers.yml) is named "Build Cross-Platform Installers". It has four jobs:
+The workflow in [`build-installers.yml`](../.github/workflows/build-installers.yml) is named "Build Cross-Platform Installers". It has five jobs:
 
 | Job | Runs on | Python | Output |
 | --- | --- | --- | --- |
@@ -93,6 +93,9 @@ The workflow in [`build-installers.yml`](../.github/workflows/build-installers.y
 | `build-fedora-rpm` | `ubuntu-latest` with a `fedora:latest` container | Fedora's `python3` | `.rpm` |
 | `build-arch-pkg` | `ubuntu-latest` with an `archlinux:latest` container | Arch's `python`, in a venv at `/opt/venv` | `.pkg.tar.zst` |
 | `build-musl-alpine` | `ubuntu-latest` with an `alpine:latest` container | Alpine's `python3`, in a venv with system site packages | `.tar.gz` |
+| `build-nix` | `ubuntu-latest` with Nix from `cachix/install-nix-action` | `python313Packages` from nixpkgs | None. It only checks that `nix build .#default` works and that the app starts |
+
+**NixOS and Nix.** A PyInstaller bundle expects libraries under `/lib`, which NixOS doesn't have, so NixOS users build from source with [`flake.nix`](../flake.nix). `nix run github:ShrugShoulders/RudeChat` builds and starts the app. `nix develop` gives a shell with the dependencies and `PYTHONPATH` set to `src`. The flake builds the package from `pyproject.toml` with `buildPythonApplication` and wraps the Qt environment. nixpkgs provides the dependency versions, so a bump in `pyproject.toml` does not change them. `flake.lock` pins nixpkgs and should be committed; update it with `nix flake update`. The flake has not been built on a real NixOS machine yet. Check the `build-nix` job first, then a run on NixOS with Wayland and X11.
 
 How each package is made:
 
@@ -138,6 +141,7 @@ Nothing derives one version from another. The values below were read from the fi
 | --- | --- | --- |
 | `pyproject.toml`, line 7 | `4.2.0` | Package metadata |
 | `setup.py`, line 12 (`VERSION`) | `4.2.0` | py2app bundle version fields only |
+| `flake.nix`, `version` | `4.2.0` | Nix package version |
 | `src/rudechat4/__main__.py`, line 105 | `4.2.0` | `app.setApplicationVersion(...)`, which Qt reports as the app version |
 | `src/rudechat4/rude_client.py`, lines 1149, 1153 and 1162 | `RudeChat4.2.0` | Replies to CTCP `VERSION`, the cow greeting and `FINGER` |
 | `.github/workflows/build-installers.yml`, lines 72, 110, 150, 158, 162 and 237 | `4.2.0` | Inno Setup `AppVersion`, `.deb` control, `.rpm` spec and tarball name, `PKGBUILD` `pkgver` |

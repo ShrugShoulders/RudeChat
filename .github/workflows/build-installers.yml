@@ -323,3 +323,21 @@ jobs:
         with:
           name: installer-linux-musl
           path: release/*.tar.gz
+
+  # =========================================================================
+  # 5. NIXOS / NIX: build the flake from source (no installer file)
+  # =========================================================================
+  build-nix:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@v27
+
+      - name: Build the flake
+        run: nix build .#default --print-build-logs
+
+      - name: Smoke test the Nix build
+        run: python3 .github/scripts/smoke_test.py result/bin/rudechat 15
