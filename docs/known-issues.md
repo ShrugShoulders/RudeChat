@@ -15,7 +15,7 @@ Links use `file:line` and open the line in the file. Line numbers match the comm
 | Status | Where | What is wrong | Likely impact |
 | --- | --- | --- | --- |
 | confirmed | [rude_client.py:3889](../src/rudechat4/rude_client.py#L3889) | `handle_upload` sends the chosen file's text to `https://bpa.st` and then posts the returned link into the current channel. The only prompt is the file picker. The post now runs in a worker thread with a 5 s connect and 15 s read timeout. The file contents leave the machine. | Easy to leak private files by accident. Worth a Privacy review and a confirmation dialog. |
-| confirmed | [Util/rude_logger.py:20](../src/rudechat4/Util/rude_logger.py#L20) | `RudeChat4.log` always logs at DEBUG with no rotation. Error lines include message text and nicknames. | The file grows without limit and holds personal data. See the "Sensitive data" section of [data-files.md](data-files.md). |
+| accepted | [Util/rude_logger.py](../src/rudechat4/Util/rude_logger.py) | `RudeChat4.log` now logs at INFO, rolls over at 1 MB and keeps two older files (about 3 MB in total). On macOS and Linux only the owner can read it. A `log_on` or `turn_logging_on` option turns DEBUG on. Error lines can still include message text and nicknames. | Personal data stays in the file until it rolls off, and DEBUG mode logs more of it. See the "Sensitive data" section of [data-files.md](data-files.md). A Privacy review should decide whether error lines need redaction. |
 
 ## Logic errors
 
@@ -71,7 +71,6 @@ Sound playback runs in a `threading.Thread` and calls `subprocess.run` (plus `os
 | Status | Where | What is wrong | Likely impact |
 | --- | --- | --- | --- |
 | confirmed | [rude_client.py:576](../src/rudechat4/rude_client.py#L576), [rude_client.py:2339](../src/rudechat4/rude_client.py#L2339) | Each 4096 byte read is decoded on its own with `errors='ignore'`. A UTF-8 character split across two reads is dropped (run: 2049 `é` came back as 2048). | A character is occasionally lost. An incremental decoder fixes it. |
-| suspected | [rude_client.py:2479](../src/rudechat4/rude_client.py#L2479) | The log file name uses `sanitize_save_text(channel)`, so `#a.b` and `#a_b`, or `#x` and `&x`, can map to the same file. | Different channels can share one log. |
 | suspected | [rude_client.py:5026](../src/rudechat4/rude_client.py#L5026), [rude_client.py:3361](../src/rudechat4/rude_client.py#L3361) | `/fortune ../../something` joins the typed argument into a path, reads any `.txt` file it finds and posts it, and a missing file raises uncaught. | Local input only. A mistyped name raises and a crafted one reads outside the fortune folder. |
 | confirmed | [GUI/rude_config_gui.py:256](../src/rudechat4/GUI/rude_config_gui.py#L256) | `save_config` opens the target with `O_TRUNC` and then writes, so a failed write can leave a truncated config. | Low. Writing to a temp file and calling `os.replace` fixes it. |
 

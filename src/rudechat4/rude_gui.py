@@ -11,6 +11,7 @@ from rudechat4.Components.rude_server_list_widget import RudeServerListWidget
 from rudechat4.Components.rude_text_browser import RudeTextBrowser
 from rudechat4.Util.config_values import checked_color, checked_font_size
 from rudechat4.Components.rude_user_list_widget import RudeUserListWidget
+from rudechat4.Components.rude_topic_label import RudeTopicLabel
 from rudechat4.Components.rude_input_filters import TabEventFilter, ArrowKeyEventFilter
 
 from rudechat4.GUI.list_window import ChannelListWindow
@@ -23,7 +24,7 @@ from rudechat4.GUI.user_data_display import RudeUserData
 
 from rudechat4.Util.nick_cleaner import clean_nicknames
 from rudechat4.Util.rude_formatter import RudeFormatter, escape_color_codes
-from rudechat4.Util.rude_logger import configure_logging
+from rudechat4.Util.rude_logger import configure_logging, enable_debug_logging
 
 class BatchDecoderWorkerSignals(QObject):
     # Decoded runs for a group of messages, and the display generation they were started under
@@ -175,13 +176,15 @@ class RudeGui(QWidget):
         self.generate_nickname_colors = config.getboolean('Utility', 'generate_nickname_colors', fallback=True)
         self.minimize_to_tray = config.getboolean('Utility', 'minimize_to_tray', fallback=True)
         self.log_on = config.getboolean('Utility', 'turn_logging_on', fallback=False)
+        if self.log_on:
+            enable_debug_logging()
         self.tab_complete_terminator = config.get('Utility', 'tab_complete_terminator', fallback=':')
         self.scrollbar_bg = color('Utility', 'scrollbar_bg', '#2a2e32')
         self.url_color = color('Utility', 'url_color', '#3d85c6')
 
     def init_layout(self):
 
-        self.topic_label = QLabel(self, text="Topic: ")
+        self.topic_label = RudeTopicLabel("Topic: ", self)
         self.topic_label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self.topic_label.setWordWrap(True)
 
@@ -189,6 +192,9 @@ class RudeGui(QWidget):
 
         self.chat_box = RudeTextBrowser(self)
         self.chat_box.setReadOnly(True)
+        self.chat_box.channelClicked.connect(self.join_clicked_channel)
+        self.topic_label.chantypes = lambda: self.irc_client.chantypes
+        self.topic_label.channelClicked.connect(self.join_clicked_channel)
         self.chat_box.setAcceptRichText(True)
 
         self.gridLayout.addWidget(self.chat_box, 1, 0, 3, 2)
@@ -457,6 +463,7 @@ class RudeGui(QWidget):
 
         # Apply Topic Label Theme
         self.topic_label.setStyleSheet(f"color: {self.window_fg}; background-color: {self.window_bg};")
+        self.topic_label.set_link_color(self.url_color)
 
         # Apply Selection Colors
         # self.server_selector_list.setStyleSheet(self.server_selector_list.styleSheet() + f"selection-background-color: {self.list_channel_current_bg};")
@@ -1106,6 +1113,11 @@ class RudeGui(QWidget):
         loop = asyncio.get_event_loop()
         loop.create_task(self.irc_client.update_available_macros())
 
+    def join_clicked_channel(self, channel):
+        """Run /join for a channel name the user clicked in the chat view or topic."""
+        client = self.irc_client
+        client.loop.create_task(client.command_parser(f"/join {channel}"), name="join_clicked_channel")
+
     def start_upload(self):
         """Pick a file here, in a Qt slot, so no dialog opens while the asyncio loop is running."""
         filename, _ = QFileDialog.getOpenFileName(self, 'Open File')
@@ -1553,7 +1565,7 @@ class RudeGui(QWidget):
             self.display_last_messages(channel_name, server_name=server)
 
             # No topic for DMs
-            self.topic_label.setText(f"{channel_name}")
+            self.topic_label.setText(f"{channel_name}", link_channels=False)
 
     async def on_enter_key(self):
         try:

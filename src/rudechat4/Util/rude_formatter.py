@@ -6,6 +6,8 @@ decoder and the URL handling live here once. A ``RudeFormatter`` takes a ``style
 window) and reads its font, colours and URL colour each time it formats, so a theme change shows up
 on the next line without rebuilding the formatter.
 """
+import functools
+
 from rudechat4.shared_imports import *
 from rudechat4.global_variables import *
 
@@ -39,6 +41,37 @@ IRC_COLORS = {
 
 URL_PATTERN = re.compile(r'(\w+://[^\s()<>]*\([^\s()<>]*\)[^\s()<>]*(?<![.,;!?])|www\.[^\s()<>]*\([^\s()<>]*\)[^\s()<>]*(?<![.,;!?])|\w+://[^\s()<>]+(?<![.,;!?])|www\.[^\s()<>]+(?<![.,;!?]))')
 
+JOIN_PREFIX = "rudechat-join:"  # Link target of a channel name. The text after it is the channel to join.
+DEFAULT_CHANTYPES = ('#', '&')
+_HTML_ENTITY = re.compile(r'&#?\w+;')
+_CHANNEL_TRAILING = '.,;:!?)]}\'"'
+
+
+@functools.lru_cache(maxsize=16)
+def _channel_pattern(chantypes):
+    prefixes = "".join(re.escape(c) for c in chantypes)
+    # The name starts the text or follows a space or an opening bracket or quote, so "C#", "a&b"
+    # and the "#anchor" part of a URL are not channels.
+    return re.compile(rf'(?<![^\s,(\[<"\'])[{prefixes}][^\s,\x07<>"]{{1,49}}')
+
+
+def find_channels(text, chantypes=DEFAULT_CHANTYPES):
+    """Return ``(start, end, channel)`` for each channel name in ``text``.
+
+    A name needs a letter or digit after its prefix and cannot be digits only, which would catch
+    "#1" in ordinary sentences. Punctuation at the end ("join #chat.") is left out of the name.
+    """
+    found = []
+    for match in _channel_pattern(tuple(chantypes)).finditer(text):
+        if _HTML_ENTITY.match(match.group(0)):
+            continue  # "&amp;" is not a channel called "&amp".
+        name = match.group(0).rstrip(_CHANNEL_TRAILING)
+        body = name[1:]
+        if not any(c.isalnum() for c in body) or body.isdigit():
+            continue
+        found.append((match.start(), match.start() + len(name), name))
+    return found
+
 
 def escape_color_codes(line):
     """Turn literal ``\\xNN`` sequences in typed text into the characters they name.
@@ -54,14 +87,20 @@ def escape_color_codes(line):
 
 
 class RudeFormatter:
-    """Decode chat lines into ``(text, QTextCharFormat)`` runs, with URLs already marked as links.
+    """Decode chat lines into ``(text, QTextCharFormat)`` runs, with URLs and channel names already marked as links.
 
         ``style`` needs ``chat_font_family``, ``chat_font_size``, ``window_bg``, ``window_fg`` and
         ``url_color``. ``decode_message`` is safe to call from a worker thread.
     """
-    def __init__(self, style):
+    def __init__(self, style, client=None):
         self.style = style
+        self.client = client  # Supplies chantypes. Defaults to the client on screen in ``style``.
         self._formats = {}
+
+    @property
+    def chantypes(self):
+        client = self.client or getattr(self.style, 'irc_client', None)
+        return tuple(getattr(client, 'chantypes', None) or DEFAULT_CHANTYPES)
 
     def format_for(self, attr):
         """Return the format for an attribute dict, building each distinct one only once.
@@ -93,9 +132,13 @@ class RudeFormatter:
         runs with the same link.
         """
         plain = "".join(text for text, _ in runs)
-        spans = [match.span() for match in URL_PATTERN.finditer(plain)]
+        spans = [(m.start(), m.end(), m.group(0)) for m in URL_PATTERN.finditer(plain)]
+        for start, end, channel in find_channels(plain, self.chantypes):
+            if not any(start < url_end and url_start < end for url_start, url_end, _ in spans):
+                spans.append((start, end, JOIN_PREFIX + channel))
         if not spans:
             return runs
+        spans.sort()
         out = []
         position = 0
         index = 0
@@ -107,12 +150,12 @@ class RudeFormatter:
                 while index < len(spans) and spans[index][1] <= cursor:
                     index += 1
                 if index < len(spans) and spans[index][0] < end:
-                    url_start, url_end = spans[index]
+                    url_start, url_end, href = spans[index]
                     if url_start > cursor:
                         out.append((text[cursor - start:url_start - start], fmt))
                         cursor = url_start
                     stop = min(url_end, end)
-                    out.append((text[cursor - start:stop - start], self.link_format(fmt, plain[url_start:url_end])))
+                    out.append((text[cursor - start:stop - start], self.link_format(fmt, href)))
                     cursor = stop
                 else:
                     out.append((text[cursor - start:], fmt))

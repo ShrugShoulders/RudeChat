@@ -67,7 +67,7 @@ The ones you need while developing:
 
 | File or folder | Use |
 | --- | --- |
-| `RudeChat4.log` | Application log. `configure_logging()` in `Util/rude_logger.py` sends DEBUG-level output to this file and to the console. |
+| `RudeChat4.log` | Application log. `configure_logging()` in `Util/rude_logger.py` sends INFO and above to this file (DEBUG too when `log_on` or `turn_logging_on` is set) and DEBUG to the console. The file rolls over at 1 MB and keeps two older copies. |
 | `*.rudeserver` | One INI file per server. `CopyConfigs` seeds `libera.rudeserver` on first run. |
 | `gui_config.ini` | Fonts and colours. |
 | `first_run.txt` | Holds `1` after the first-run window is done. |

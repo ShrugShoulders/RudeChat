@@ -82,7 +82,7 @@ Step-by-step setup is in [SASL setup](#sasl-setup), [NickServ setup](#nickserv-s
 | `use_beep_noise` | bool | `True` | Play a sound and show a tray notification when you're mentioned. | `rude_client.py:103`, used at `:1284` | Yes |
 | `custom_sounds` | bool | `False` | Use `Resources/Sounds/Notification4.wav` instead of the system sound. macOS uses `afplay` and Linux uses `paplay`. The README says "Linux Only", but the macOS branch exists too. Windows always uses `winsound.Beep`. | `rude_client.py:105`, used at `:1391`, `:1399` | Yes |
 | `use_logging` | bool | `True` | Write plain text chat logs to `Logs/irc_log_<server>.<channel>.txt`. | `rude_client.py:106`, used at `:2284` | Yes |
-| `log_on` | bool | `False` | Turn on verbose client debug logging to `RudeChat4.log`. Don't confuse it with `use_logging`. | `rude_client.py:111` | Yes |
+| `log_on` | bool | `False` | Turn on verbose client debug logging. This also lets DEBUG lines into `RudeChat4.log`, which is otherwise INFO and above. Don't confuse it with `use_logging`. | `rude_client.py:111` | Yes |
 
 ### Auto away in detail
 
@@ -141,7 +141,7 @@ Values are checked when the file is read (`checked_color` and `checked_font_size
 | `main_nickname_color` | colour | `#39ff14` | Colour of your own nickname when nickname colouring is on. | `rude_gui.py:289`, `rude_client.py:1741`, `:4679` |
 | `generate_nickname_colors` | bool | `True` | `True`: give each new nickname a random colour. `False`: every nickname uses `window_fg`. See [text-formatting.md](text-formatting.md#nickname-colouring). | `rude_gui.py:290`, `rude_client.py:1736` |
 | `minimize_to_tray` | bool | `True` | Close button hides the window to the tray instead of quitting. | `rude_gui.py:291`, `__main__.py:72` |
-| `turn_logging_on` | bool | `False` | GUI debug logging. Stored as `RudeGui.log_on`. | `rude_gui.py:292` |
+| `turn_logging_on` | bool | `False` | GUI debug logging. Stored as `RudeGui.log_on`. Also lets DEBUG lines into `RudeChat4.log`. | `rude_gui.py:292` |
 | `tab_complete_terminator` | string | `:` | Text added after a nickname that you tab-complete at the start of a line. | `rude_gui.py:293`, used at `:121` |
 | `scrollbar_bg` | colour | `#2a2e32` | Scrollbar background and handle. | `rude_gui.py:294`, `GUI/list_window.py:59` |
 | `url_color` | colour | `#3d85c6` | Colour of detected links. | `rude_gui.py:295`, used at `:1864` |

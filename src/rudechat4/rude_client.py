@@ -10,7 +10,7 @@ from rudechat4.Client.rude_friends import RudeFriends
 from rudechat4.Client.rude_mock import RudeMock
 from rudechat4.Client.rude_pronouns import replace_pronouns
 
-from rudechat4.Util.rude_logger import configure_logging
+from rudechat4.Util.rude_logger import configure_logging, enable_debug_logging
 from rudechat4.Util.server_defaults import layered_server_config, server_default
 
 import functools
@@ -221,6 +221,8 @@ class RudeChatClient:
         values['nickserv_password'] = config.get('IRC', 'nickserv_password') if values['use_nickserv_auth'] else None
         for attribute, value in values.items():
             setattr(self, attribute, value)
+        if self.log_on:
+            enable_debug_logging()
         await self.load_channel_messages()
         self.load_away_users_from_file()
         self.friends.use_server(self.list_file_key())

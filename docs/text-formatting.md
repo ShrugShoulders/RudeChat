@@ -179,7 +179,9 @@ A match runs until whitespace, `(`, `)`, `<` or `>`, with two refinements: balan
 
 `RudeFormatter.link_runs` runs in the worker thread, after the decoder. It searches the text with the control codes removed, so a colour code next to a URL is never part of it. It splits the runs so each URL is its own run with the anchor set, `url_color` as the colour and underline on. Only the URL in that message is linked, and no document search is needed.
 
-`RudeTextBrowser` (`Components/rude_text_browser.py`) turns off Qt's own link handling. A left click on an anchor calls `webbrowser.open`. A `www.` link has no scheme, so it's passed to `webbrowser.open` as written. I didn't check how that behaves on each platform.
+Channel names are linked the same way. `find_channels` looks for a channel prefix (the client's `chantypes`, `#` and `&` by default) at the start of the text or after a space, comma, bracket or quote. The name needs a letter or digit and cannot be digits only, so "issue #1" is left alone. Trailing punctuation is trimmed, and a URL fragment such as `page#top` is not a channel. A channel link carries `rudechat-join:<channel>` as its target instead of a URL. A pop-out uses its own client's `chantypes`.
+
+`RudeTextBrowser` (`Components/rude_text_browser.py`) turns off Qt's own link handling. A left click on a channel link emits `channelClicked`. `RudeGui.join_clicked_channel` (and the same method on a pop-out, for its own client) then runs `/join <channel>` through `command_parser`, so the usual join checks and messages apply. If you are already in the channel, you get the "already in channel" message and nothing else happens. A left click on any other anchor calls `webbrowser.open`. A `www.` link has no scheme, so it's passed to `webbrowser.open` as written. I didn't check how that behaves on each platform.
 
 ## Pronoun filter
 

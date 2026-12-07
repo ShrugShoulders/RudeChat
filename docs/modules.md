@@ -35,6 +35,7 @@ Small Qt widget subclasses used by `RudeGui`.
 | `rude_input_filters.py` | `TabEventFilter`, `ArrowKeyEventFilter` and `COMMAND_LIST`, shared by the main window and the pop-outs | 2 / 7 |
 | `rude_server_list_widget.py` | `RudeServerListWidget` | 0 / 5 |
 | `rude_text_browser.py` | `RudeTextBrowser`, the chat view | 1 / 11 |
+| `rude_topic_label.py` | `RudeTopicLabel`, the topic label in the main window and pop-outs. `topic_to_html` strips IRC colour codes, escapes the text, links http, https, ftp and ftps addresses and links channel names. A click on a channel emits `channelClicked`. The text can be selected, and a click on a link calls `webbrowser.open`. | 2 / 2 |
 | `rude_message_entry.py` | `RudeMessageEntry`, the input box | 0 / 6 |
 | `rude_color_option.py` | `RudeColorOption`, a label with a colour picker (`pickColor`) | 0 / 5 |
 
@@ -60,11 +61,11 @@ Dialogs and secondary windows.
 | Module | Purpose | Docstrings |
 | --- | --- | --- |
 | `copy_configs.py` | `CopyConfigs()` copies `DefaultConfig/` into the config folder when it's empty. | 0 / 1 |
-| `rude_logger.py` | `configure_logging()` sets up console and file logging at DEBUG level, once. Log file is `RudeChat4.log` in the config folder. | 0 / 1 |
+| `rude_logger.py` | `configure_logging()` sets up console logging at DEBUG and rotating file logging at INFO, once. `enable_debug_logging()` lowers the file to DEBUG. Log file is `RudeChat4.log` in the config folder. | 0 / 1 |
 | `nick_cleaner.py` | `is_valid_nickname` and `clean_nicknames` filter out nicknames IRC wouldn't accept. | 0 / 2 |
 | `config_values.py` | `checked_color` and `checked_font_size` check colours and font sizes from `gui_config.ini` and fall back to the default with a logged warning. | 2 / 2 |
 | `server_defaults.py` | `default_server_options`, `server_default` and `layered_server_config` read `DefaultConfig/libera.rudeserver`, the single source of `.rudeserver` defaults. | 3 / 3 |
-| `rude_formatter.py` | `RudeFormatter` decodes IRC and ANSI text into Qt format runs, caches the formats and marks URLs as links. `escape_color_codes` and the `IRC_COLORS` table live here. Used by the main window, the pop-outs and the client. | 3 / 5 |
+| `rude_formatter.py` | `RudeFormatter` decodes IRC and ANSI text into Qt format runs, caches the formats and marks URLs and channel names as links (`find_channels`, `JOIN_PREFIX`). `escape_color_codes` and the `IRC_COLORS` table live here. Used by the main window, the pop-outs and the client. | 3 / 5 |
 | `rude_log_writer.py` | `write_line`, `log_file_path` and `flush_and_stop`: a background thread that appends chat log lines in batches. | 3 / 4 |
 
 ## Non-code resources

@@ -2,6 +2,7 @@
 """The main chat view: a text browser that opens clicked links in the system browser."""
 from rudechat4.shared_imports import *
 from rudechat4.global_variables import *
+from rudechat4.Util.rude_formatter import JOIN_PREFIX
 
 class RudeTextBrowser(QTextBrowser):
     """Read-only chat display.
@@ -10,6 +11,8 @@ class RudeTextBrowser(QTextBrowser):
         is handed to ``webbrowser.open`` instead, and only the left mouse button
         is passed on for double clicks and releases.
     """
+    channelClicked = pyqtSignal(str)  # A channel name in the text was clicked. The text is the channel.
+
     def __init__(self, parent=None):
         """Disable Qt's own link opening."""
         super().__init__(parent)
@@ -72,6 +75,8 @@ class RudeTextBrowser(QTextBrowser):
         """Open a link in the system browser on left click, then pass the event on."""
         if event.button() == Qt.MouseButton.LeftButton and self.is_anchor_at(event.pos()):
             url = self.get_anchor_at(event.pos())
-            if url:
+            if url and url.startswith(JOIN_PREFIX):
+                self.channelClicked.emit(url[len(JOIN_PREFIX):])
+            elif url:
                 webbrowser.open(url)
         super().mousePressEvent(event)

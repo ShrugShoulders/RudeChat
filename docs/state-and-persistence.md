@@ -235,7 +235,7 @@ Several `create_task` calls keep no reference, so they appear in no dictionary: 
 | Outgoing line length | 420 characters per chunk, 0.7 s between chunks | `handle_user_input`, `send_message_chunks` |
 | Saved history file | Whatever is in memory at the next save. Trimming shrinks the file only after the next `auto_save`. | `save_channel_messages` |
 | Text logs in `Logs/` | None. Files grow without a limit. | `log_message` |
-| `RudeChat4.log` | None. A plain `FileHandler` at DEBUG level, no rotation. | `configure_logging` |
+| `RudeChat4.log` | Rolls over at 1 MB and keeps two older files. `PrivateRotatingFileHandler` writes at INFO. `enable_debug_logging` lowers it to DEBUG when `log_on` or `turn_logging_on` is set. | `configure_logging`, `enable_debug_logging` |
 | `motd_dict`, `who_user_data`, `account_cache`, `mentions`, `nickname_colors` | None. They grow until restart (or until `/mentions clear`, or `reset_state` for `motd_dict`). | Various |
 
 A freshly loaded history file is not trimmed until the first `auto_trim` tick, 125 s after startup, so a large file is held in full until then.

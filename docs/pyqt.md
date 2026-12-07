@@ -10,7 +10,7 @@ RudeChat uses PyQt6. All Qt names come in through `from rudechat4.shared_imports
 QApplication                      __main__.py
 └─ Window (QMainWindow)           __main__.py: menu bar, close handling
    └─ RudeGui (QWidget)           rude_gui.py: central widget, QGridLayout
-      ├─ topic_label              QLabel
+      ├─ topic_label              RudeTopicLabel (QLabel)
       ├─ chat_box                 RudeTextBrowser
       ├─ id_label                 QLabel ("Nickname | #Channel")
       ├─ text_field               RudeMessageEntry

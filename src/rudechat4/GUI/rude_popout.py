@@ -4,6 +4,7 @@ from rudechat4.global_variables import *
 
 from rudechat4.Components.rude_text_browser import RudeTextBrowser
 from rudechat4.Components.rude_user_list_widget import RudeUserListWidget
+from rudechat4.Components.rude_topic_label import RudeTopicLabel
 from rudechat4.Components.rude_input_filters import TabEventFilter, ArrowKeyEventFilter
 from rudechat4.Util.rude_formatter import RudeFormatter, escape_color_codes
 
@@ -55,7 +56,7 @@ class RudePopout(QObject):
         self.chat_area.setObjectName("chat_area")
 
         # * Topic label (appears above the chat log) *
-        self.topic_label = QLabel(parent=Form)
+        self.topic_label = RudeTopicLabel(parent=Form)
         sizePolicy = QSizePolicy(
             QSizePolicy.Policy.Expanding,
             QSizePolicy.Policy.Preferred
@@ -63,11 +64,15 @@ class RudePopout(QObject):
         sizePolicy.setHeightForWidth(self.topic_label.sizePolicy().hasHeightForWidth())
         self.topic_label.setSizePolicy(sizePolicy)
         self.topic_label.setObjectName("topic_label")
+        self.topic_label.set_link_color(self.parentGui.url_color)
         self.chat_area.addWidget(self.topic_label)
 
         # * Chat display area (read-only text browser) *
         self.display_text = RudeTextBrowser(parent=Form)
         self.display_text.setObjectName("display_text")
+        self.display_text.channelClicked.connect(self.join_clicked_channel)
+        self.topic_label.chantypes = lambda: self.irc_client.chantypes
+        self.topic_label.channelClicked.connect(self.join_clicked_channel)
         self.chat_area.addWidget(self.display_text)
 
         # Add chat area to the content layout
@@ -263,11 +268,16 @@ class RudePopout(QObject):
     def insert_and_scroll(self):
         self.display_text.moveCursor(QTextCursor.MoveOperation.End)
 
+    def join_clicked_channel(self, channel):
+        """Run /join on this window's server for a channel name the user clicked."""
+        client = self.irc_client
+        client.loop.create_task(client.command_parser(f"/join {channel}"), name="join_clicked_channel")
+
     @property
     def formatter(self):
         """The shared formatter, reading fonts and colours from the main window."""
         if self._formatter is None:
-            self._formatter = RudeFormatter(self.parentGui)
+            self._formatter = RudeFormatter(self.parentGui, client=self.irc_client)
         return self._formatter
 
     def insert_text(self, message):
@@ -303,7 +313,7 @@ class RudePopout(QObject):
                 self.topic_label.setText(str(topic))
         except Exception as e:
             logging.error(f"Error setting topic: {e}")
-            self.topic_label.setText(str(self.channel))
+            self.topic_label.setText(str(self.channel), link_channels=False)
             return
 
     def send_message(self, text):
