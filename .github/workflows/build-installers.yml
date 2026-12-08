@@ -336,7 +336,87 @@ jobs:
           path: release/*.tar.gz
 
   # =========================================================================
-  # 5. NIXOS / NIX: build the flake from source (no installer file)
+  # 5. GENTOO (-bin ebuild + .tar.gz) via Official Gentoo Stage3 Container
+  # =========================================================================
+  build-gentoo:
+    runs-on: ubuntu-latest
+    container: gentoo/stage3:latest
+    steps:
+      - name: Install Gentoo runtime libraries (binary packages from the official binhost)
+        run: |
+          emerge-webrsync
+          emerge --quiet --getbinpkg --usepkg --noreplace dev-vcs/git media-libs/freetype media-libs/fontconfig dev-libs/glib media-libs/libglvnd media-libs/mesa 'x11-libs/libxkbcommon[X]' x11-libs/xcb-util-cursor sys-apps/dbus media-libs/alsa-lib
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check Python version (3.13 or newer)
+        run: |
+          python3 -c "import sys; print(sys.version); assert sys.version_info >= (3, 13), 'RudeChat needs Python 3.13 or newer'"
+
+      - name: Build with PyInstaller
+        run: |
+          python3 -m venv /opt/venv
+          /opt/venv/bin/pip install --upgrade pip
+          /opt/venv/bin/pip install -r requirements.txt pyinstaller
+          /opt/venv/bin/pip install .
+          /opt/venv/bin/python -c "import pathlib; pathlib.Path('ci_entry.py').write_text('import runpy\nrunpy.run_module(chr(114)+chr(117)+chr(100)+chr(101)+chr(99)+chr(104)+chr(97)+chr(116)+chr(52), run_name=chr(95)*2+chr(109)+chr(97)+chr(105)+chr(110)+chr(95)*2)\n')"
+          /opt/venv/bin/python -m PyInstaller --noconfirm --windowed --name "rudechat" --paths=src --collect-submodules=rudechat4 --collect-data=spellchecker --icon=src/rudechat4/Resources/Icons/rude_icon_round.png "--add-data=src/rudechat4/Resources:rudechat4/Resources" "--add-data=src/rudechat4/DefaultConfig:rudechat4/DefaultConfig" ci_entry.py
+
+      - name: Smoke test the bundled app
+        run: python3 .github/scripts/smoke_test.py dist/rudechat/rudechat 15
+
+      - name: Package Gentoo tarball and -bin ebuild
+        run: |
+          mkdir -p release
+          tar -czf release/rudechat-Gentoo-x86_64.tar.gz -C dist rudechat
+
+          cat <<'EOF' > release/rudechat-bin-4.2.0.ebuild
+          # Copyright 2026 Gentoo Authors
+          # Distributed under the terms of the GNU General Public License v3
+
+          EAPI=8
+
+          DESCRIPTION="rudechat PyQt6 IRC client (prebuilt bundle)"
+          HOMEPAGE="https://github.com/ShrugShoulders/RudeChat"
+          # Put rudechat-Gentoo-x86_64.tar.gz from the release into DISTDIR.
+          SRC_URI="rudechat-Gentoo-x86_64.tar.gz"
+          S="${WORKDIR}"
+
+          LICENSE="GPL-3"
+          SLOT="0"
+          KEYWORDS="-* ~amd64"
+          RESTRICT="strip fetch"
+
+          RDEPEND="
+          	dev-libs/glib
+          	media-libs/alsa-lib
+          	media-libs/fontconfig
+          	media-libs/freetype
+          	media-libs/libglvnd
+          	media-libs/mesa
+          	sys-apps/dbus
+          	x11-libs/libxkbcommon[X]
+          	x11-libs/xcb-util-cursor
+          "
+
+          QA_PREBUILT="*"
+
+          src_install() {
+          	dodir /opt/rudechat
+          	cp -a rudechat/. "${ED}/opt/rudechat/" || die
+          	dosym ../../opt/rudechat/rudechat /usr/bin/rudechat
+          }
+          EOF
+
+      - name: Upload Gentoo Package
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-gentoo
+          path: release/*
+
+  # =========================================================================
+  # 6. NIXOS / NIX: build the flake from source (no installer file)
   # =========================================================================
   build-nix:
     runs-on: ubuntu-latest
