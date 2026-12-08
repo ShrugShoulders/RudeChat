@@ -8,6 +8,7 @@ from rudechat4.rude_client import RudeChatClient
 from rudechat4.Components.rude_channel_list_widget import RudeChannelListWidget
 from rudechat4.Components.rude_message_entry import RudeMessageEntry
 from rudechat4.Components.rude_server_list_widget import RudeServerListWidget
+from rudechat4.Components.rude_server_selector import RudeServerSelector
 from rudechat4.Components.rude_text_browser import RudeTextBrowser
 from rudechat4.Util.config_values import checked_color, checked_font_size
 from rudechat4.Components.rude_user_list_widget import RudeUserListWidget
@@ -258,9 +259,10 @@ class RudeGui(QWidget):
 
         # self.gridLayout.addWidget(self.server_selector_list, 4, 2, 1, 1)
 
-        self.server_selector_box = QComboBox(self)
+        self.server_selector_box = RudeServerSelector(self)
         self.server_selector_box.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         self.server_selector_box.currentIndexChanged.connect(self.on_server_change)
+        self.server_selector_box.reselected.connect(lambda _index: self.on_server_change(None))
 
         self.gridLayout.addWidget(self.server_selector_box, 4, 2, 1, 1)
 

@@ -48,6 +48,7 @@ Rows 1 and 3 have stretch 1, so the chat area and the two lists share the spare 
 | `RudeUserListWidget` | `QListWidget` | `Components/rude_user_list_widget.py` | Context menu: DM, whois, ignore, unignore, kick, and user data in the main window. A pop-out passes its own client and channel, so its menu acts on its own server. |
 | `RudeChannelListWidget` | `QListWidget` | `Components/rude_channel_list_widget.py` | Context menu: leave or close, pop out |
 | `RudeServerListWidget` | `QListWidget` | `Components/rude_server_list_widget.py` | Context menu: connect, disconnect |
+| `RudeServerSelector` | `QComboBox` | `Components/rude_server_selector.py` | `reselected` signal when the current entry is picked again |
 | `RudeColorOption` | `QWidget` | `Components/rude_color_option.py` | Line edit plus a button that opens `QColorDialog` |
 
 The list widgets all take the `RudeGui` as `parent`, store it as `self.gui`, and reach the IRC client through `self.gui.irc_client`. They use `Qt.ContextMenuPolicy.CustomContextMenu` and connect `customContextMenuRequested` to their own `show_context_menu`.

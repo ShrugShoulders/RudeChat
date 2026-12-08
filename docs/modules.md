@@ -35,6 +35,7 @@ Small Qt widget subclasses used by `RudeGui`.
 | `rude_user_list_widget.py` | `RudeUserListWidget`, used by the main window and the pop-outs | 3 / 9 |
 | `rude_input_filters.py` | `TabEventFilter`, `ArrowKeyEventFilter` and `COMMAND_LIST`, shared by the main window and the pop-outs | 2 / 7 |
 | `rude_server_list_widget.py` | `RudeServerListWidget` | 0 / 5 |
+| `rude_server_selector.py` | `RudeServerSelector`, the server drop-down. Emits `reselected` when the user picks the entry that is already selected, so the main window reloads that server's page. | 1 / 5 |
 | `rude_text_browser.py` | `RudeTextBrowser`, the chat view | 1 / 11 |
 | `rude_topic_label.py` | `RudeTopicLabel`, the topic label in the main window and pop-outs. `topic_to_html` strips IRC colour codes, escapes the text, links http, https, ftp and ftps addresses and links channel names. A click on a channel emits `channelClicked`. The text can be selected, and a click on a link calls `webbrowser.open`. | 2 / 2 |
 | `rude_message_entry.py` | `RudeMessageEntry`, the input box | 0 / 6 |
