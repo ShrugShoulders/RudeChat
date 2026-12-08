@@ -3,18 +3,20 @@ from rudechat4.shared_imports import *
 from rudechat4.global_variables import *
 
 from rudechat4.GUI.rude_config_gui import RudeConfigGui
+from rudechat4.Client.rude_sasl import SETTING_CHOICES
 
 from rudechat4.Util.rude_logger import configure_logging
 from rudechat4.Util.server_defaults import default_server_options
 
 class RudeConfigServer(RudeConfigGui):
     # Fields that start empty when a file has no value, instead of the template's placeholder.
-    BLANK_BY_DEFAULT = ('nickserv_password', 'sasl_username', 'sasl_password', 'znc_password', 'znc_user', 'auto_join_channels', 'pronoun_channels')
+    BLANK_BY_DEFAULT = ('nickserv_password', 'sasl_username', 'sasl_password', 'sasl_cert', 'sasl_key', 'znc_password', 'znc_user', 'auto_join_channels', 'pronoun_channels')
 
     # Display order. An option in the file that isn't listed here goes in an "Other" group at the end.
     GROUPS = [
         ('Connection', ['server_name', 'server', 'port', 'ssl_enabled', 'ignore_cert', 'nickname', 'auto_connect_to_networks']),
-        ('Authentication', ['use_nickserv_auth', 'nickserv_password', 'sasl_enabled', 'sasl_username', 'sasl_password']),
+        ('Authentication', ['use_nickserv_auth', 'nickserv_password', 'sasl_enabled', 'sasl_username', 'sasl_password',
+                            'sasl_mechanism', 'sasl_cert', 'sasl_key']),
         ('ZNC', ['znc_connection', 'znc_user', 'znc_password']),
         ('Channels', ['use_auto_join', 'auto_join_channels', 'auto_rejoin', 'auto_join_invite']),
         ('Display', ['use_time_stamp', 'show_hostmask', 'show_join_part_quit_nick', 'display_user_modes',
@@ -29,6 +31,9 @@ class RudeConfigServer(RudeConfigGui):
         'nickserv_password': 'use_nickserv_auth',
         'sasl_username': 'sasl_enabled',
         'sasl_password': 'sasl_enabled',
+        'sasl_mechanism': 'sasl_enabled',
+        'sasl_cert': 'sasl_enabled',
+        'sasl_key': 'sasl_enabled',
         'znc_user': 'znc_connection',
         'znc_password': 'znc_connection',
         'auto_join_channels': 'use_auto_join',
@@ -36,6 +41,8 @@ class RudeConfigServer(RudeConfigGui):
         'ignore_cert': 'ssl_enabled',
         'auto_away_minutes': 'use_auto_away',
     }
+
+    CHOICES = {'sasl_mechanism': SETTING_CHOICES}
 
     # checkbox -> checkboxes that are unticked when it is ticked. A ZNC login handles authentication itself.
     EXCLUSIONS = {
@@ -65,6 +72,9 @@ class RudeConfigServer(RudeConfigGui):
             'sasl_enabled': ['SASL Enabled', 'bool'],
             'sasl_username': ['SASL Username', 'string'],
             'sasl_password': ['SASL Password', 'password'],
+            'sasl_mechanism': ['SASL Mechanism', 'choice'],
+            'sasl_cert': ['SASL Certificate File', 'string'],
+            'sasl_key': ['SASL Key File', 'string'],
             'use_time_stamp': ['Use Time Stamps?', 'bool'],
             'show_hostmask': ['Show Hostmasks?', 'bool'],
             'show_join_part_quit_nick': ['Show Join/Part/Quit Messages?', 'bool'],

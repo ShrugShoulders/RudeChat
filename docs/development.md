@@ -84,6 +84,16 @@ Things that trip people up:
 
 `.rudeserver` files hold NickServ, SASL and ZNC passwords in plain text. Logs, saved history, WHOIS files and `RudeChat4.log` contain nicknames, hostmasks and message text from other people, which counts as personal data. Don't commit the config folder, and don't paste its contents into issues. For the smoke test below, use a throwaway nickname and a test channel you control, and redact anything you share.
 
+## Automated tests
+
+`tests/` holds `unittest` tests. Run them from the repository root:
+
+```bash
+PYTHONPATH=src python -m unittest discover tests
+```
+
+`test_sasl.py` covers the SASL module, including the RFC 5802 and RFC 7677 SCRAM examples. `test_sasl_client.py` drives the client's SASL handlers with scripted server lines and a small server-side SCRAM, with no network. It needs PyQt6 installed and skips itself if it can't import the client. Nothing else in the project has tests yet.
+
 ## Manual smoke test
 
 Run it after a change that touches the area. Each item names the code that handles it so you know where to look when it fails. Check `RudeChat4.log` after every run.

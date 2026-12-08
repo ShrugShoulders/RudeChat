@@ -25,7 +25,7 @@ Before tokenising, the receive loop strips `\x1b[?25h`, `\x1b[?7h`, `\x06` and `
 | --- | --- |
 | `server`, `port`, `ssl_enabled`, `ignore_cert` | Where and how the socket opens |
 | `nickname` | Sent in `NICK` and `USER` (unless ZNC is on) |
-| `sasl_enabled`, `sasl_username`, `sasl_password` | SASL PLAIN login |
+| `sasl_enabled`, `sasl_username`, `sasl_password`, `sasl_mechanism`, `sasl_cert`, `sasl_key` | SASL login. The certificate is presented in the TLS handshake |
 | `use_nickserv_auth`, `nickserv_password` | `PRIVMSG NickServ :IDENTIFY ...` after the MOTD |
 | `znc_connection`, `znc_user`, `znc_password` | `PASS` line, ZNC login name, and ZNC playback handling |
 | `use_auto_join`, `auto_join_channels` | Whether `JOIN` runs after registration |
@@ -92,15 +92,16 @@ Numeric `433` (nick in use) during registration calls `handle_nickname_conflict`
 
 Set `sasl_enabled` to turn it on. The sequence:
 
-1. On `CAP LS`, the client sends `CAP REQ :sasl` along with the other capability requests.
-2. On `CAP ACK` containing `sasl`, it sends `AUTHENTICATE PLAIN`.
-3. On `AUTHENTICATE +`, `prtcl_AUTHENTICATE` ([line 3828](../src/rudechat4/rude_client.py#L3828)) sends the base64 of `username\0username\0password`. It uses the SASL username for both the authorization and authentication identities. It does not split long payloads into 400 byte pieces.
-4. On `903`, `prtcl_903` shows "SASL authentication successful." and sends `CAP END`.
-5. `900` sets `logged_in`. Joining happens when `903`, `900`, `005` and the MOTD have all been seen, or at `376` if `903` already arrived.
+1. On `CAP LS`, the client collects every capability. A multi-line list (`CAP * LS * :...`) is read to its last line. The `sasl=` value, if there is one, gives the mechanisms the server accepts. `CAP NEW` and numeric 908 update that list. Then the client sends `CAP REQ :sasl` along with the other capability requests.
+2. On `CAP ACK` containing `sasl`, `sasl_start` builds the list of mechanisms to try (`rude_sasl.build_candidates`) from `sasl_mechanism`, the server's list, and whether a password and a loaded client certificate exist. It sends `AUTHENTICATE <mechanism>` for the first one.
+3. Each `AUTHENTICATE` line from the server goes to a `ChallengeReader`, which joins 400 character pieces and decodes them. A complete challenge goes to the mechanism's `respond`, and the answer is sent back in pieces of at most 400 characters, with a closing `+` when needed (`rude_sasl.encode_authenticate`). `prtcl_AUTHENTICATE` does this.
+4. PLAIN answers with the base64 of `username\0username\0password`. EXTERNAL answers with `+`. SCRAM does three steps (client first, client final, then an empty answer to the server's signature) and checks the server's signature. Any local error sends `AUTHENTICATE *` and stops SASL.
+5. On `903`, `prtcl_903` logs "SASL authentication successful with <mechanism>." to `RudeChat4.log` and sends `CAP END`. `907` counts as success. `900` sets `logged_in`. Joining happens when `903`, `900`, `005` and the MOTD have all been seen, or at `376` if `903` already arrived.
+6. On `904`, `905` or `906`, `sasl_try_next` starts the next mechanism if the server hadn't started the exchange yet, or if the failed mechanism used no password (EXTERNAL). Otherwise SASL ends, the client prints the failure and sends `CAP END`. If no mechanism can be started at all, `sasl_give_up` sends `CAP END` and the welcome loop treats SASL as finished.
 
 If the server answers `CAP NAK` for `sasl`, the client sets `sasl_enabled` to false and sends `CAP END`.
 
-Only the PLAIN mechanism is implemented. The client ignores any `sasl=` value in the `CAP LS` list.
+The mechanisms are PLAIN, EXTERNAL, SCRAM-SHA-1, SCRAM-SHA-256 and SCRAM-SHA-512 (no channel binding). `AUTHENTICATE` payloads and the `PASS` line are replaced with `<hidden>` in the debug log.
 
 ### NickServ
 

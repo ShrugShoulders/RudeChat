@@ -101,6 +101,9 @@ class RudeConfigGui(QScrollArea):
     # Option kinds and their allowed ranges. Kinds not listed here are plain text.
     NUMBER_RANGES = {'port': (1, 65535), 'minutes': (1, 1440)}
 
+    # Options of kind 'choice' and the values the drop-down lists. Subclasses fill it in.
+    CHOICES = {}
+
     def field_groups(self):
         """Return (title, section, options) tuples in display order. Subclasses may regroup."""
         return [(section.title(), section, self.config.options(section)) for section in self.config.sections()]
@@ -185,6 +188,14 @@ class RudeConfigGui(QScrollArea):
                         entry = RudeColorOption(section_frame)
                         entry.setText(value)
 
+                    case 'choice':
+                        entry = QComboBox(section_frame)
+                        choices = list(self.CHOICES.get(option, ()))
+                        if value not in choices:
+                            choices.append(value)  # Keep a value this editor doesn't list, so saving never drops it.
+                        entry.addItems(choices)
+                        entry.setCurrentText(value)
+
                     case 'channels':
                         entry = QPushButton(section_frame, text='Edit Channels...')
                         entry.clicked.connect(lambda _=False, o=option: self.expand_channels_list(o))
@@ -261,6 +272,8 @@ class RudeConfigGui(QScrollArea):
                         value = str(entry.isChecked())
                     case 'channels':
                         value = self.channel_values.get(option, '')
+                    case 'choice':
+                        value = entry.currentText()
                     case 'color':
                         value = entry.text().strip()
                         if not QColor(value).isValid():

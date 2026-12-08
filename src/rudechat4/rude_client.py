@@ -9,6 +9,7 @@ from rudechat4.Client.rude_auto_away import AutoAway
 from rudechat4.Client.rude_friends import RudeFriends
 from rudechat4.Client.rude_mock import RudeMock
 from rudechat4.Client.rude_pronouns import replace_pronouns
+from rudechat4.Client import rude_sasl
 
 from rudechat4.Util.rude_logger import configure_logging, enable_debug_logging
 from rudechat4.Util.server_defaults import layered_server_config, server_default
@@ -117,6 +118,8 @@ class RudeChatClient:
         self.time_zone = get_localzone()
         configure_logging()
         self.friends = RudeFriends()
+        self.sasl_cert_loaded = False
+        self.sasl_reset()
 
     _MISSING = object()
 
@@ -133,6 +136,9 @@ class RudeChatClient:
         ('sasl_enabled', 'sasl_enabled', 'bool', _MISSING),
         ('sasl_username', 'sasl_username', 'str', None),
         ('sasl_password', 'sasl_password', 'str', None),
+        ('sasl_mechanism', 'sasl_mechanism', 'str', 'auto'),
+        ('sasl_cert', 'sasl_cert', 'str', ''),
+        ('sasl_key', 'sasl_key', 'str', ''),
         ('server_name', 'server_name', 'str', None),
         ('znc_connection', 'znc_connection', 'bool', _MISSING),
         ('znc_password', 'znc_password', 'str', None),
@@ -387,6 +393,7 @@ class RudeChatClient:
     async def connect_to_server(self, config_file):
         TIMEOUT = 256  # seconds
         self.show_text(f'Connecting to server: {self.server}:{self.port}\n')
+        self.sasl_cert_loaded = False
 
         # Close this client's previous socket (if any) before opening a new one.
         await self.close_connection()
@@ -404,6 +411,7 @@ class RudeChatClient:
                         context = ssl.create_default_context(ssl.Purpose.SERVER_AUTH)
                     context.check_hostname = True
                     context.verify_mode = ssl.CERT_REQUIRED
+                    self.load_sasl_client_cert(context)
                     self.reader, self.writer = await asyncio.wait_for(
                         asyncio.open_connection(self.server, self.port, ssl=context),
                         timeout=TIMEOUT
@@ -412,6 +420,7 @@ class RudeChatClient:
                     context = ssl.create_default_context()
                     context.check_hostname = False
                     context.verify_mode = ssl.CERT_NONE
+                    self.load_sasl_client_cert(context)
                     self.reader, self.writer = await asyncio.wait_for(
                         asyncio.open_connection(self.server, self.port, ssl=context),
                         timeout=TIMEOUT
@@ -437,6 +446,7 @@ class RudeChatClient:
 
     async def send_initial_commands(self):
         self.show_text(f'Sent client registration commands.\n')
+        self.sasl_reset()
 
         # Start capability negotiation
         await self.send_message('CAP LS 302')
@@ -590,7 +600,7 @@ class RudeChatClient:
         def auth_done():
             """True once SASL or NickServ has finished, failed, or isn't in use."""
             if self.sasl_enabled:
-                return sasl_authenticated or sasl_failed
+                return sasl_authenticated or sasl_failed or self.sasl_gave_up
             if self.use_nickserv_auth:
                 if logged_in or nickserv_done:
                     return True
@@ -672,12 +682,21 @@ class RudeChatClient:
                                     if self.znc_connection and logged_in and got_005 and motd_received:
                                         await finish()
                                         return
-                                case "904" | "905" | "906":
-                                    # SASL failed. Without CAP END the server never finishes registration.
-                                    sasl_failed = True
-                                    self.show_text(f"SASL authentication failed ({tokens.command}).\n")
+                                case "907":
+                                    self.show_text("The server says you are already authenticated.\n")
+                                    sasl_authenticated = True
                                     if self.sasl_enabled:
                                         await self.send_message("CAP END")
+                                case "908":
+                                    self.sasl_update_server_mechs(tokens)
+                                case "904" | "905" | "906":
+                                    if not await self.sasl_try_next(tokens):
+                                        # SASL failed. Without CAP END the server never finishes registration.
+                                        sasl_failed = True
+                                        reason = tokens.params[-1] if len(tokens.params) > 1 else ""
+                                        self.show_text(f"SASL authentication failed ({tokens.command}). {reason}\n")
+                                        if self.sasl_enabled:
+                                            await self.send_message("CAP END")
                                 case "001":
                                     self.is_connected = True
                                     if self.znc_connection:
@@ -844,7 +863,9 @@ class RudeChatClient:
         """
         try:
             if self.log_on:
-                logging.debug(f"Attempting to send message: {message}")
+                logged = 'AUTHENTICATE <hidden>' if message.startswith('AUTHENTICATE ') and message[13:] not in rude_sasl.PREFERENCE else message
+                logged = 'PASS <hidden>' if message.startswith('PASS ') else logged
+                logging.debug(f"Attempting to send message: {logged}")
             if self.writer is None:
                 logging.warning("send_message called, but self.writer is not set.")
                 return False
@@ -4212,15 +4233,129 @@ class RudeChatClient:
         except Exception as e:
             logging.error(f"Error in handle_account_message: {e}")
 
+    def sasl_reset(self):
+        """Forget the SASL state of the last connection. Called for every new connection."""
+        self.sasl_server_mechs = None   # What the server offers, or None while unknown.
+        self.sasl_candidates = []       # Mechanisms still to try, best first.
+        self.sasl_mech = None           # The exchange in progress.
+        self.sasl_reader = rude_sasl.ChallengeReader()
+        self.sasl_challenged = False    # The server answered the current mechanism with a challenge.
+        self.sasl_started = False
+        self.sasl_stop = False          # A local error ended the exchange. Do not try another mechanism.
+        self.sasl_gave_up = False       # No mechanism could be started.
+
+    def load_sasl_client_cert(self, context):
+        """Present the SASL client certificate during the TLS handshake, when one is configured."""
+        self.sasl_cert_loaded = False
+        cert = (self.sasl_cert or '').strip()
+        if not self.sasl_enabled or not cert:
+            return
+        cert = os.path.expanduser(cert)
+        key = os.path.expanduser((self.sasl_key or '').strip()) or None
+        try:
+            # An encrypted key would make OpenSSL ask for a passphrase on the terminal. Refuse instead.
+            context.load_cert_chain(cert, key, password=lambda: b'')
+            self.sasl_cert_loaded = True
+        except (OSError, ssl.SSLError, ValueError) as e:
+            self.show_text(f"Could not load the SASL client certificate ({type(e).__name__}). It must be a PEM file without a passphrase.\n")
+            logging.error(f"Could not load the SASL client certificate: {type(e).__name__}")
+
+    def sasl_read_cap_list(self, text):
+        """Remember the mechanisms a ``sasl=`` capability value lists."""
+        for cap in text.split():
+            if cap.lower().startswith('sasl='):
+                self.sasl_server_mechs = rude_sasl.parse_mechanisms(cap[5:])
+
+    def sasl_update_server_mechs(self, tokens):
+        """Numeric 908 lists what the server accepts. Drop candidates it does not offer."""
+        if len(tokens.params) < 2:
+            return
+        mechs = rude_sasl.parse_mechanisms(tokens.params[1])
+        if mechs:
+            self.sasl_server_mechs = mechs
+            self.sasl_candidates = [name for name in self.sasl_candidates if name in mechs]
+            logging.info(f"{self.server_name}: The server accepts these SASL mechanisms: {', '.join(mechs)}")
+
+    async def sasl_start(self):
+        """Pick the mechanisms to try once the server has accepted the sasl capability."""
+        if self.sasl_started:
+            return
+        self.sasl_started = True
+        names, reason = rude_sasl.build_candidates(
+            self.sasl_mechanism, self.sasl_server_mechs,
+            have_cert=self.sasl_cert_loaded,
+            have_password=bool(self.sasl_username and self.sasl_password))
+        if not names:
+            logging.warning(f"{self.server_name}: SASL was not started: {reason}")
+            await self.sasl_give_up()
+            return
+        self.sasl_candidates = names
+        if not await self.sasl_start_next():
+            await self.sasl_give_up()
+
+    async def sasl_start_next(self):
+        """Send AUTHENTICATE for the next mechanism that can be built. Returns False when none is left."""
+        while self.sasl_candidates:
+            name = self.sasl_candidates.pop(0)
+            try:
+                mech = rude_sasl.create_mechanism(name, self.sasl_username or '', self.sasl_password or '')
+            except rude_sasl.SaslError as e:
+                logging.warning(f"{self.server_name}: SASL {name} skipped: {e}")
+                continue
+            if name == 'PLAIN' and not self.ssl_enabled:
+                self.show_text("Warning: SASL PLAIN over a connection without TLS sends your password in the clear.\n")
+            self.sasl_mech = mech
+            self.sasl_challenged = False
+            self.sasl_reader.reset()
+            logging.info(f"{self.server_name}: Trying SASL mechanism {name}.")
+            await self.send_message(f"AUTHENTICATE {name}")
+            return True
+        return False
+
+    async def sasl_give_up(self):
+        """End negotiation without authenticating, so the server can finish registration."""
+        self.sasl_gave_up = True
+        self.sasl_mech = None
+        await self.send_message("CAP END")
+
+    async def sasl_try_next(self, tokens):
+        """Handle 904, 905 or 906. Returns True when another mechanism was started.
+
+        A mechanism that checks a password is not followed by another one once the server has
+        started its exchange, because the failure may be a wrong password and a second try
+        counts as a second failed login.
+        """
+        failed = self.sasl_mech
+        self.sasl_mech = None
+        self.sasl_reader.reset()
+        if failed is None or not self.sasl_enabled or self.sasl_stop or tokens.command == "905":
+            return False
+        if self.sasl_challenged and failed.password_based:
+            return False
+        return await self.sasl_start_next()
+
     async def prtcl_AUTHENTICATE(self, tokens): 
         """Handle SASL authentication"""
         if not self.sasl_enabled:
             self.show_text(f"SASL is not enabled.\n")
             return  # Skip SASL if it's not enabled
-        if tokens.params[0] == '+':
-            auth_string = f"{self.sasl_username}\0{self.sasl_username}\0{self.sasl_password}"
-            encoded_auth_string = base64.b64encode(auth_string.encode()).decode()
-            await self.send_message(f"AUTHENTICATE {encoded_auth_string}")
+        if self.sasl_mech is None or not tokens.params:
+            return
+        try:
+            challenge = self.sasl_reader.feed(tokens.params[0])
+            if challenge is None:
+                return  # More pieces of this challenge are coming.
+            self.sasl_challenged = True
+            payload = self.sasl_mech.respond(challenge)
+            for line in rude_sasl.encode_authenticate(payload):
+                await self.send_message(f"AUTHENTICATE {line}")
+        except rude_sasl.SaslError as e:
+            # Stop here: a bad server signature or nonce must not be retried with another mechanism.
+            self.show_text(f"SASL {self.sasl_mech.name} stopped: {e}\n")
+            logging.error(f"SASL {self.sasl_mech.name} stopped: {e}")
+            self.sasl_stop = True
+            self.sasl_reader.reset()
+            await self.send_message("AUTHENTICATE *")
 
     def prtcl_AWAY(self, tokens):
         """Handle going away"""
@@ -4256,6 +4391,9 @@ class RudeChatClient:
     async def prtcl_CAP(self, tokens):
         """Handle CAPability negotiations"""
         if "LS" in tokens.params:
+            self.sasl_read_cap_list(tokens.params[-1])
+            if len(tokens.params) >= 4 and tokens.params[2] == '*':
+                return  # A multi-line list. Ask for capabilities after its last line.
             await self.send_message('CAP REQ :away-notify')
             await self.send_message('CAP REQ :account-notify')
             await self.send_message('CAP REQ :extended-join')
@@ -4292,7 +4430,7 @@ class RudeChatClient:
                     data = f"{self.server_name}: Server acknowledged SASL capability.\n"
                     self.show_text(f"\n{self.server_name}: Server acknowledged SASL capability.\n", store=False)
                     self.add_server_message(data)
-                    await self.send_message("AUTHENTICATE PLAIN")
+                    await self.sasl_start()
 
                 if not self.sasl_enabled:
                     await self.send_message("CAP END")
@@ -4331,6 +4469,7 @@ class RudeChatClient:
 
         elif "NEW" in tokens.params:
             try:
+                self.sasl_read_cap_list(tokens.params[-1])
                 if self.znc_connection:
                     if "away-notify" in tokens.params and not self.away_notify:
                         await self.send_message('CAP REQ :away-notify')
@@ -5159,7 +5298,9 @@ class RudeChatClient:
         if not self.sasl_enabled:
             self.show_text(f"SASL is not enabled.\n")
             return  # Skip SASL if it's not enabled
-        self.show_text(f"SASL authentication successful.\n")
+        name = f" with {self.sasl_mech.name}" if self.sasl_mech else ""
+        self.sasl_mech = None
+        logging.info(f"{self.server_name}: SASL authentication successful{name}.")
         await self.send_message("CAP END")
 
     async def m_prtcl_BadChannelName(self, tokens):

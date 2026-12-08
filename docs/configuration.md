@@ -44,9 +44,12 @@ All keys live in the `[IRC]` section. `RudeChatClient.read_config` (`rude_client
 | --- | --- | --- | --- | --- | --- |
 | `use_nickserv_auth` | bool | `False` | Send `IDENTIFY` to NickServ after the MOTD. | `rude_client.py:81` | No |
 | `nickserv_password` | string | required when `use_nickserv_auth` is true, otherwise ignored | NickServ password. | `rude_client.py:82` | No |
-| `sasl_enabled` | bool | `False` | Request the `sasl` capability and authenticate with SASL PLAIN. | `rude_client.py:86` | No |
+| `sasl_enabled` | bool | `False` | Request the `sasl` capability and authenticate with SASL. See [SASL setup](#sasl-setup). | `rude_client.py:86` | No |
 | `sasl_username` | string | `None` | SASL account name. The client sends it as both the authorisation and authentication identity. | `rude_client.py:87`, used at `:3834` | No |
 | `sasl_password` | string | `None` | SASL password. | `rude_client.py:88` | No |
+| `sasl_mechanism` | string | `auto` | `auto`, `PLAIN`, `EXTERNAL`, `SCRAM-SHA-1`, `SCRAM-SHA-256` or `SCRAM-SHA-512`. The editor shows a drop-down. | `rude_client.py` (`_STARTUP_SETTINGS`) | No |
+| `sasl_cert` | string | empty | PEM client certificate for `EXTERNAL`. Also holds the key when `sasl_key` is empty. | `rude_client.py` (`load_sasl_client_cert`) | No |
+| `sasl_key` | string | empty | PEM private key file, when it isn't in `sasl_cert`. No passphrase. | `rude_client.py` (`load_sasl_client_cert`) | No |
 | `znc_connection` | bool | `False` | Treat the server as a ZNC bouncer. | `rude_client.py:90` | No |
 | `znc_user` | string | `None` | Sent as the `NICK` and `USER` name when `znc_connection` is true. | `rude_client.py:93`, used at `:334` | No |
 | `znc_password` | string | `None` | Sent as `PASS <value>` right after the socket opens when `znc_connection` is true. | `rude_client.py:91`, used at `:321` | No |
@@ -156,13 +159,15 @@ When the file is missing entirely, every key takes the default from `read_config
 
 ## SASL setup
 
-1. Set `sasl_enabled = True`, `sasl_username` and `sasl_password`. Leave `use_nickserv_auth` off. If both are on, the NickServ branch is skipped when SASL is enabled.
-2. The client sends `CAP LS 302` when it connects. On the `LS` reply it requests `away-notify`, `account-notify`, `extended-join` and, if SASL is on, `sasl` (`prtcl_CAP`, `rude_client.py:3869`).
-3. When the server acknowledges `sasl`, the client sends `AUTHENTICATE PLAIN`. When the server replies `AUTHENTICATE +`, the client sends the base64 of `username\0username\0password` (`prtcl_AUTHENTICATE`, line 3828).
-4. On numeric 903 the client prints "SASL authentication successful" and sends `CAP END`. It then auto-joins after the MOTD (numeric 376) if `use_auto_join` is on.
-5. On numeric 904 the handler calls `bprtcl_to_client()` without its required `tokens` argument (`rude_client.py:511`). That looks like a bug, so a failed login probably raises a `TypeError` instead of showing a clean message. I didn't run it to confirm. The code also never sends `CAP END` after a 904.
+1. Set `sasl_enabled = True`, `sasl_username` and `sasl_password`. Leave `use_nickserv_auth` off. If both are on, the NickServ branch is skipped when SASL is enabled. Ticking SASL in the server editor also unticks `znc_connection`.
+2. Pick a mechanism with `sasl_mechanism`. The default `auto` tries the strongest one both sides support, in this order: `EXTERNAL` (only when a certificate is set), `SCRAM-SHA-512`, `SCRAM-SHA-256`, `SCRAM-SHA-1`, `PLAIN`. A fixed value (`PLAIN`, `EXTERNAL` or one of the SCRAM names) tries only that one. The client reads the server's list from the `sasl=` value of `CAP LS`, and from numeric 908 if the server sends one. A fixed mechanism the server doesn't list isn't tried, and the chat view says why.
+3. For `EXTERNAL`, set `sasl_cert` to a PEM file. Set `sasl_key` as well when the key is in a separate file. The key must have no passphrase, and `ssl_enabled` must be on. The client presents the certificate during the TLS handshake, and the server has to know its fingerprint for your account. A leading `~` in the path is expanded.
+4. If the server rejects a mechanism before it starts the exchange (it doesn't support it), the client tries the next one. After a server has started a password exchange, a failure stops SASL, because it may be a wrong password and a second try counts as a second failed login. A failed `EXTERNAL` still falls back to the next mechanism, since no password was involved.
+5. On numeric 903 the client sends `CAP END` and writes "SASL authentication successful with <mechanism>" to `RudeChat4.log`. The same log records each mechanism it tries ("Trying SASL mechanism ..."), the server's list from numeric 908, and "SASL was not started" or "skipped" reasons. The chat view shows only failures, warnings and certificate errors. If every mechanism fails, it prints the failure and still sends `CAP END` so registration can finish.
 
-Only SASL PLAIN is implemented. There's no EXTERNAL or SCRAM support.
+`PLAIN` over a connection without TLS sends the password in the clear, and the client says so when it happens. The SCRAM mechanisms don't send the password, and the client checks the server's proof, but `.rudeserver` still stores `sasl_password` in plain text. A client certificate's private key is also a credential, so keep it readable by your account only.
+
+Not implemented: `ECDSA-NIST256P-CHALLENGE`, `SCRAM-SHA-256-PLUS` and the other channel-binding variants, and `OAUTHBEARER`. The mechanisms live in [`Client/rude_sasl.py`](../src/rudechat4/Client/rude_sasl.py).
 
 ## NickServ setup
 
@@ -213,6 +218,6 @@ Both windows call a close callback after saving. The callback waits 100 ms, relo
 1. Each client is reloaded with `reload_config` from the file it was loaded from, whatever that file is called. Keys that reload: `auto_join_channels` (and new channels are joined), `mention_note_color`, `activity_note_color`, `use_time_stamp`, `show_hostmask`, `show_join_part_quit_nick`, `use_beep_noise`, `auto_whois`, `custom_sounds`, `use_logging`, `use_irc_colors`, `replace_pronouns`, `display_user_modes`, `send_ctcp_response`, `green_text`, `use_auto_away`, `auto_join_invite`, `use_emojis`, `log_on` and `auto_away_minutes`.
 2. `new_server_config_connect` looks for `.rudeserver` files that no client was loaded from and starts a new client for each. That's how a new server connects without a restart. A new client still respects `auto_connect_to_networks`. A file is never loaded twice, and a file whose `server_name` is already taken (ignoring case) is skipped with a message in the chat view, so give each file its own `server_name`. A file that failed to load or was skipped isn't retried until it is edited; `/connect <name>` tries it again at once.
 
-**Needs a restart or a reconnect:** `server`, `port`, `ssl_enabled`, `ignore_cert`, `nickname`, `server_name`, `use_nickserv_auth`, `nickserv_password`, `sasl_*`, `znc_*`, `use_auto_join`, `auto_rejoin` and `auto_connect_to_networks`. `reload_config` doesn't touch them.
+**Needs a restart of RudeChat:** `server`, `port`, `ssl_enabled`, `ignore_cert`, `nickname`, `server_name`, `use_nickserv_auth`, `nickserv_password`, `sasl_*`, `znc_*`, `use_auto_join`, `auto_rejoin` and `auto_connect_to_networks`. `reload_config` doesn't touch them, and `/disconnect` followed by `/connect` doesn't re-read the file either. The client reads it once, when RudeChat starts.
 
 If you edit a file by hand in a text editor, nothing watches the file. Open the server editor and press Apply (even without changes) to trigger the reload, or restart the app. Applying rewrites the file, so it also strips your comments.
