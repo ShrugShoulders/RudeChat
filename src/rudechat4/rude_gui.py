@@ -1086,7 +1086,7 @@ class RudeGui(QWidget):
 
     def update_users_label(self):
         try:
-            if self.irc_client.server_name in self.irc_client.away_servers:
+            if self.irc_client.is_away:
                 away_text = f"You're Away"
                 self.user_selector_label.setText(away_text)
                 self.user_selector_label.setStyleSheet("color: red;")
@@ -1099,9 +1099,6 @@ class RudeGui(QWidget):
                 back_text = f"Users ({user_num})"
                 self.user_selector_label.setText(back_text)
                 self.user_selector_label.setStyleSheet(f"color: {self.window_fg};")
-
-                if self.irc_client.server_name in self.irc_client.away_servers:
-                    self.irc_client.away_servers.remove(self.irc_client.server_name)
 
         except AttributeError as e:
             logging.error(f"AttributeError in update_users_label: {e}")
@@ -1235,8 +1232,8 @@ class RudeGui(QWidget):
             self.user_info_window.setWindowTitle(f"User Info - {usr}")
 
             # Retrieve WHO data if it exists
-            if usr in self.irc_client.who_user_data:
-                who_info = self.irc_client.who_user_data[usr]
+            who_info = self.irc_client.user_details(usr)
+            if who_info:
                 self.user_info_ui.set_user_data(who_info)
 
             # Show the user data window

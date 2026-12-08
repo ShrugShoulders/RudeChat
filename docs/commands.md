@@ -9,14 +9,17 @@ Anything that doesn't start with `/` is sent as a message to the current channel
 | Command | Purpose |
 | --- | --- |
 | `/join <channel>` | Join a channel and request its user list |
-| `/part <channel>` | Leave a channel |
+| `/part <channel> [reason]` | Leave a channel |
 | `/detach <channel>` | Detach from a channel |
 | `/list` | Send `LIST` and open the channel list window |
 | `/sw <channel>` | Return a popped-out channel to the main window. It reports an error if you aren't in the channel or it isn't popped out |
 | `/names` | Refresh the user list for the current channel |
-| `/topic` | Request the topic for the current channel |
-| `/mode <mode> [channel]` | Set a mode for yourself, optionally in a specific channel |
+| `/topic [new topic]` | Request the topic for the current channel, or set it when you give text |
+| `/mode <channel> [+\|-]<flags> [target]` | Set a mode, for example `/mode #channel +o nickname` |
 | `/banlist` | Show the ban list for the channel |
+| `/invitelist [channel]` | Show the invite exception list (`+I`). The channel defaults to the current one. |
+| `/exceptlist [channel]` | Show the ban exception list (`+e`) |
+| `/quietlist [channel]` | Show the quiet list (`+q`). Servers that use `q` for channel owners don't have this list. |
 | `/kick <user> <channel> [message]` | Kick a user |
 | `/invite <user> <channel>` | Invite a user to a channel |
 | `/clear` | Clear the chat window and remove the saved messages for the current channel |
@@ -26,7 +29,7 @@ Anything that doesn't start with `/` is sent as a message to the current channel
 | Command | Purpose |
 | --- | --- |
 | `/msg <nickname> [message]` | Send a private message |
-| `/query <nickname>` | Open a DM with a user |
+| `/query <nickname> [message]` | Open a DM with a user, and send the message if you give one |
 | `/cq <nickname>` | Close a DM with a user |
 | `/me <action text>` | Send an action to the current channel |
 | `/notice <target> [message]` | Send a notice to a user or channel |
@@ -40,7 +43,7 @@ Anything that doesn't start with `/` is sent as a message to the current channel
 | Command | Purpose |
 | --- | --- |
 | `/whois <nickname>` | Show information about a user |
-| `/who <mask>` | List users matching a mask |
+| `/who [channel or mask]` | List users in a channel or matching a mask |
 | `/nick <new nickname>` | Change your nickname |
 | `/away [message]`, `/back` | Set or clear away status |
 | `/watch +nick`, `/watch -nick` | Add or remove a nickname from the watch list |
@@ -52,8 +55,8 @@ Anything that doesn't start with `/` is sent as a message to the current channel
 | Command | Purpose |
 | --- | --- |
 | `/connect <server_name>` | Connect to a configured server |
-| `/disconnect <server_name>` | Disconnect from one server. Without a name it prints "Please Enter a Server Name", even though `/help` says it disconnects all servers |
-| `/quit` | Close the connection and the client |
+| `/disconnect <server_name>` | Disconnect from one server. Without a name it prints "Please Enter a Server Name". |
+| `/quit [message]` | Close the connection and the client, with an optional quit message |
 | `/quote <IRC command>` | Send a raw IRC line, for example `/quote MODE #chan +m` |
 
 ## Fun and utilities
@@ -71,5 +74,5 @@ Anything that doesn't start with `/` is sent as a message to the current channel
 
 1. Add a `case "yourcommand":` to `command_parser`.
 2. Put longer logic in a `cmd_yourcommand` method so the match block stays short.
-3. Add a line to `display_help`.
+3. Add a line to `help_categories`, which `display_help` shows. `tests/test_capabilities.py` fails if a command in `_run_command` has no `/help` line, or if `/help` lists a command the parser lacks.
 4. Add the command to this page.

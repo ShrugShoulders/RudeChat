@@ -10,6 +10,7 @@ from rudechat4.Client.rude_friends import RudeFriends
 from rudechat4.Client.rude_mock import RudeMock
 from rudechat4.Client.rude_pronouns import replace_pronouns
 from rudechat4.Client import rude_sasl
+from rudechat4.Client import rude_ircutil
 
 from rudechat4.Util.rude_logger import configure_logging, enable_debug_logging
 from rudechat4.Util.server_defaults import layered_server_config, server_default
@@ -78,7 +79,6 @@ class RudeChatClient:
         self.mode_values = []
         self.dm_list = []
         self.cap_who_for_chan = []
-        self.away_servers = []
         self.ping_threads = []
         self.chanmodes = {'list': ['e', 'I', 'b', 'q'], 'parameter': ['k'], 'setting': ['f', 'l', 'j'], 'no_parameter': ['C', 'F', 'L', 'M', 'P', 'Q', 'R', 'S', 'T', 'c', 'g', 'i', 'm', 'n', 'p', 'r', 's', 't', 'u', 'z']}
         self.away_users_dict = {}
@@ -89,6 +89,7 @@ class RudeChatClient:
         self.mode_to_symbol = {'o': '@', 'v': '+'}
         self.whois_data = {}
         self.who_user_data = {}
+        self.user_hostmasks = {}  # nickname -> (username, host), from names, JOIN, messages and NICK
         self.highlighted_channels = {}
         self.mentions = {}
         self.ASCII_ART_MACROS = {}
@@ -119,6 +120,7 @@ class RudeChatClient:
         configure_logging()
         self.friends = RudeFriends()
         self.sasl_cert_loaded = False
+        self.cap_reset()
         self.sasl_reset()
 
     _MISSING = object()
@@ -330,6 +332,11 @@ class RudeChatClient:
         if self.nickname in self.away_users_dict:
             del self.away_users_dict[self.nickname]
 
+    @property
+    def is_away(self):
+        """True while our own nickname is marked away. The away list is the only record of it."""
+        return self.nickname in self.away_users_dict
+
     def away_clean(self):
         if self.nickname in self.away_users_dict:
             del self.away_users_dict[self.nickname]
@@ -446,6 +453,7 @@ class RudeChatClient:
 
     async def send_initial_commands(self):
         self.show_text(f'Sent client registration commands.\n')
+        self.cap_reset()
         self.sasl_reset()
 
         # Start capability negotiation
@@ -720,7 +728,7 @@ class RudeChatClient:
                                 case "251" | "252" | "253" | "254" | "255" | "265":
                                     self.server_message_handler(tokens)
                                     reset_timer("")
-                                case "311" | "312" | "313" | "317" | "319" | "301" | "671" | "338" | "318" | "330":
+                                case "311" | "312" | "313" | "317" | "319" | "301" | "671" | "338" | "318" | "330" | "310" | "320" | "335" | "275" | "276":
                                     await self.bprtcl_whois_replies(tokens)
                                     reset_timer("")
                                 case "PART": self.prtcl_PART(tokens)
@@ -775,6 +783,9 @@ class RudeChatClient:
                                 case "250": self.bprtcl_to_client(tokens)
                                 case "266": self.bprtcl_to_client(tokens)
                                 case "433": await self.handle_nickname_conflict(tokens)
+                                case "436" | "437" if len(tokens.params) > 1 and not tokens.params[1].startswith(tuple(self.chantypes)):
+                                    # Nick collision, or the nickname is temporarily unavailable. Pick another one.
+                                    await self.handle_nickname_conflict(tokens)
                                 case "372":
                                     if self.znc_connection:
                                         reset_timer("")
@@ -812,6 +823,8 @@ class RudeChatClient:
                                 case _:
                                     if self.log_on:
                                         logging.error(f"Unhandled Token command in _await_welcome_message: {tokens.command}. Token: {tokens}")
+                                    if self._is_error_numeric(tokens.command):
+                                        self.prtcl_unhandled(tokens, line)
                                     self.gui.scroll_on_channel_click()
                         except OSError:
                             raise  # Lost connection. Let wait_for_welcome and the caller deal with it.
@@ -1158,6 +1171,7 @@ class RudeChatClient:
         self.who_for_chan_complete = False
         self.whois_gathering_complete = False
         self.who_user_data.clear()
+        self.user_hostmasks.clear()
         self.away_users_dict.clear()
         self.current_channel = ''
 
@@ -1276,9 +1290,6 @@ class RudeChatClient:
 
                 if user_away and self.nickname not in self.away_users_dict:
                     self.away_users_dict[self.nickname] = f"Auto Away @ {date_time_now}"
-
-                    if self.server_name not in self.away_servers:
-                        self.away_servers.append(self.server_name)
 
                     self.gui.highlight_away_users()
                     await self.send_message(f"AWAY :Auto Away @ {date_time_now}")
@@ -1511,7 +1522,7 @@ class RudeChatClient:
 
     async def handle_ctcp(self, tokens):
         try:
-            timestamp = datetime.now().strftime('[%H:%M:%S] ')
+            timestamp = self.message_time(tokens).strftime('[%H:%M:%S] ')
             sender = tokens.hostmask.nickname
             target = tokens.params[0]
             message = tokens.params[1]
@@ -1969,7 +1980,7 @@ class RudeChatClient:
         return False
 
     def is_direct_message(self, target):
-        return target == self.nickname
+        return self.casefold(target) == self.casefold(self.nickname)
 
     async def get_away_user_whois(self, target):
         if target not in self.whois_executed:
@@ -2639,13 +2650,17 @@ class RudeChatClient:
                     continue
                 try:
                     match tokens.command:
-                        case "ERROR" | "250" | "266" | "305" | "306" | "367" | "368" | "391" | "431" | "461" | "477": self.bprtcl_to_client(tokens)
+                        case "ERROR" | "250" | "266" | "305" | "306" | "346" | "347" | "348" | "349" | "367" | "368" | "391" | "431" | "461" | "477" | "728" | "729": self.bprtcl_to_client(tokens)
                         case "KILL" | "WALLOPS" | "263" | "307" | "324" | "328" | "329" | "341" | "378" | "379" | "396" | "403" | "404" | "432" | "442" | "443" | "464" | "472" | "482" | "487" | "716" | "900": await self.bprtcl_to_server(tokens)
-                        case "301" | "311" | "312" | "313" | "317" | "318" | "319" | "330" | "338" | "671": await self.bprtcl_whois_replies(tokens)
+                        case "301" | "310" | "311" | "312" | "313" | "317" | "318" | "319" | "320" | "330" | "335" | "338" | "275" | "276" | "671": await self.bprtcl_whois_replies(tokens)
+                        case "FAIL" | "WARN" | "NOTE": self.prtcl_standard_reply(tokens)
+                        case "TAGMSG" | "BATCH": pass  # Only sent after message-tags or batch is enabled, which the client does not do.
                         case "315" | "352" | "354": await self.bprtcl_who_replies(tokens)
                         case "ACCOUNT": self.prtcl_ACCOUNT(tokens)
                         case "AWAY": self.prtcl_AWAY(tokens)
                         case "CAP": await self.prtcl_CAP(tokens)
+                        case "CHGHOST": self.prtcl_CHGHOST(tokens)
+                        case "SETNAME": self.prtcl_SETNAME(tokens)
                         case "INVITE": await self.prtcl_INVITE(tokens)
                         case "JOIN": self.prtcl_JOIN(tokens)
                         case "KICK": await self.prtcl_KICK(tokens)
@@ -2668,7 +2683,7 @@ class RudeChatClient:
                             except Exception as e:
                                 logging.error(f"Error updating channel_window.update_channel_info: {e}")
                         case "323":  await self.prtcl_323()
-                        case "332" | "333" | "TOPIC": self.bprtcl_topic(tokens)
+                        case "331" | "332" | "333" | "TOPIC": self.bprtcl_topic(tokens)
                         case "353": self.prtcl_353(tokens)
                         case "366": self.prtcl_366(tokens)
                         case "372": self.prtcl_372(tokens)
@@ -2684,10 +2699,45 @@ class RudeChatClient:
                                 logging.error(f"Unhandled Token command in handle_incoming_message: {tokens.command}.")
                                 logging.error(f"Unhandled Token in handle_incoming_message: {tokens}")
                                 logging.error(f"Unhandled Line in handle_incoming_message: {line}")
-                            if line.startswith(f":{self.server}"):
-                                self.handle_server_message(line)
+                            self.prtcl_unhandled(tokens, line)
                 except Exception as e:
                     logging.error(f"Unhandled General Error in message handling: {e}")
+
+    # SASL numerics outside 400-599 that report a failure.
+    _ERROR_NUMERICS = frozenset({"902", "904", "905", "906"})
+
+    @staticmethod
+    def _is_numeric(command):
+        return len(command) == 3 and command.isdigit()
+
+    @classmethod
+    def _is_error_numeric(cls, command):
+        return cls._is_numeric(command) and (400 <= int(command) <= 599 or command in cls._ERROR_NUMERICS)
+
+    def prtcl_unhandled(self, tokens, line):
+        """Show a server line that has no handler, so it is never dropped silently.
+
+        Numerics go to the chat (errors) or the server window (the rest). Other commands from a
+        server (a source without a '!') go to the server window as raw text. The source is read
+        from the line itself, because servers often send from a different name than the one
+        in the config, such as a node of the network.
+        """
+        command = tokens.command
+        if self.log_on:
+            logging.warning(f"Unhandled line from {self.server_name}: {line}")
+
+        if self._is_numeric(command):
+            params = tokens.params[1:]  # The first parameter is our own nickname.
+            if len(params) > 1:
+                text = f"{' '.join(params[:-1])}: {params[-1]}"
+            else:
+                text = ' '.join(params) or command
+            message = f"{self.server_name}: {text}"
+            if self._is_error_numeric(command):
+                self.show_text(f"{message}\n", store=False)
+            self.add_server_message(f"{message}\n")
+        elif tokens.source and '!' not in tokens.source:
+            self.handle_server_message(line)
 
     def sanitize_save_text(self, text):
         #gotta remove any characters that are not alphanumeric or allowed special characters
@@ -2855,9 +2905,6 @@ class RudeChatClient:
         if self.nickname in self.away_users_dict:
             del self.away_users_dict[self.nickname]
 
-            if self.server_name in self.away_servers:
-                self.away_servers.remove(self.server_name)
-
             self.gui.highlight_away_users()
             await self.send_message("AWAY")
             self.gui.update_users_label()
@@ -2909,8 +2956,6 @@ class RudeChatClient:
             if self.nickname not in self.away_users_dict:
                 self.away_users_dict[self.nickname] = away_message
                 self.gui.highlight_away_users()
-                if self.server_name not in self.away_servers:
-                    self.away_servers.append(self.server_name)
             await self.send_message(f"AWAY :{away_message}")
             self.show_text(f"{away_message}\n")
             self.gui.update_users_label()
@@ -2918,8 +2963,6 @@ class RudeChatClient:
             if self.nickname not in self.away_users_dict:
                 self.away_users_dict[self.nickname] = f'Away @ {timestamp}'
                 self.gui.highlight_away_users()
-                if self.server_name not in self.away_servers:
-                    self.away_servers.append(self.server_name)
             await self.send_message(f"AWAY :Away @ {timestamp}")
             self.gui.update_users_label()
 
@@ -3061,6 +3104,8 @@ class RudeChatClient:
                 channel = args[1] if len(args) > 1 else self.command_channel
                 if channel:
                     await self.send_message(f"MODE {channel} +b")
+            case "invitelist" | "exceptlist" | "quietlist":
+                await self.request_channel_list(primary_command, args[1] if len(args) > 1 else self.command_channel)
             case "nick":
                 if len(args) < 2:
                     self.show_text(f"Error: Please provide a new nickname.\n")
@@ -3360,54 +3405,39 @@ class RudeChatClient:
 
     async def ignore_user_from_gui(self, nickname):
         try:
-            if self.who_user_data.get(nickname):
-                # Generate the ignore data
-                ignore_data = f"*!{self.who_user_data[nickname]['username']}@{self.who_user_data[nickname]['host']}"
-                if ignore_data not in self.ignore_list:
-                    self.ignore_list.append(ignore_data)
-                    await self.save_ignore_list()
-                    self.show_text(f"You've ignored {nickname} - {ignore_data}.\n")
-                else:
-                    self.show_text(f"User Already In Ignore List {nickname} - {ignore_data}.\n")
-
-            else:
+            if self.known_userhost(nickname) is None:
+                # Nothing seen from this user yet. Ask the server, then look again.
                 await self.send_who(nickname)
                 await asyncio.sleep(0.5)
-                if self.who_user_data.get(nickname):
-                    ignore_data = f"*!{self.who_user_data[nickname]['username']}@{self.who_user_data[nickname]['host']}"
-                    if ignore_data not in self.ignore_list:
-                        self.ignore_list.append(ignore_data)
-                        await self.save_ignore_list()
-                        self.show_text(f"You've ignored {nickname} - {ignore_data}.\n")
-                    else:
-                        self.show_text(f"User Already In Ignore List {nickname} - {ignore_data}.\n")
+            userhost = self.known_userhost(nickname)
+            if userhost is None:
+                return
+            ignore_data = f"*!{userhost[0]}@{userhost[1]}"
+            if ignore_data not in self.ignore_list:
+                self.ignore_list.append(ignore_data)
+                await self.save_ignore_list()
+                self.show_text(f"You've ignored {nickname} - {ignore_data}.\n")
+            else:
+                self.show_text(f"User Already In Ignore List {nickname} - {ignore_data}.\n")
 
         except Exception as e:
             logging.error(f"Error in ignore_user_from_gui: {e}")
 
     async def unignore_user_from_gui(self, nickname):
         try:
-            if self.who_user_data.get(nickname):
-                # Generate the ignore data
-                ignore_data = f"*!{self.who_user_data[nickname]['username']}@{self.who_user_data[nickname]['host']}"
-                if ignore_data in self.ignore_list:
-                    self.ignore_list.remove(ignore_data)
-                    await self.save_ignore_list()
-                    self.show_text(f"You've unignored {nickname} - {ignore_data}.\n")
-                else:
-                    self.show_text(f"User Not Found In Ignore List {nickname} - {ignore_data}.\n")
-
-            else:
+            if self.known_userhost(nickname) is None:
                 await self.send_who(nickname)
                 await asyncio.sleep(0.5)
-                if self.who_user_data.get(nickname):
-                    ignore_data = f"*!{self.who_user_data[nickname]['username']}@{self.who_user_data[nickname]['host']}"
-                    if ignore_data in self.ignore_list:
-                        self.ignore_list.remove(ignore_data)
-                        await self.save_ignore_list()
-                        self.show_text(f"You've unignored {nickname} - {ignore_data}.\n")
-                    else:
-                        self.show_text(f"User Not Found In Ignore List {nickname} - {ignore_data}.\n")
+            userhost = self.known_userhost(nickname)
+            if userhost is None:
+                return
+            ignore_data = f"*!{userhost[0]}@{userhost[1]}"
+            if ignore_data in self.ignore_list:
+                self.ignore_list.remove(ignore_data)
+                await self.save_ignore_list()
+                self.show_text(f"You've unignored {nickname} - {ignore_data}.\n")
+            else:
+                self.show_text(f"User Not Found In Ignore List {nickname} - {ignore_data}.\n")
 
         except Exception as e:
             logging.error(f"Error in unignore_user_from_gui: {e}")
@@ -3721,22 +3751,25 @@ class RudeChatClient:
 
         await self.send_message(f"PRIVMSG {user} :\x01PING {self.ping_start_time}\x01")
 
-    def display_help(self):
-        # Categories and their associated commands
+    def help_categories(self):
+        """The /help text, by category. Every command in _run_command needs a line here, and a test checks it."""
         categories = {
             "Channel Management": [
                 "Use Your Right Click for Config and more.",
                 "/join <channel> - Joins a channel",
-                "/part <channel> - Leaves a channel",
-                "/sw <channel> - Switches to a channel",
-                "/topic - Requests the topic for the current channel",
+                "/part <channel> [reason] - Leaves a channel",
+                "/sw <channel> - Returns a popped-out channel to the main window",
+                "/list - Requests the channel list and opens the channel list window",
+                "/topic [new topic] - Requests the topic for the current channel, or sets it if you give one",
                 "/names - Refreshes the user list for the current channel",
                 "/banlist - Shows ban list for channel",
+                "/invitelist [channel] - Shows the invite exception list (+I) for a channel",
+                "/exceptlist [channel] - Shows the ban exception list (+e) for a channel",
+                "/quietlist [channel] - Shows the quiet list (+q) for a channel",
                 "/invite <user> <channel> - invites a user to a channel",
                 "/kick <user> <channel> [message]",
-                "/mentions to show all mentions of your nickname. /mentions clear to clear these messages",
+                "/mentions - Shows all mentions of your nickname. /mentions clear clears them.",
                 "/watch Example /watch [+/-]: /watch +exampleuser or /watch -exampleuser",
-                "/mentions to show your nicknames mentions. /mentions clear to clear them.",
                 "/logs - Shows the channel logs folder",
                 "/swhois - shows the whois logs collected from DMs if auto whois is turned on or if you've whois'd a user",
                 "_________",
@@ -3755,7 +3788,7 @@ class RudeChatClient:
                 "_________",
             ],
             "Private Messaging": [
-                "/query <nickname> - Opens a DM with a user",
+                "/query <nickname> [message] - Opens a DM with a user, and sends the message if you give one",
                 "/cq <nickname> - Closes a DM with a user",
                 "/msg <nickname> [message] - Sends a private message to a user",
                 "_________",
@@ -3764,7 +3797,9 @@ class RudeChatClient:
                 "/nick <new nickname> - Changes the user's nickname",
                 "/away [message] - Sets the user as away",
                 "/back - Removes the 'away' status",
-                "/who <mask> - Lists users matching a mask",
+                "/who [channel or mask] - Lists users in a channel or matching a mask",
+                "/ignore - Shows your ignore list. /ignore <nick!user@host> adds a mask to it",
+                "/unignore <nick!user@host> - Removes a mask from your ignore list",
                 "/whois <nickname> - Shows information about a user",
                 "/me <action text> - Sends an action to the current channel",
                 "/clear - clears the chat window and removes all messages for the current channel",
@@ -3772,9 +3807,10 @@ class RudeChatClient:
             ],
             "Server Interaction": [
                 "/ping [user] - Pings the currently selected server, if user is specified it will ping that user.",
+                "/time - Asks the server for its time",
                 "/quote <IRC command> - Sends raw IRC message to the server",
                 "/CTCP <nickname> <command> - Sends a CTCP request",
-                "/mode <mode> [channel] - Sets mode for user (optionally in a specific channel)",
+                "/mode <channel> [+|-]<flags> [target] - Sets a mode, for example /mode #channel +o nickname",
                 "_________",
             ],
             "Broadcasting": [
@@ -3783,7 +3819,7 @@ class RudeChatClient:
                 "_________",
             ],
             "Help and Connection": [
-                "/quit - Closes connection and client",
+                "/quit [message] - Closes connection and client, with an optional quit message",
                 "/help - Redisplays this message",
                 "/disconnect - Will disconnect you from the given server name",
                 "/connect <server_name> - Will connect you to the given server",
@@ -3825,6 +3861,10 @@ class RudeChatClient:
                 "Please see https://github.com/ShrugShoulders/RudeChat for more information on RudeChat configuration.",
             ],
         }
+        return categories
+
+    def display_help(self):
+        categories = self.help_categories()
 
         try:
             help_channel = f"!HELP!"
@@ -3923,10 +3963,24 @@ class RudeChatClient:
                 case "ERROR": data = f"ERROR: {' '.join(tokens.params) if tokens.params else 'Unknown error'}\n"
                 case "250": data = f"Server Info: {tokens.params[-1]}\n"
                 case "266": data = f"Server Users Info: {tokens.params[-1]}\n"
-                case "305": data = f"{self.server_name}: You are no longer marked as being away\n"
-                case "306": data = f"{self.server_name}: You have been marked as being away\n"
-                case "367": data = f"Channel: {tokens.params[1]}, Banmask: {tokens.params[2]}, Set by: {tokens.params[3]}, Timestamp: {tokens.params[4]}\n"
+                case "305":
+                    self.away_users_dict.pop(self.nickname, None)
+                    self.gui.highlight_away_users()
+                    self.gui.update_users_label()
+                    data = f"{self.server_name}: You are no longer marked as being away\n"
+                case "306":
+                    self.away_users_dict.setdefault(self.nickname, "Away")
+                    self.gui.highlight_away_users()
+                    self.gui.update_users_label()
+                    data = f"{self.server_name}: You have been marked as being away\n"
+                case "346": data = self.format_list_entry("Invite mask", tokens.params[1:])
+                case "347": data = f"End of invite list for channel: {tokens.params[1]}\n"
+                case "348": data = self.format_list_entry("Exception mask", tokens.params[1:])
+                case "349": data = f"End of exception list for channel: {tokens.params[1]}\n"
+                case "367": data = self.format_list_entry("Banmask", tokens.params[1:])
                 case "368": data = f"End of ban list for channel: {tokens.params[1]}\n"
+                case "728": data = self.format_list_entry("Quiet mask", tokens.params[1:])
+                case "729": data = f"End of quiet list for channel: {tokens.params[1]}\n"
                 case "391": data = f"Server Time from {tokens.params[0] }: {tokens.params[1]}"
                 case "431": data = f"{tokens.source} {" ".join(tokens.params)}\n"
                 case "461": data = f"{tokens.source} {" ".join(tokens.params)}\n"
@@ -3938,7 +3992,7 @@ class RudeChatClient:
                     data = f"SASL authentication failed. Disconnecting.\n"
 
             # Ban list lines name their channel. A popped-out channel shows them in its own window.
-            window = self.pop_out_window(tokens.params[1]) if tokens.command in ("367", "368") else None
+            window = self.pop_out_window(tokens.params[1]) if tokens.command in ("346", "347", "348", "349", "367", "368", "728", "729") else None
             if window is not None:
                 window.insert_text(data.rstrip("\n"))
             else:
@@ -3996,6 +4050,15 @@ class RudeChatClient:
         channel_name = tokens.params[1]
         try:
             match tokens.command:
+                case "331":
+                    # RPL_NOTOPIC (numeric 331) - The channel has no topic. Drop any older one.
+                    self.gui.channel_topics.setdefault(self.server_name, {})[channel_name] = ""
+                    window = self.pop_out_window(channel_name)
+                    if window is not None:
+                        window.insert_text("No topic is set")
+                    elif channel_name == self.current_channel and self.is_displayed():
+                        self.gui.topic_label.setText("Topic: ")
+                        self.show_text("No topic is set\n", store=False)
                 case "332":
                     # RPL_TOPIC (numeric 332) - Topic for the channel is being sent
                     topic = tokens.params[2]
@@ -4197,11 +4260,43 @@ class RudeChatClient:
                     self.whois_data[nickname]["Logged In As"] = info
                 case "338":
                     self.whois_data[nickname]["Actual IP"] = info
-                case "671": 
+                case "671" | "275":
                     self.whois_data[nickname]["Secure Connection"] = info
+                case "276":
+                    if nick: self.whois_data[nickname]["Certificate Fingerprint"] = info
+                case "310":
+                    if nick: self.whois_data[nickname]["Helper"] = info
+                case "320":
+                    if nick: self.whois_data[nickname]["Note"] = info
+                case "335":
+                    if nick: self.whois_data[nickname]["Bot"] = info
 
         except Exception as e:
             logging.error(f"Error in bprtcl_whois_replies ({tokens.command}): {e}")
+
+    @staticmethod
+    def format_list_entry(label, params):
+        """Text for one entry of a ban, invite, exception or quiet list.
+
+        ``params`` start at the channel. The quiet list (728) adds the mode letter before the mask.
+        """
+        channel, rest = params[0], params[1:]
+        if rest and len(rest[0]) == 1 and rest[0].isalpha():
+            rest = rest[1:]
+        mask = rest[0] if rest else ""
+        setter = rest[1] if len(rest) > 1 else "unknown"
+        when = rude_ircutil.format_timestamp(rest[2]) if len(rest) > 2 else "unknown"
+        return f"Channel: {channel}, {label}: {mask}, Set by: {setter}, Timestamp: {when}\n"
+
+    def prtcl_standard_reply(self, tokens):
+        """FAIL and WARN go to the chat and the server tab. NOTE goes to the server tab only."""
+        try:
+            message = f"{self.server_name}: {tokens.command} {rude_ircutil.format_standard_reply(tokens.params)}"
+            if tokens.command != "NOTE":
+                self.show_text(f"{message}\n", store=False)
+            self.add_server_message(f"{message}\n")
+        except Exception as e:
+            logging.error(f"Error in prtcl_standard_reply ({tokens.command}): {e}")
 
     # Protocol Handlers
     def prtcl_ACCOUNT(self, tokens):
@@ -4232,6 +4327,39 @@ class RudeChatClient:
                     self.show_text(f"{nick} logged into account {accountname}\n")
         except Exception as e:
             logging.error(f"Error in handle_account_message: {e}")
+
+    # Capabilities worth asking for when the server lists them. away-notify, account-notify,
+    # extended-join and sasl are requested separately.
+    CAP_EXTRAS = ('server-time', 'multi-prefix', 'userhost-in-names', 'chghost', 'setname')
+    # Values from ISUPPORT that change how names are compared and how targets are read.
+    casemapping = 'rfc1459'
+    statusmsg = ''
+
+    def cap_reset(self):
+        """Forget what the last connection negotiated. Called for every new connection."""
+        self.server_caps = {}      # Capability name -> value, as the server listed it.
+        self.enabled_caps = set()  # Capabilities the server acknowledged.
+        self.isupport = {}         # Every ISUPPORT token: name -> value.
+        self.casemapping = 'rfc1459'
+        self.statusmsg = ''
+
+    def cap_read_list(self, text):
+        """Remember the capabilities of a LS or NEW list."""
+        for item in text.split():
+            name, _, value = item.partition('=')
+            self.server_caps[name.lower()] = value
+
+    def cap_extras_wanted(self):
+        """The extra capabilities the server lists and has not acknowledged yet."""
+        return [cap for cap in self.CAP_EXTRAS if cap in self.server_caps and cap not in self.enabled_caps]
+
+    def casefold(self, text):
+        return rude_ircutil.casefold(text, self.casemapping)
+
+    def message_time(self, tokens):
+        """When a message was sent: the server-time tag if the server gave one, else now."""
+        value = tokens.tags.get('time') if tokens.tags else None
+        return rude_ircutil.parse_server_time(value) or datetime.now()
 
     def sasl_reset(self):
         """Forget the SASL state of the last connection. Called for every new connection."""
@@ -4385,18 +4513,103 @@ class RudeChatClient:
                     user_details['status'] = "Active"  # Set status as Active
 
             self.gui.highlight_away_users()
+            if nickname == self.nickname:
+                self.gui.update_users_label()
         except Exception as e:
             logging.error(f"Error in handle_away: {e}")
+
+    def channel_list_mode(self, command):
+        """The mode letter behind /invitelist, /exceptlist or /quietlist, or None if the server has no such list.
+
+        ISUPPORT names the letters for invite (INVEX) and exception (EXCEPTS) lists and falls back
+        to I and e. A quiet list is q, which only counts when CHANMODES puts q among the list modes,
+        because some servers use q for channel owners.
+        """
+        letter = {
+            "invitelist": self.isupport.get('INVEX') or 'I',
+            "exceptlist": self.isupport.get('EXCEPTS') or 'e',
+            "quietlist": 'q',
+        }[command]
+        listed = getattr(self, 'chanmodes', {}).get('list', [])
+        return letter if letter in listed else None
+
+    async def request_channel_list(self, command, channel):
+        """Ask the server for a channel's invite, exception or quiet list. The replies are shown by bprtcl_to_client."""
+        if not channel or not channel.startswith(tuple(self.chantypes)):
+            self.show_text(f"Usage: /{command} [channel]\n")
+            return
+        letter = self.channel_list_mode(command)
+        if letter is None:
+            self.show_text(f"{self.server_name} does not have that list.\n")
+            return
+        await self.send_message(f"MODE {channel} +{letter}")
+
+    def note_hostmask(self, nickname, username, host):
+        """Remember the username and host a user was last seen with."""
+        if nickname and username and host:
+            self.user_hostmasks[nickname] = (username, host)
+
+    def known_userhost(self, nickname):
+        """The ``(username, host)`` of a user, from WHO data first, or None if nothing has been seen."""
+        details = self.who_user_data.get(nickname)
+        if details and details.get('username') and details.get('host'):
+            return details['username'], details['host']
+        return self.user_hostmasks.get(nickname)
+
+    def user_details(self, nickname):
+        """What the User Data window shows. WHO data when there is some, else what the hostmask gives."""
+        details = self.who_user_data.get(nickname)
+        if details:
+            return details
+        userhost = self.user_hostmasks.get(nickname)
+        if userhost is None:
+            return None
+        symbols = ''.join(self.mode_values)
+        channels = [channel for channel, users in self.channel_users.items()
+                    if any(user.lstrip(symbols) == nickname for user in users)]
+        return {"nickname": nickname, "username": userhost[0], "host": userhost[1],
+                "shared-channels": ", ".join(channels)}
+
+    def prtcl_CHGHOST(self, tokens):
+        """A user's username or host changed (the chghost capability)."""
+        try:
+            nickname = tokens.hostmask.nickname
+            username, host = tokens.params[0], tokens.params[1]
+            self.note_hostmask(nickname, username, host)
+            details = self.who_user_data.get(nickname)
+            if details:
+                details['username'] = username
+                details['host'] = host
+            logging.info(f"{self.server_name}: {nickname} is now {username}@{host}")
+        except Exception as e:
+            logging.error(f"Error in prtcl_CHGHOST: {e}")
+
+    def prtcl_SETNAME(self, tokens):
+        """A user's real name changed (the setname capability)."""
+        try:
+            nickname = tokens.hostmask.nickname
+            realname = tokens.params[0]
+            details = self.who_user_data.get(nickname)
+            if details:
+                # A WHO reply carries the hop count before the real name. Keep it.
+                hops = re.match(r'\d+ ', details.get('who_message', ''))
+                details['who_message'] = (hops.group(0) if hops else '') + realname
+            logging.info(f"{self.server_name}: {nickname} set the real name to {realname}")
+        except Exception as e:
+            logging.error(f"Error in prtcl_SETNAME: {e}")
 
     async def prtcl_CAP(self, tokens):
         """Handle CAPability negotiations"""
         if "LS" in tokens.params:
             self.sasl_read_cap_list(tokens.params[-1])
+            self.cap_read_list(tokens.params[-1])
             if len(tokens.params) >= 4 and tokens.params[2] == '*':
                 return  # A multi-line list. Ask for capabilities after its last line.
             await self.send_message('CAP REQ :away-notify')
             await self.send_message('CAP REQ :account-notify')
             await self.send_message('CAP REQ :extended-join')
+            for cap in self.cap_extras_wanted():
+                await self.send_message(f'CAP REQ :{cap}')
             if self.sasl_enabled:
                 await self.send_message("CAP REQ :sasl")
 
@@ -4404,6 +4617,15 @@ class RudeChatClient:
         elif "ACK" in tokens.params:
             try:
                 acknowledged_capabilities = tokens.params[2].split()
+                for cap in acknowledged_capabilities:
+                    if cap.startswith('-'):
+                        self.enabled_caps.discard(cap[1:].lower())
+                    else:
+                        self.enabled_caps.add(cap.lower())
+                if all(cap.lower() in self.CAP_EXTRAS for cap in acknowledged_capabilities):
+                    # An extra capability only. The ACKs of the main ones end the negotiation.
+                    logging.info(f"{self.server_name}: Server acknowledged {' '.join(acknowledged_capabilities)}.")
+                    return
 
                 # Handle away-notify ACK
                 if "away-notify" in acknowledged_capabilities and not self.away_notify:
@@ -4467,9 +4689,25 @@ class RudeChatClient:
             except Exception as e:
                 logging.error(f"Error2 in handle_cap NAK block: {e}")
 
+        elif "DEL" in tokens.params:
+            try:
+                for cap in tokens.params[-1].split():
+                    cap = cap.lower()
+                    self.server_caps.pop(cap, None)
+                    self.enabled_caps.discard(cap)
+                    match cap:
+                        case "away-notify": self.away_notify = False
+                        case "account-notify": self.account_notify = False
+                        case "extended-join": self.extended_join = False
+            except Exception as e:
+                logging.error(f"Error4 in handle_cap DEL block: {e}")
+
         elif "NEW" in tokens.params:
             try:
                 self.sasl_read_cap_list(tokens.params[-1])
+                self.cap_read_list(tokens.params[-1])
+                for cap in self.cap_extras_wanted():
+                    await self.send_message(f'CAP REQ :{cap}')
                 if self.znc_connection:
                     if "away-notify" in tokens.params and not self.away_notify:
                         await self.send_message('CAP REQ :away-notify')
@@ -4510,6 +4748,7 @@ class RudeChatClient:
             user_mask = tokens.hostmask
             channel = tokens.params[0]
             param_len = len(tokens.params)
+            self.note_hostmask(user_info, user_mask.username, user_mask.hostname)
             self.update_nickname_colors(user_info, JOIN=True)
             colored_sender = self.ansi_color_nickname(user_info)
             if self.extended_join and param_len != 1:
@@ -4737,6 +4976,9 @@ class RudeChatClient:
             old_nick = tokens.hostmask.nickname
             new_nick = tokens.params[0]
             nick_data = (old_nick, new_nick)
+            userhost = self.user_hostmasks.pop(old_nick, None)
+            if userhost:
+                self.user_hostmasks[new_nick] = userhost
             self.update_nickname_colors(nick_data, NICK=True)
             message = f"\x0307(⟳)\x0F {old_nick} has changed their nickname to {new_nick}\n"
 
@@ -4994,9 +5236,10 @@ class RudeChatClient:
             if self.should_ignore_sender(sender_hostmask):
                 return
 
-            timestamp = datetime.now().strftime('[%H:%M:%S] ')
+            timestamp = self.message_time(tokens).strftime('[%H:%M:%S] ')
             sender = tokens.hostmask.nickname
-            target = tokens.params[0]
+            self.note_hostmask(sender, tokens.hostmask.username, tokens.hostmask.hostname)
+            target = rude_ircutil.strip_statusmsg(tokens.params[0], self.statusmsg, self.chantypes)
             message = tokens.params[1]
 
             user_mode = self.get_user_mode(sender, target)
@@ -5026,6 +5269,7 @@ class RudeChatClient:
             modes_to_strip = ''.join(self.mode_values)
             user_info = tokens.hostmask.nickname
             user_mask = tokens.hostmask
+            self.user_hostmasks.pop(user_info, None)
             reason = tokens.params[0] if tokens.params else "No reason"
             colored_sender = self.ansi_color_nickname(user_info)
             if self.show_full_hostmask == True:
@@ -5084,6 +5328,16 @@ class RudeChatClient:
 
             # Parse ISUPPORT parameters
             for param in params:
+                name, _, value = param.partition("=")
+                if name.startswith("-"):
+                    self.isupport.pop(name[1:], None)  # The server withdrew this token.
+                    continue
+                self.isupport[name] = value
+                if name == "CASEMAPPING":
+                    self.casemapping = value.lower() or 'rfc1459'
+                elif name == "STATUSMSG":
+                    self.statusmsg = value
+
                 if param.startswith("PREFIX="):
                     _, mappings = param.split("=")
                     modes, symbols = mappings[1:].split(")")
@@ -5173,19 +5427,18 @@ class RudeChatClient:
 
             # Process each user token
             for raw_user in raw_users:
-                # Remove mode symbols (@, +, %, etc.) to get the canonical nickname
-                # The user's name starts after the mode symbol, if one exists.
+                # With multi-prefix an entry has every status symbol, highest first, and with
+                # userhost-in-names it ends in !user@host. Keep the highest symbol and the nickname.
+                symbols, user, userhost = rude_ircutil.parse_names_entry(raw_user, ''.join(self.mode_values))
+                if not user:
+                    continue
+                username, _, host = userhost.partition('@')
+                self.note_hostmask(user, username, host)
+                raw_user = symbols[:1] + user
+
                 # Add user to the channel list if they are new
                 if raw_user not in self.channel_users[current_channel]:
                     self.channel_users[current_channel].append(raw_user)
-
-                if raw_user and raw_user[0] in self.mode_values:
-                    user = raw_user[1:]
-                else:
-                    user = raw_user
-                    
-                if not user:
-                    continue
 
                 # Generate and Save Color to self.gui.nickname_colors
                 # Check if the user already has a color assigned

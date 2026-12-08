@@ -83,10 +83,10 @@ class RudeUserListWidget(QListWidget):
         menu.exec(self.mapToGlobal(pos))
 
     def open_user_data_window(self):
-        """Open the user data window for the selected user if WHO data exists for them."""
+        """Open the user data window for the selected user, once WHO data or a hostmask is known for them."""
         try:
             nickname = self.selected_nickname()
-            if nickname and nickname in self.irc_client.who_user_data:
+            if nickname and self.irc_client.user_details(nickname):
                 self.gui.open_user_info(nickname)
         except Exception as e:
             logging.error(f"Error Showing User Data: {e}")

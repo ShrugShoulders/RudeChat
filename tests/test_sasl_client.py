@@ -43,6 +43,7 @@ def make_client(**settings):
     client.sasl_key = ""
     client.sasl_cert_loaded = False
     client.__dict__.update(settings)
+    client.cap_reset()
     client.sasl_reset()
 
     async def send_message(message):

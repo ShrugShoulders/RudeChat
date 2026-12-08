@@ -86,7 +86,7 @@ When the loop decides registration is done it usually sends a bare `AWAY` (to cl
 
 On `376` (end of MOTD), if `use_auto_join` is on, the client calls `automatic_join` (a `JOIN` per channel, 0.1 s apart), sends `AWAY` and returns. If `use_auto_join` is off it returns with no `AWAY`.
 
-Numeric `433` (nick in use) during registration calls `handle_nickname_conflict` ([line 348](../src/rudechat4/rude_client.py#L348)). It appends a random number from 1 to 99 to the configured nickname, sends `NICK`, and updates `self.nickname`.
+Numerics `433` (nick in use), `436` (nick collision) and `437` (nickname temporarily unavailable) during registration call `handle_nickname_conflict` ([line 348](../src/rudechat4/rude_client.py#L348)). It appends a random number from 1 to 99 to the configured nickname, sends `NICK`, and updates `self.nickname`.
 
 ### SASL
 
@@ -131,7 +131,7 @@ After registration, `handle_znc_status_message` ([line 1585](../src/rudechat4/ru
 
 ## Capabilities
 
-`prtcl_CAP` ([line 3869](../src/rudechat4/rude_client.py#L3869)) handles `CAP`. The client requests four capabilities and tracks three of them in flags.
+`prtcl_CAP` ([line 3869](../src/rudechat4/rude_client.py#L3869)) handles `CAP`. The client always requests `away-notify`, `account-notify` and `extended-join`, and `sasl` when it is enabled. It also requests the extra capabilities below, but only when the server lists them in `CAP LS` or `CAP NEW`. The client records every listed capability in `server_caps` and every acknowledged one in `enabled_caps`. Both are cleared for each connection by `cap_reset`.
 
 | Capability | Requested | Flag | Behaviour change |
 | --- | --- | --- | --- |
@@ -139,13 +139,20 @@ After registration, `handle_znc_status_message` ([line 1585](../src/rudechat4/ru
 | `account-notify` | Always | `self.account_notify` | The server sends `ACCOUNT` lines. `prtcl_ACCOUNT` updates `account_cache`. The flag also makes `send_who` use WHOX (below). |
 | `extended-join` | Always | `self.extended_join` | `JOIN` carries the account name as a second parameter. `prtcl_JOIN` caches it. |
 | `sasl` | Only if `sasl_enabled` | none (uses `sasl_enabled`) | Starts the SASL exchange above. |
+| `server-time` | If listed | `enabled_caps` | Messages carry a `time` tag. `message_time` uses it for the timestamp of channel messages, private messages and actions, so bouncer playback shows the real time. Without the tag it uses the local clock. |
+| `multi-prefix` | If listed | `enabled_caps` | A `353` entry carries every status symbol (`@+nick`). `prtcl_353` keeps the first, which is the highest, so the user list looks the same as without it. |
+| `userhost-in-names` | If listed | `enabled_caps` | A `353` entry ends in `!user@host`. `prtcl_353` keeps the nick for the user list and stores `user@host` in `user_hostmasks`. `prtcl_JOIN`, `prtcl_PRIVMSG` and `CHGHOST` fill it too, so it also works on servers without this capability. |
+| `chghost` | If listed | `enabled_caps` | `prtcl_CHGHOST` updates `username` and `host` in `who_user_data` and writes a line to the log. |
+| `setname` | If listed | `enabled_caps` | `prtcl_SETNAME` updates the real name in `who_user_data` and writes a line to the log. |
 
 Notes from the code:
 
-- On any `CAP LS` line the client sends one `CAP REQ` for each capability, without checking the list the server offered. A server that splits `LS` over several lines (the `*` continuation form of `CAP LS 302`) would trigger the requests once per line. The code does not look at the `*` marker.
-- Each `ACK` is handled on its own. After each `ACK`, if SASL is off, the client sends `CAP END`. Three separate `ACK` lines mean up to three `CAP END` lines. I expect servers to ignore the extras, but I haven't tested that.
+- The first three capabilities and `sasl` are requested on the last `CAP LS` line without checking what the server listed. A `*` continuation line only adds to `server_caps`. The extras are requested only when listed.
+- An `ACK` that holds only extra capabilities sends nothing more. After any other `ACK`, if SASL is off, the client sends `CAP END`. Three separate `ACK` lines mean up to three `CAP END` lines. I expect servers to ignore the extras, but I haven't tested that.
 - On `NAK`, the matching flag is set to false and a notice is printed. A `NAK` for `sasl` also turns `sasl_enabled` off.
-- On `CAP NEW`, only when `znc_connection` is on, the client re-requests missing capabilities (1 s apart) and sends `CAP END`. `CAP DEL` is not handled.
+- On `CAP NEW` the client records the capabilities and requests any extras that are now listed. When `znc_connection` is on, it also re-requests the main ones (1 s apart) and sends `CAP END`.
+- On `CAP DEL` the client forgets the capability. It also clears the `away_notify`, `account_notify` or `extended_join` flag when that one is deleted.
+- Not requested: `message-tags`, `batch`, `echo-message`, `labeled-response`, `invite-notify` and `sts`. Each would change how the client sends or groups messages.
 - The client doesn't request `server-time`, `message-tags`, `multi-prefix`, `userhost-in-names`, `echo-message`, `chghost`, `setname`, `batch` or `cap-notify`. Timestamps shown in the UI are the local receive time (`datetime.now()`), and own messages are drawn locally rather than from an echo.
 - `account_cache` is filled in three places (`ACCOUNT`, `JOIN` with extended-join, and WHOX `354`) but I found nothing that reads it besides the friend notices in `prtcl_ACCOUNT`. Under `extended-join` an account of `*` (not logged in) is cached as the string `*`.
 - The `CAP ACK` handler runs with `tokens.params[2]` as the capability list. That matches the usual `CAP <nick> ACK :<caps>` layout. A server that sends `ACK` with a different parameter count would hit the `except` branch and log "Error1".
@@ -165,6 +172,10 @@ Each call first writes defaults, then overwrites them from the tokens it recogni
 | `CHANNELLEN=` | `channellen` | 50 | `int` |
 | `TOPICLEN=` | `topiclen` | 390 | `int` |
 | `CHANMODES=A,B,C,D` | `chanmodes` | see below | Needs exactly four comma-separated groups |
+| `CASEMAPPING=` | `casemapping` | `rfc1459` | Lower-cased. `casefold` and `is_direct_message` use it, so `Nick[` and `nick{` match on an rfc1459 server. |
+| `STATUSMSG=@+` | `statusmsg` | empty | `prtcl_PRIVMSG` strips these symbols from a target such as `@#channel`, so a message to a channel's operators lands in that channel |
+
+Every token, with or without a value, is also kept in `isupport` (name to value). A token that starts with `-` removes the entry. Nothing reads `WHOX`, `MONITOR`, `TARGMAX`, `MODES`, `MAXLIST`, `EXCEPTS`, `INVEX` or `UTF8ONLY` yet.
 
 `chanmodes` maps type names to lists of mode letters. The code's names don't follow the ISUPPORT A/B/C/D labels, so here is the mapping:
 
@@ -200,8 +211,11 @@ Display targets: the **chat view** is the current channel's text area. A client 
 | `ERROR` | Server closing the link | Shows `ERROR: <text>` |
 | `250` | Highest connection count | Shows "Server Info: ..." |
 | `266` | Global user count | Shows "Server Users Info: ..." |
-| `305`, `306` | No longer away, now away | Shows a status line. These only print. They don't change `away_users_dict`. |
-| `367`, `368` | Ban list entry, end of list | Shows mask, setter and time, then "End of ban list" |
+| `305`, `306` | No longer away, now away | Updates `away_users_dict` and the users label, then shows a status line |
+| `346`, `347` | Invite list entry, end | Shows channel, mask, setter and time (UTC), then "End of invite list" |
+| `348`, `349` | Exception list entry, end | Same, for the exception list |
+| `367`, `368` | Ban list entry, end of list | Same, for the ban list. A missing setter or time shows as "unknown". |
+| `728`, `729` | Quiet list entry, end | Same, for the quiet list. `728` carries the mode letter before the mask. |
 | `391` | Server time | Shows the time string |
 | `431`, `461` | No nickname given, not enough parameters | Shows source plus params |
 | `477` | Channel needs registered nick (or similar) | Shows "Cannot join channel ..." |
@@ -236,7 +250,7 @@ See [WHO and WHOIS](#who-and-whois) for the flow.
 
 | Command or numeric | Meaning | Client action |
 | --- | --- | --- |
-| `301`, `311`, `312`, `313`, `317`, `318`, `319`, `330`, `338`, `671` | WHOIS replies: away text, user info, server, operator, idle time, end, channels, account, actual IP, secure connection | `bprtcl_whois_replies` fills `whois_data[nick]` |
+| `301`, `310`, `311`, `312`, `313`, `317`, `318`, `319`, `320`, `330`, `335`, `338`, `275`, `276`, `671` | WHOIS replies: away text, helper, user info, server, operator, idle time, end, channels, special note, account, bot, actual IP, secure connection, certificate fingerprint | `bprtcl_whois_replies` fills `whois_data[nick]` |
 | `315`, `352`, `354` | WHO end, WHO reply, WHOX reply | `bprtcl_who_replies` fills `who_user_data[nick]` |
 
 ### State changes
@@ -253,7 +267,7 @@ See [WHO and WHOIS](#who-and-whois) for the flow.
 | `NICK` | Nick change | `prtcl_NICK`: updates every channel list the nick is in, DM tabs (`prtcl_NICK_dm_helper`) and colours. Updates `self.nickname` if it was you. |
 | `PART` | User left | `prtcl_PART`: records the part message and removes the user |
 | `QUIT` | User quit | `prtcl_QUIT`: removes the user from every channel list, drops them from `away_users_dict` and the online friends list |
-| `TOPIC`, `332`, `333` | Topic changed, topic text, topic setter | `bprtcl_topic`: stores the topic in `gui.channel_topics` and updates the label if it's the current channel |
+| `TOPIC`, `331`, `332`, `333` | Topic changed, no topic, topic text, topic setter | `bprtcl_topic`: stores the topic in `gui.channel_topics` and updates the label if it's the current channel. `331` stores an empty topic. |
 | `353`, `366` | Names list, end of names | `prtcl_353` adds users (with prefixes) and assigns nick colours. `prtcl_366` sorts and redraws the user list. |
 | `433` | Nick in use | `prtcl_433`: shows the message, then sets `self.nickname` to `params[0]` (the nick the server reports, which is `*` during registration) without sending `NICK`. |
 | `471`, `473`, `474`, `475` | Cannot join: full, invite only, banned, bad key | `m_prtcl_ChannelJoinUnable`: shows the reason and removes the channel from `joined_channels` |
@@ -282,9 +296,15 @@ See [WHO and WHOIS](#who-and-whois) for the flow.
 | `372`, `375`, `376` | MOTD line, start, end | Collected in `motd_lines`. `376` appends the text to the server tab and prints "Message of the Day". |
 | `412` | No text to send | `pass` |
 
+### Standard replies and message tags
+
+`FAIL` and `WARN` lines go to the chat and the server tab as `<server>: FAIL <command> <code> [<context>]: <text>`. `NOTE` goes to the server tab only. `TAGMSG` and `BATCH` are ignored, because a server sends them only after `message-tags` or `batch` is enabled and the client doesn't request either.
+
+Not handled on purpose: the `MONITOR` numerics (`730` to `735`), because the client has no `MONITOR` feature. They reach the fallback below and show in the server tab. The same goes for server-info and stats replies such as `351`, `364`, `365`, `371`, `374` and `242`. `/invitelist`, `/exceptlist` and `/quietlist` request the invite, exception and quiet lists with `MODE <channel> +<letter>`. The letters come from `INVEX` and `EXCEPTS` in ISUPPORT (defaults `I` and `e`), and the quiet list is `q` only when `CHANMODES` lists it as a list mode.
+
 ### Anything else
 
-The `case _` branch logs the unhandled line only when `log_on` is true. Then, if the line starts with `:<self.server>` (the hostname from your config), it goes to the server tab through `handle_server_message`. That prefix test needs the server to identify itself with exactly the hostname you configured. A network that connects you through a different host name (round-robin DNS, for example) will drop those lines.
+The `case _` branch logs the unhandled line when `log_on` is true, then calls `prtcl_unhandled`. For a numeric, it shows the text after your nickname. An error numeric (400 to 599, plus the SASL failures `902`, `904`, `905` and `906`) goes to the chat and the server tab. Any other numeric goes to the server tab only. Other commands go to the server tab as raw text when their source has no `!`, which means a server and not a user. The check reads the source from the line itself, so it works when the server sends from another node name than the one in your config, and when the line has IRCv3 tags.
 
 ### Registration-only handlers
 
@@ -347,7 +367,11 @@ Results are merged into `who_user_data[nick]`. A user seen in several channels g
 | `319` | `Channels` |
 | `330` | `Logged In As` |
 | `338` | `Actual IP` |
-| `671` | `Secure Connection` |
+| `671`, `275` | `Secure Connection` |
+| `276` | `Certificate Fingerprint` |
+| `310` | `Helper` |
+| `320` | `Note` |
+| `335` | `Bot` |
 | `318` | End. If `whois_user_request` is set, `whois_display` shows the result. |
 
 `whois_display` puts the text into a `!WHOIS!` pseudo-channel tab and clears `whois_user_request`. `save_whois_to_file` also writes it to `whois/whois_<nick>.txt` in the config folder. Both append a suggested ignore mask, `*!<user>@<host>`.
