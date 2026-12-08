@@ -1,35 +1,151 @@
 # RudeChat
 
-A Python IRC client with a PyQt6 GUI, built to be fast, portable, and fun. It needs Python 3.13 or newer.
+A Python IRC client with a PyQt6 GUI, built to be fast, portable, and fun.
 
 ![RudeChat screenshot](https://i.imgur.com/N9AqHKx.png)
 
 ## Features
 
 - Connect to several IRC servers at once, with per-channel history.
-- SASL, NickServ and ZNC support.
+- SASL (PLAIN, EXTERNAL and SCRAM), NickServ and ZNC support.
+- IRCv3 capabilities, including server-time, multi-prefix and userhost-in-names.
 - Pop-out windows, friends list, auto-away and CTCP replies.
 - IRC colors, emoji, ASCII art macros and fortunes.
 - Optional pronoun filter that rewrites gendered pronouns in your messages, per channel.
 
 ## Install
 
-Download the installer or build for your platform from the [Releases page](https://github.com/ShrugShoulders/RudeChat/releases).
+**Get the installer for your system from the [Releases page](https://github.com/ShrugShoulders/RudeChat/releases).** Pick the file that matches your platform from the table below. You don't need Python for any of these, because each one bundles it.
 
-- **Windows:** run the installer. It installs to Program Files.
-- **macOS:** unzip the download and move the `.app` to Applications. The app isn't signed yet, so you may need to authorize it in System Settings.
-- **Linux:** download the stand-alone tar file, or the `.deb` package on Debian-based systems. For the tar file, edit the `.desktop` file so its `Exec` line points to the extracted executable. Other Installers also available in [Releases page](https://github.com/ShrugShoulders/RudeChat/releases)
+| Platform | File | How to install |
+| --- | --- | --- |
+| Windows | `rudechat-Windows-Setup.exe` | [Windows](#windows) |
+| macOS | `rudechat-macOS.dmg` | [macOS](#macos) |
+| Debian, Ubuntu, Mint | `rudechat-Linux-amd64.deb` | [Debian and Ubuntu](#debian-ubuntu-and-mint) |
+| Fedora, RHEL | `rudechat-Fedora-x86_64.rpm` | [Fedora](#fedora-and-rhel) |
+| Arch, Manjaro, EndeavourOS | `rudechat-Arch-x86_64.pkg.tar.zst` | [Arch](#arch-manjaro-and-endeavouros) |
+| Alpine and other musl systems | `rudechat-Linux-musl-x86_64.tar.gz` | [Alpine](#alpine-and-other-musl-systems) |
+| Gentoo | `rudechat-Gentoo-x86_64.tar.gz` and `rudechat-bin-4.2.0.ebuild` | [Gentoo](#gentoo) |
+| NixOS and Nix | None. Build from the flake. | [NixOS](#nixos-and-nix) |
+| Anything else | None. Build from source. | [Build from source](#build-from-source) |
+
+The packages are built for x86_64 (amd64).
+
+### Windows
+
+Run `rudechat-Windows-Setup.exe`. It installs to Program Files and adds Start menu and desktop shortcuts.
+
+### macOS
+
+Open `rudechat-macOS.dmg` and drag the app to Applications. The app isn't signed yet, so macOS may block it the first time. Open System Settings, go to Privacy & Security, and choose to open RudeChat anyway.
+
+### Debian, Ubuntu and Mint
+
+```sh
+sudo apt install ./rudechat-Linux-amd64.deb
+```
+
+It installs to `/opt/rudechat` and adds a `rudechat` command and a menu entry.
+
+### Fedora and RHEL
+
+```sh
+sudo dnf install ./rudechat-Fedora-x86_64.rpm
+```
+
+Run `rudechat` from a terminal or open it from the applications menu. To remove it, run `sudo dnf remove rudechat`.
+
+### Arch, Manjaro and EndeavourOS
+
+```sh
+sudo pacman -U ./rudechat-Arch-x86_64.pkg.tar.zst
+```
+
+### Alpine and other musl systems
+
+The tarball targets musl libc. It expects PyQt6 from your system packages, so install it first on Alpine:
+
+```sh
+sudo apk add py3-qt6
+tar -xzf rudechat-Linux-musl-x86_64.tar.gz
+./rudechat/rudechat
+```
+
+### Gentoo
+
+Gentoo gets a prebuilt `-bin` ebuild. It needs a local overlay, and it needs the tarball in your distfiles directory, because the ebuild can't download it. You need `app-eselect/eselect-repository` for the first step.
+
+```sh
+sudo eselect repository create localrepo
+sudo mkdir -p /var/db/repos/localrepo/net-irc/rudechat-bin
+sudo cp rudechat-bin-4.2.0.ebuild /var/db/repos/localrepo/net-irc/rudechat-bin/
+sudo cp rudechat-Gentoo-x86_64.tar.gz /var/cache/distfiles/
+cd /var/db/repos/localrepo/net-irc/rudechat-bin
+sudo ebuild rudechat-bin-4.2.0.ebuild manifest
+echo 'net-irc/rudechat-bin ~amd64' | sudo tee -a /etc/portage/package.accept_keywords/rudechat
+sudo emerge --ask net-irc/rudechat-bin
+```
+
+### NixOS and Nix
+
+A prebuilt bundle won't run on NixOS, because it expects libraries under `/lib`. Build from the flake in this repo instead. You need flakes turned on (`experimental-features = nix-command flakes`).
+
+Run it once without installing:
+
+```sh
+nix run github:ShrugShoulders/RudeChat
+```
+
+Or work from a clone, with a shell that has every dependency:
+
+```sh
+git clone https://github.com/ShrugShoulders/RudeChat.git
+cd RudeChat
+nix develop
+python -m rudechat4
+```
+
+To install it on NixOS, add the flake as an input in your system flake and put its package in your packages:
+
+```nix
+{
+  inputs.rudechat.url = "github:ShrugShoulders/RudeChat";
+
+  outputs = { nixpkgs, rudechat, ... }: {
+    nixosConfigurations.myhost = nixpkgs.lib.nixosSystem {
+      system = "x86_64-linux";
+      modules = [
+        ({ pkgs, ... }: {
+          environment.systemPackages = [ rudechat.packages.${pkgs.system}.default ];
+        })
+      ];
+    };
+  };
+}
+```
+
+The flake supports `x86_64-linux` and `aarch64-linux`.
 
 ### Build from source
 
-Clone the repo and `cd` into it.
-
-**Linux and other platforms:**
+Use this on any system without an installer, or if you'd rather run the code directly. You need Python 3.13 or newer. On Fedora, Debian, Ubuntu and similar systems, check `python3 --version` first. If it's older than 3.13, install a newer one with your package manager, `pyenv` or `uv`.
 
 ```sh
+git clone https://github.com/ShrugShoulders/RudeChat.git
+cd RudeChat
+python3 -m venv .venv
+. .venv/bin/activate
 pip install -r requirements.txt .
 rudechat
 ```
+
+On Linux, Qt needs a few system libraries. If the app fails to start with a message about the `xcb` platform plugin, install these:
+
+| Distribution | Packages |
+| --- | --- |
+| Debian, Ubuntu | `libegl1 libxkbcommon-x11-0 libxcb-cursor0 libdbus-1-3` |
+| Fedora | `mesa-libEGL libxkbcommon-x11 xcb-util-cursor dbus-libs` |
+| Arch | `libglvnd libxkbcommon-x11 xcb-util-cursor dbus` |
 
 **macOS app:**
 
@@ -40,11 +156,13 @@ python3 setup.py py2app
 
 If the command finishes with `Done!`, the app is in the `dist` folder. If not, [open an issue](https://github.com/ShrugShoulders/RudeChat/issues).
 
+For how the installers are built, see [docs/build-and-release.md](docs/build-and-release.md).
+
 ## Configuration
 
-Each server has a `<server_name>.rudeserver` file. Edit them using the menus at the top of the app (On MacOS they're found in the bar at the top of your screen) to edit configs. 
+Each server has a `<server_name>.rudeserver` file. Edit them using the menus at the top of the app (on macOS they're in the bar at the top of your screen).
 
-Every setting is described in [docs/configuration.md](docs/configuration.md).
+Every setting is described in [docs/configuration.md](docs/configuration.md). Type `/help` in the app for the list of commands.
 
 ## Tips
 
