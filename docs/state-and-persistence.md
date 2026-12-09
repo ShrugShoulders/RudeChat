@@ -26,7 +26,7 @@ Attributes below are created in `RudeChatClient.__init__` ([`rude_client.py`](..
 | Attribute | Shape | Written by | Read by | Saved |
 | --- | --- | --- | --- | --- |
 | `master`, `entry_widget`, `server_text_widget`, `gui` | Qt objects passed to the constructor. Every client shares the same widgets. | `__init__`, `set_gui` | Everywhere that draws text | No |
-| `loop` | The asyncio loop from `get_event_loop()` | `__init__` | `loop.create_task(...)` calls in the client and GUI | No |
+| `loop` | The asyncio loop from `current_loop()` (`Util/event_loop.py`) | `__init__` | `loop.create_task(...)` calls in the client and GUI | No |
 | `time_zone` | `tzlocal` zone | `__init__` | CTCP `TIME` reply | No |
 | `reader`, `writer` | asyncio stream pair, `None` until connected | `connect_to_server`, `close_connection` | `handle_incoming_message`, `_await_welcome_message`, `send_message` | No. `close_connection` closes this client's socket on disconnect and before each new connection. |
 | `tasks` | `{task key: asyncio.Task}` | `RudeGui.init_client_with_config` and `create_tasks` | `cancel_client_tasks`, called by `shutdown_connection` (on `/disconnect`) and `create_tasks` (on `/connect`). `stop_async_loop` still uses `asyncio.all_tasks` for a full quit. | No |

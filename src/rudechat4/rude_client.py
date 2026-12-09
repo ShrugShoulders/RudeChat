@@ -11,6 +11,7 @@ from rudechat4.Client.rude_mock import RudeMock
 from rudechat4.Client.rude_pronouns import replace_pronouns
 from rudechat4.Client import rude_sasl
 from rudechat4.Client import rude_ircutil
+from rudechat4.Util.event_loop import current_loop
 
 from rudechat4.Util.rude_logger import configure_logging, enable_debug_logging
 from rudechat4.Util.server_defaults import layered_server_config, server_default
@@ -116,7 +117,7 @@ class RudeChatClient:
         self.reconnecting = False  # True while reconnect() is working, so /disconnect can still stop it
         self.connecting = False  # True while create_tasks is connecting, so a second /connect is refused
         self.user_send_failed = False  # Set when a line the user typed could not be sent; the GUI then keeps the text
-        self.loop = asyncio.get_event_loop()
+        self.loop = current_loop()
         self.time_zone = get_localzone()
         configure_logging()
         self.friends = RudeFriends()
@@ -569,7 +570,7 @@ class RudeChatClient:
         NAMESTOKENS = []
         TOPICTOKENS = []
 
-        start_time = asyncio.get_event_loop().time()
+        start_time = asyncio.get_running_loop().time()
 
         async def process_PRIVMSG_tokens(PRIVMSGTOKENS):
             self.show_text(f'\n\x0307\x02Processing Tokens\x0F\n')
@@ -856,7 +857,7 @@ class RudeChatClient:
                     return
 
                 # Check for overall timeout
-                elapsed_time = asyncio.get_event_loop().time() - start_time
+                elapsed_time = asyncio.get_running_loop().time() - start_time
                 if elapsed_time > MAX_WAIT_TIME:
                     if not got_001:
                         # The socket opened but the server never registered us. Fail the connect

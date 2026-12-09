@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 from rudechat4.shared_imports import *
 from rudechat4.Util.rude_log_writer import flush_and_stop as flush_log_writer
+from rudechat4.Util.event_loop import current_loop
 from rudechat4.global_variables import *
 
 from rudechat4.rude_client import RudeChatClient
@@ -528,7 +529,7 @@ class RudeGui(QWidget):
             entry.set_spell_enabled(self.spellcheck_enabled)
 
     def bind_return_key(self):
-        loop = asyncio.get_event_loop()
+        loop = current_loop()
         self.text_field.returnPressed.connect(lambda: loop.create_task(self.on_enter_key(), name="on_enter_key"))
 
     def get_channel_selector_items(self) -> list[str]:
@@ -1131,7 +1132,7 @@ class RudeGui(QWidget):
             self.irc_client.channel_messages[self.irc_client.server][current_channel] = []
 
     def reload_macros(self):
-        loop = asyncio.get_event_loop()
+        loop = current_loop()
         loop.create_task(self.irc_client.update_available_macros())
 
     def join_clicked_channel(self, channel):

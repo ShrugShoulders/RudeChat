@@ -10,6 +10,7 @@ from rudechat4.GUI.rude_first_run import FirstRun # First Run Config Window
 
 from rudechat4.Util.copy_configs import CopyConfigs # Config Copy Function
 from rudechat4.Util.rude_logger import configure_logging # Logging Initialiser
+from rudechat4.Util.event_loop import current_loop # Finds or creates the asyncio loop
 """
 GPL-3.0 License
 
@@ -101,6 +102,9 @@ class Window(QMainWindow):
             logging.info("Cleanup complete.")
 
 def __main__():
+    # Python 3.14 no longer creates a loop on demand. Set one first, before anything can ask for it.
+    loop = current_loop()
+
     CopyConfigs()
     app = QApplication(sys.argv)
     app.setApplicationName("RudeChat4")
@@ -111,10 +115,6 @@ def __main__():
     first_run = FirstRun(app)
     if first_run.first_run_detect == 0:
         first_run.open_client_config_window()
-
-    # Python 3.14 no longer creates a loop implicitly, so set one before
-    loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(loop)
 
     root = Window()
     gui = RudeGui(root)
