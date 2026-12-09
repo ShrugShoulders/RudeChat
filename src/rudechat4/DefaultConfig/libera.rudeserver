@@ -25,6 +25,7 @@ use_beep_noise = True
 auto_whois = False
 custom_sounds = False
 use_logging = True
+server_password = 
 znc_connection = False
 znc_password = password
 ignore_cert = False

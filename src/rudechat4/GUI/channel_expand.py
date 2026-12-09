@@ -24,7 +24,7 @@ class ChannelExp(QWidget):
         self.layout.addWidget(self.delete_channel_button, 0, 1)
 
         self.channel_input = QLineEdit()
-        self.channel_input.setPlaceholderText("Type channel here...")
+        self.channel_input.setPlaceholderText("Type channel here (add a space and the key if it has one)...")
 
         self.layout.addWidget(self.channel_input, 1, 0)
 

@@ -89,6 +89,7 @@ class RudeChatClient:
         self.mode_to_symbol = {'o': '@', 'v': '+'}
         self.whois_data = {}
         self.who_user_data = {}
+        self.channel_keys = {}  # folded channel name -> key, so a rejoin after a kick or reconnect can use it
         self.user_hostmasks = {}  # nickname -> (username, host), from names, JOIN, messages and NICK
         self.highlighted_channels = {}
         self.mentions = {}
@@ -144,6 +145,7 @@ class RudeChatClient:
         ('server_name', 'server_name', 'str', None),
         ('znc_connection', 'znc_connection', 'bool', _MISSING),
         ('znc_password', 'znc_password', 'str', None),
+        ('server_password', 'server_password', 'str', None),
         ('ignore_cert', 'ignore_cert', 'bool', _MISSING),
         ('znc_user', 'znc_user', 'str', None),
         ('auto_connect_to_networks', 'auto_connect_to_networks', 'bool', _MISSING),
@@ -265,9 +267,10 @@ class RudeChatClient:
         self.join_new_channels()
 
     def join_new_channels(self):
-        for channel in self.auto_join_channels:
+        for entry in self.auto_join_channels:
+            channel, key = rude_ircutil.split_channel_key(entry)
             if channel not in self.joined_channels:
-                self.loop.create_task(self.join_channel(channel))
+                self.loop.create_task(self.join_channel(channel, key))
                 self.start_who_task()  # The running WHO task picks the new channel up by itself
 
     def update_away_status(self):
@@ -438,8 +441,10 @@ class RudeChatClient:
                     timeout=TIMEOUT
                 )
 
-            if self.znc_connection:
-                await self.send_message(f'PASS {self.znc_password}')
+            # A ZNC login sends the ZNC password. Any other server gets the connection password, if there is one.
+            password = self.znc_password if self.znc_connection else self.server_password
+            if password:
+                await self.send_message(f'PASS {password}')
 
         except (asyncio.TimeoutError, OSError) as e:
             if isinstance(e, asyncio.TimeoutError):
@@ -486,8 +491,9 @@ class RudeChatClient:
 
     async def automatic_join(self):
         if self.use_auto_join:
-            for channel in self.auto_join_channels:
-                await self.join_channel(channel)
+            for entry in self.auto_join_channels:
+                channel, key = rude_ircutil.split_channel_key(entry)
+                await self.join_channel(channel, key)
                 await asyncio.sleep(0.1)
 
     def server_message_handler(self, tokens):
@@ -878,6 +884,7 @@ class RudeChatClient:
             if self.log_on:
                 logged = 'AUTHENTICATE <hidden>' if message.startswith('AUTHENTICATE ') and message[13:] not in rude_sasl.PREFERENCE else message
                 logged = 'PASS <hidden>' if message.startswith('PASS ') else logged
+                logged = self.hide_channel_key(logged)
                 logging.debug(f"Attempting to send message: {logged}")
             if self.writer is None:
                 logging.warning("send_message called, but self.writer is not set.")
@@ -920,7 +927,17 @@ class RudeChatClient:
     def is_valid_channel(self, channel):
         return any(channel.startswith(prefix) for prefix in self.chantypes)
 
-    async def join_channel(self, channel):
+    @staticmethod
+    def hide_channel_key(line):
+        """Replace the key in a ``JOIN`` line, so it stays out of the debug log."""
+        command, _, rest = line.partition(' ')
+        if command.upper() != 'JOIN':
+            return line
+        parts = rest.split(' ')
+        return f"JOIN {parts[0]} <hidden>" if len(parts) > 1 else line
+
+    async def join_channel(self, channel, key=None):
+        """Send JOIN for a channel. A key given here, or remembered from an earlier join, goes with it."""
         try:
             chantypes = tuple(self.chantypes)
             channel_count = sum(1 for c in self.joined_channels if c.startswith(chantypes))
@@ -952,7 +969,12 @@ class RudeChatClient:
             if channel not in self.channel_messages[self.server]:
                 self.channel_messages[self.server][channel] = []
 
-            await self.send_message(f'JOIN {channel}')
+            key = key or self.channel_keys.get(self.casefold(channel))
+            if key:
+                self.channel_keys[self.casefold(channel)] = key
+                await self.send_message(f'JOIN {channel} {key}')
+            else:
+                await self.send_message(f'JOIN {channel}')
             self.joined_channels.append(channel)
             self.update_gui_channel_list()  # Update the channel list in GUI
         except Exception as e:
@@ -2986,11 +3008,11 @@ class RudeChatClient:
 
         match primary_command:
             case "join":
-                if len(args) != 2:
-                    self.show_text("Usage: /join <channel>\n")
+                if len(args) not in (2, 3):
+                    self.show_text("Usage: /join <channel> [key]\n")
                     return
                 channel_name = args[1]
-                await self.join_channel(channel_name)
+                await self.join_channel(channel_name, args[2] if len(args) == 3 else None)
                 await self.send_who(channel_name)
                 if channel_name not in self.cap_who_for_chan:
                     self.cap_who_for_chan.append(channel_name)
@@ -3756,7 +3778,7 @@ class RudeChatClient:
         categories = {
             "Channel Management": [
                 "Use Your Right Click for Config and more.",
-                "/join <channel> - Joins a channel",
+                "/join <channel> [key] - Joins a channel, with its key if it has one",
                 "/part <channel> [reason] - Leaves a channel",
                 "/sw <channel> - Returns a popped-out channel to the main window",
                 "/list - Requests the channel list and opens the channel list window",
@@ -5581,6 +5603,10 @@ class RudeChatClient:
             message = f"Cannot join channel {channel} - {reason}"
             self.show_text(f"{message}\n", store=False)
             self.add_server_message(message)
+
+            # A key the server refused is no use on the next try.
+            if tokens.command == "475":
+                self.channel_keys.pop(self.casefold(channel), None)
 
             # Make sure to remove the channel 
             if channel in self.joined_channels:

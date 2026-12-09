@@ -16,6 +16,12 @@ def casefold(text, mapping="rfc1459"):
     return text.translate(_CASEMAPS.get((mapping or "").lower(), _RFC1459))
 
 
+def split_channel_key(entry):
+    """Split an auto-join entry such as ``#secret hunter2`` into ``(channel, key or None)``."""
+    channel, _, key = (entry or "").strip().partition(" ")
+    return channel, key.strip() or None
+
+
 def parse_names_entry(raw, prefixes):
     """Split one entry of a 353 reply into ``(prefix symbols, nickname, user@host or '')``.
 

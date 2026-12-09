@@ -10,11 +10,11 @@ from rudechat4.Util.server_defaults import default_server_options
 
 class RudeConfigServer(RudeConfigGui):
     # Fields that start empty when a file has no value, instead of the template's placeholder.
-    BLANK_BY_DEFAULT = ('nickserv_password', 'sasl_username', 'sasl_password', 'sasl_cert', 'sasl_key', 'znc_password', 'znc_user', 'auto_join_channels', 'pronoun_channels')
+    BLANK_BY_DEFAULT = ('nickserv_password', 'sasl_username', 'sasl_password', 'sasl_cert', 'sasl_key', 'znc_password', 'znc_user', 'server_password', 'auto_join_channels', 'pronoun_channels')
 
     # Display order. An option in the file that isn't listed here goes in an "Other" group at the end.
     GROUPS = [
-        ('Connection', ['server_name', 'server', 'port', 'ssl_enabled', 'ignore_cert', 'nickname', 'auto_connect_to_networks']),
+        ('Connection', ['server_name', 'server', 'port', 'ssl_enabled', 'ignore_cert', 'server_password', 'nickname', 'auto_connect_to_networks']),
         ('Authentication', ['use_nickserv_auth', 'nickserv_password', 'sasl_enabled', 'sasl_username', 'sasl_password',
                             'sasl_mechanism', 'sasl_cert', 'sasl_key']),
         ('ZNC', ['znc_connection', 'znc_user', 'znc_password']),
@@ -84,6 +84,7 @@ class RudeConfigServer(RudeConfigGui):
             'mention_note_color': ['Mention Channel Highlight', 'color'],
             'activity_note_color': ['Activity Channel Highlight', 'color'],
             'use_logging': ['Save Chat Logs to Files', 'bool'],
+            'server_password': ['Server Password', 'password'],
             'znc_connection': ['Use ZNC Connection', 'bool'],
             'znc_password': ['ZNC Password', 'password'],
             'ignore_cert': ['Ignore SSL Certs?', 'bool'],

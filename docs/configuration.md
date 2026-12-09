@@ -4,7 +4,7 @@ This page lists every key RudeChat reads from `.rudeserver` files and `gui_confi
 
 `.rudeserver` defaults come from one place: the shipped template [`DefaultConfig/libera.rudeserver`](../src/rudechat4/DefaultConfig/libera.rudeserver), read by [`Util/server_defaults.py`](../src/rudechat4/Util/server_defaults.py). The client, the idle timer (`AutoAway`) and the server editor all use it, so a key missing from your file gets the template's value everywhere. `gui_config.ini` defaults still come from the `fallback=` values in `RudeGui.read_config`, and the README sometimes disagrees with both.
 
-> **Warning: `.rudeserver` files hold passwords in plain text.** `nickserv_password`, `sasl_password` and `znc_password` are stored as written, and the config editor writes them back the same way. Keep `~/.config/rudechat` readable only by your own account, don't commit it, and redact those three keys before you paste a config into a bug report or a chat. These files are credential data. If you handle them for other people, your organisation's security and privacy rules apply.
+> **Warning: `.rudeserver` files hold passwords in plain text.** `nickserv_password`, `sasl_password`, `server_password` and `znc_password` are stored as written, and the config editor writes them back the same way. Keep `~/.config/rudechat` readable only by your own account, don't commit it, and redact those four keys before you paste a config into a bug report or a chat. These files are credential data. If you handle them for other people, your organisation's security and privacy rules apply.
 
 ## How the files are read
 
@@ -33,7 +33,7 @@ All keys live in the `[IRC]` section. `RudeChatClient.read_config` (`rude_client
 
 | Key | Type | Default | What it does | Read at | Reload |
 | --- | --- | --- | --- | --- | --- |
-| `auto_join_channels` | comma-separated list | empty | Channels to join after connecting. The value is split on `,` with no trimming, so write `#a,#b` with no spaces. A missing key means no channels. | `rude_client.py:83`, `:130` | Yes. New channels are joined. Removed ones aren't left. |
+| `auto_join_channels` | comma-separated list | empty | Channels to join after connecting. The value is split on `,` and each entry is trimmed, so `#a,#b` and `#a, #b` both work. For a channel with a key, add a space and the key: `#secret hunter2,#open`. The key is sent with `JOIN`. A missing key means no channels. | `rude_client.py:83`, `:130` | Yes. New channels are joined. Removed ones aren't left. |
 | `use_auto_join` | bool | `True` | `True`: the client sends `JOIN` for each auto-join channel. `False`: the client waits for the server or bouncer to say which channels you are in. This is the mode for ZNC. See [ZNC setup](#znc-setup). | `rude_client.py:84` | No |
 | `auto_rejoin` | bool | `True` | Rejoin a channel after you're kicked. If `False`, the kicked channel is removed from your list. | `rude_client.py:85`, used at `:4090` | No |
 | `auto_join_invite` | bool | `True` | Join a channel when someone invites you. If `False`, the invite is only shown. | `rude_client.py:110`, used at `:3970` | Yes |
@@ -52,6 +52,7 @@ All keys live in the `[IRC]` section. `RudeChatClient.read_config` (`rude_client
 | `sasl_key` | string | empty | PEM private key file, when it isn't in `sasl_cert`. No passphrase. | `rude_client.py` (`load_sasl_client_cert`) | No |
 | `znc_connection` | bool | `False` | Treat the server as a ZNC bouncer. | `rude_client.py:90` | No |
 | `znc_user` | string | `None` | Sent as the `NICK` and `USER` name when `znc_connection` is true. | `rude_client.py:93`, used at `:334` | No |
+| `server_password` | string | empty | Sent as `PASS <value>` right after the socket opens, for a server or bouncer that wants a connection password. Ignored when `znc_connection` is true, which sends `znc_password` instead. Blank means no `PASS` line. A missing key is blank. | `rude_client.py`, `connect_to_server` | No |
 | `znc_password` | string | `None` | Sent as `PASS <value>` right after the socket opens when `znc_connection` is true. | `rude_client.py:91`, used at `:321` | No |
 
 Step-by-step setup is in [SASL setup](#sasl-setup), [NickServ setup](#nickserv-setup) and [ZNC setup](#znc-setup).

@@ -27,6 +27,7 @@ Before tokenising, the receive loop strips `\x1b[?25h`, `\x1b[?7h`, `\x06` and `
 | `nickname` | Sent in `NICK` and `USER` (unless ZNC is on) |
 | `sasl_enabled`, `sasl_username`, `sasl_password`, `sasl_mechanism`, `sasl_cert`, `sasl_key` | SASL login. The certificate is presented in the TLS handshake |
 | `use_nickserv_auth`, `nickserv_password` | `PRIVMSG NickServ :IDENTIFY ...` after the MOTD |
+| `server_password` | `PASS` line for a server or bouncer that needs one |
 | `znc_connection`, `znc_user`, `znc_password` | `PASS` line, ZNC login name, and ZNC playback handling |
 | `use_auto_join`, `auto_join_channels` | Whether `JOIN` runs after registration |
 | `auto_rejoin`, `auto_join_invite` | Rejoin after `KICK`, join on `INVITE` |
@@ -39,7 +40,7 @@ Before tokenising, the receive loop strips `\x1b[?25h`, `\x1b[?7h`, `\x06` and `
 
 ```
 connect()
- ├─ connect_to_server()      open socket (TLS if ssl_enabled); send PASS if ZNC
+ ├─ connect_to_server()      open socket (TLS if ssl_enabled); send PASS if set
  ├─ send_initial_commands()  CAP LS 302, NICK, USER
  └─ wait_for_welcome()       -> _await_welcome_message()  (registration loop)
         reads lines, runs CAP / SASL / NickServ / ZNC logic,
@@ -59,7 +60,7 @@ Check the `ignore_cert` read. `read_config` uses `config.get(...)` (line 92), wh
 
 Only `asyncio.TimeoutError` is caught here. Other connection errors (refused, DNS failure) propagate to the caller.
 
-If `znc_connection` is on, the client sends `PASS <znc_password>` straight after the socket opens, before any `CAP` line. The client does not build a `user/network:password` string. Whatever you store in `znc_password` is sent as is.
+The client sends `PASS` straight after the socket opens, before any `CAP` line. With `znc_connection` on it sends `znc_password`. Otherwise it sends `server_password` if that is set, and nothing if it's blank. The client does not build a `user/network:password` string. Whatever you store in `znc_password` is sent as is.
 
 ### First lines
 
@@ -101,7 +102,7 @@ Set `sasl_enabled` to turn it on. The sequence:
 
 If the server answers `CAP NAK` for `sasl`, the client sets `sasl_enabled` to false and sends `CAP END`.
 
-The mechanisms are PLAIN, EXTERNAL, SCRAM-SHA-1, SCRAM-SHA-256 and SCRAM-SHA-512 (no channel binding). `AUTHENTICATE` payloads and the `PASS` line are replaced with `<hidden>` in the debug log.
+The mechanisms are PLAIN, EXTERNAL, SCRAM-SHA-1, SCRAM-SHA-256 and SCRAM-SHA-512 (no channel binding). `AUTHENTICATE` payloads, the `PASS` line and the key in a `JOIN` line are replaced with `<hidden>` in the debug log.
 
 ### NickServ
 

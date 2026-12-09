@@ -1,0 +1,128 @@
+"""Check channel keys and the connection password. No network and no GUI window.
+
+Run from the repo root: PYTHONPATH=src python -m unittest discover tests
+"""
+import asyncio
+import unittest
+
+from test_capabilities import make_client, RudeChatClient
+from rudechat4.Client.rude_ircutil import split_channel_key
+
+
+class SplitKey(unittest.TestCase):
+    def test_plain_channel_has_no_key(self):
+        self.assertEqual(split_channel_key("#rude"), ("#rude", None))
+
+    def test_key_follows_a_space(self):
+        self.assertEqual(split_channel_key("#secret  hunter2 "), ("#secret", "hunter2"))
+
+    def test_blank_entry(self):
+        self.assertEqual(split_channel_key(""), ("", None))
+
+
+@unittest.skipIf(RudeChatClient is None, "GUI dependencies are missing")
+class ChannelKeys(unittest.TestCase):
+    def client(self):
+        client = make_client()
+        client.is_connected = True
+        client.joined_channels = []
+        client.channel_messages = {}
+        client.server = "irc.example.net"
+        client.channellen = 0
+        client.chan_limit = 0
+        client.channel_keys = {}
+        client.update_gui_channel_list = lambda: None
+        return client
+
+    def test_join_sends_the_key(self):
+        client = self.client()
+        asyncio.run(client.join_channel("#secret", "hunter2"))
+        self.assertEqual(client.sent, ["JOIN #secret hunter2"])
+
+    def test_join_without_a_key(self):
+        client = self.client()
+        asyncio.run(client.join_channel("#open"))
+        self.assertEqual(client.sent, ["JOIN #open"])
+
+    def test_key_is_remembered_for_a_rejoin(self):
+        client = self.client()
+        asyncio.run(client.join_channel("#Secret", "hunter2"))
+        client.joined_channels.clear()
+        asyncio.run(client.join_channel("#secret"))
+        self.assertEqual(client.sent, ["JOIN #Secret hunter2", "JOIN #secret hunter2"])
+
+    def test_join_command_takes_a_key(self):
+        client = self.client()
+        client.current_channel = ""
+        client.cap_who_for_chan = []
+        client.send_who = lambda channel: asyncio.sleep(0)
+        client.gui.highlight_who_channels = lambda: None
+        client.gui.update_channel_label = lambda: None
+        asyncio.run(client._run_command("/join #secret hunter2"))
+        self.assertEqual(client.sent, ["JOIN #secret hunter2"])
+
+    def test_join_command_rejects_extra_words(self):
+        client = self.client()
+        shown = []
+        client.show_text = lambda text, store=True: shown.append(text)
+        asyncio.run(client._run_command("/join #a b c"))
+        self.assertEqual(client.sent, [])
+        self.assertEqual(shown, ["Usage: /join <channel> [key]\n"])
+
+    def test_refused_key_is_forgotten(self):
+        import irctokens
+        client = self.client()
+        asyncio.run(client.join_channel("#secret", "wrong"))
+        client.m_prtcl_ChannelJoinUnable(irctokens.tokenise(":s 475 rude #secret :Cannot join channel (+k)"))
+        self.assertEqual(client.channel_keys, {})
+        self.assertEqual(client.joined_channels, [])
+
+    def test_key_stays_out_of_the_log(self):
+        self.assertEqual(RudeChatClient.hide_channel_key("JOIN #secret hunter2"), "JOIN #secret <hidden>")
+        self.assertEqual(RudeChatClient.hide_channel_key("JOIN #open"), "JOIN #open")
+        self.assertEqual(RudeChatClient.hide_channel_key("PRIVMSG #a :JOIN x y"), "PRIVMSG #a :JOIN x y")
+
+
+@unittest.skipIf(RudeChatClient is None, "GUI dependencies are missing")
+class ConnectionPassword(unittest.TestCase):
+    def connect(self, **settings):
+        defaults = dict(ssl_enabled=False, ignore_cert=False, server="irc.example.net", port=6667,
+                        server_password=None, znc_password=None)
+        client = make_client(**{**defaults, **settings})
+        client.show_text = lambda text, store=True: None
+        client.sasl_cert_loaded = False
+        client.writer = None
+
+        async def close_connection():
+            pass
+
+        client.close_connection = close_connection
+
+        async def fake_open(*args, **kwargs):
+            return object(), object()
+
+        original = asyncio.open_connection
+        asyncio.open_connection = fake_open
+        try:
+            asyncio.run(client.connect_to_server("unused.rudeserver"))
+        finally:
+            asyncio.open_connection = original
+        return client.sent
+
+    def test_server_password_is_sent(self):
+        self.assertEqual(self.connect(server_password="s3cret"), ["PASS s3cret"])
+
+    def test_no_password_sends_nothing(self):
+        self.assertEqual(self.connect(), [])
+        self.assertEqual(self.connect(server_password=""), [])
+
+    def test_znc_password_wins_on_a_znc_connection(self):
+        self.assertEqual(self.connect(znc_connection=True, znc_password="zpass", server_password="s3cret"),
+                         ["PASS zpass"])
+
+    def test_server_password_is_ignored_when_znc_has_none(self):
+        self.assertEqual(self.connect(znc_connection=True, znc_password=""), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

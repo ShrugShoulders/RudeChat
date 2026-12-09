@@ -8,7 +8,7 @@ Anything that doesn't start with `/` is sent as a message to the current channel
 
 | Command | Purpose |
 | --- | --- |
-| `/join <channel>` | Join a channel and request its user list |
+| `/join <channel> [key]` | Join a channel and request its user list. The key is remembered for a rejoin after a kick, and forgotten if the server refuses it (`475`). |
 | `/part <channel> [reason]` | Leave a channel |
 | `/detach <channel>` | Detach from a channel |
 | `/list` | Send `LIST` and open the channel list window |

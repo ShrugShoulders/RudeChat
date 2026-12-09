@@ -8,7 +8,35 @@
 - [x] Fix nickname highlighting (use ANSI escape codes?)
 - [ ] Implement updated GUI
 
+## Done in 4.2
+- [x] Channel keys: `/join <channel> [key]`, and `#channel key` in auto-join
+- [x] Server connection password (`server_password`)
+
 ## RudeChat 4 carry-overs (1 of 2 done)
 - [ ] Small bugfixes
 	- [ ] Make clicking on the app reopen the window (macOS)
 - [x] OS builds
+
+## Commands
+- [ ] Operator shortcuts: `/op`, `/deop`, `/voice`, `/devoice`, `/ban`, `/unban`, `/kickban`
+- [ ] `/oper` to log in as an IRC operator
+- [ ] `/knock` to ask for an invite to an invite-only channel
+- [ ] Server info commands: `/motd`, `/lusers`, `/admin`, `/info`, `/version <server>`, `/stats`
+- [ ] Search the chat history
+
+## IRCv3
+- [ ] `echo-message`, so the server confirms your own messages
+- [ ] `message-tags` and `msgid`, then replies, reactions and typing indicators
+- [ ] `batch`, for netsplit grouping and history playback
+- [ ] `chathistory`, for scrollback from the server
+- [ ] `MONITOR`, to drive online and offline notices in the friends list
+- [ ] `sts`, to upgrade a plain connection to TLS
+- [ ] `invite-notify`, `labeled-response` and `account-tag`
+
+## Connection
+- [ ] SOCKS5 proxy support, for Tor and `.onion` servers
+- [ ] SASL `ECDSA-NIST256P-CHALLENGE`
+- [ ] `STARTTLS` and `WEBIRC`
+
+## File transfer
+- [ ] DCC send, receive and chat
