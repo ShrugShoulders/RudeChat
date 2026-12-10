@@ -21,21 +21,20 @@ class RudeTextBrowser(QTextBrowser):
     def get_anchor_at(self, pos):
         """Return the link URL under a point.
 
+            Only text drawn as a link counts. The space to the right of a line, or between lines, does
+            not, even though Qt's cursor lookup would map it to the nearest character.
+
             Args:
                 pos: Position in widget coordinates.
 
             Returns:
                 The href string, or None if the point isn't on a link.
         """
-        cursor = self.cursorForPosition(pos)
-        char_format = cursor.charFormat()
-        if char_format.isAnchor():
-            return char_format.anchorHref()
+        return self.anchorAt(pos) or None
 
     def is_anchor_at(self, pos):
-        """Return True if the point is over a link."""
-        cursor = self.cursorForPosition(pos)
-        return cursor.charFormat().isAnchor()
+        """Return True if the point is directly over a link."""
+        return self.get_anchor_at(pos) is not None
 
     def reset_cursor_position(self):
         """Reset the cursor to the bottom-right position."""

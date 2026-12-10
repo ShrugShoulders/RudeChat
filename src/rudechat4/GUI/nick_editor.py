@@ -43,10 +43,17 @@ class NickEditor(QWidget):
         self.layout.addWidget(self.save_button, 3, 0, 1, 3)
 
     def pick_colour(self):
+        """Open the colour dialog and put the chosen colour in the box. Cancelling leaves the box as it was."""
         color = QColorDialog.getColor(QColor(self.color_input.text()))
 
-        self.color_input.setText(color.name())
+        if color.isValid():
+            self.color_input.setText(color.name())
 
     def save(self):
-        self.callback(self.nick_input.text(), self.color_input.text())
+        colour = self.color_input.text().strip()
+        if not QColor(colour).isValid():
+            QMessageBox.warning(self, "Invalid Colour",
+                                f"'{colour}' isn't a colour Qt understands. Use a name such as blue or a hex value such as #1b1e20.\n\nNothing was saved.")
+            return
+        self.callback(self.nick_input.text(), colour)
         self.close()
