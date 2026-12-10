@@ -11,6 +11,7 @@
 ## Done in 4.2
 - [x] Channel keys: `/join <channel> [key]`, and `#channel key` in auto-join
 - [x] Server connection password (`server_password`)
+- [x] SOCKS5 and HTTP CONNECT proxies (`proxy_type` and friends), including `/upload`
 
 ## RudeChat 4 carry-overs (1 of 2 done)
 - [ ] Small bugfixes
@@ -34,7 +35,7 @@
 - [ ] `invite-notify`, `labeled-response` and `account-tag`
 
 ## Connection
-- [ ] SOCKS5 proxy support, for Tor and `.onion` servers
+- [x] SOCKS5 and HTTP CONNECT proxy support, for Tor, `.onion` servers and locked-down networks
 - [ ] SASL `ECDSA-NIST256P-CHALLENGE`
 - [ ] `STARTTLS` and `WEBIRC`
 

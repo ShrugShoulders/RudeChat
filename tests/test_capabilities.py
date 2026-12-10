@@ -50,6 +50,10 @@ def make_client(**settings):
     client.show_text = lambda text, store=True: None
     client.add_server_message = lambda text: None
     client.get_mode_lists = lambda: None
+    client.proxy_type = 'none'
+    client.proxy_host = ''
+    client.proxy_port = 9050
+    client.proxy_username = client.proxy_password = ''
     client.__dict__.update(settings)
     client.cap_reset()
     client.sasl_reset()

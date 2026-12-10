@@ -4,19 +4,21 @@ from rudechat4.global_variables import *
 
 from rudechat4.GUI.rude_config_gui import RudeConfigGui
 from rudechat4.Client.rude_sasl import SETTING_CHOICES
+from rudechat4.Util.proxy import PROXY_TYPES
 
 from rudechat4.Util.rude_logger import configure_logging
 from rudechat4.Util.server_defaults import default_server_options
 
 class RudeConfigServer(RudeConfigGui):
     # Fields that start empty when a file has no value, instead of the template's placeholder.
-    BLANK_BY_DEFAULT = ('nickserv_password', 'sasl_username', 'sasl_password', 'sasl_cert', 'sasl_key', 'znc_password', 'znc_user', 'server_password', 'auto_join_channels', 'pronoun_channels')
+    BLANK_BY_DEFAULT = ('nickserv_password', 'sasl_username', 'sasl_password', 'sasl_cert', 'sasl_key', 'znc_password', 'znc_user', 'server_password', 'proxy_host', 'proxy_username', 'proxy_password', 'auto_join_channels', 'pronoun_channels')
 
     # Display order. An option in the file that isn't listed here goes in an "Other" group at the end.
     GROUPS = [
         ('Connection', ['server_name', 'server', 'port', 'ssl_enabled', 'ignore_cert', 'server_password', 'nickname', 'auto_connect_to_networks']),
         ('Authentication', ['use_nickserv_auth', 'nickserv_password', 'sasl_enabled', 'sasl_username', 'sasl_password',
                             'sasl_mechanism', 'sasl_cert', 'sasl_key']),
+        ('Proxy', ['proxy_type', 'proxy_host', 'proxy_port', 'proxy_username', 'proxy_password']),
         ('ZNC', ['znc_connection', 'znc_user', 'znc_password']),
         ('Channels', ['use_auto_join', 'auto_join_channels', 'auto_rejoin', 'auto_join_invite']),
         ('Display', ['use_time_stamp', 'show_hostmask', 'show_join_part_quit_nick', 'display_user_modes',
@@ -42,7 +44,7 @@ class RudeConfigServer(RudeConfigGui):
         'auto_away_minutes': 'use_auto_away',
     }
 
-    CHOICES = {'sasl_mechanism': SETTING_CHOICES}
+    CHOICES = {'sasl_mechanism': SETTING_CHOICES, 'proxy_type': PROXY_TYPES}
 
     # checkbox -> checkboxes that are unticked when it is ticked. A ZNC login handles authentication itself.
     EXCLUSIONS = {
@@ -85,6 +87,11 @@ class RudeConfigServer(RudeConfigGui):
             'activity_note_color': ['Activity Channel Highlight', 'color'],
             'use_logging': ['Save Chat Logs to Files', 'bool'],
             'server_password': ['Server Password', 'password'],
+            'proxy_type': ['Proxy Type', 'choice'],
+            'proxy_host': ['Proxy Host', 'string'],
+            'proxy_port': ['Proxy Port', 'port'],
+            'proxy_username': ['Proxy Username', 'string'],
+            'proxy_password': ['Proxy Password', 'password'],
             'znc_connection': ['Use ZNC Connection', 'bool'],
             'znc_password': ['ZNC Password', 'password'],
             'ignore_cert': ['Ignore SSL Certs?', 'bool'],

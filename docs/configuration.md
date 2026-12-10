@@ -4,7 +4,7 @@ This page lists every key RudeChat reads from `.rudeserver` files and `gui_confi
 
 `.rudeserver` defaults come from one place: the shipped template [`DefaultConfig/libera.rudeserver`](../src/rudechat4/DefaultConfig/libera.rudeserver), read by [`Util/server_defaults.py`](../src/rudechat4/Util/server_defaults.py). The client, the idle timer (`AutoAway`) and the server editor all use it, so a key missing from your file gets the template's value everywhere. `gui_config.ini` defaults still come from the `fallback=` values in `RudeGui.read_config`, and the README sometimes disagrees with both.
 
-> **Warning: `.rudeserver` files hold passwords in plain text.** `nickserv_password`, `sasl_password`, `server_password` and `znc_password` are stored as written, and the config editor writes them back the same way. Keep `~/.config/rudechat` readable only by your own account, don't commit it, and redact those four keys before you paste a config into a bug report or a chat. These files are credential data. If you handle them for other people, your organisation's security and privacy rules apply.
+> **Warning: `.rudeserver` files hold passwords in plain text.** `nickserv_password`, `sasl_password`, `server_password`, `proxy_password` and `znc_password` are stored as written, and the config editor writes them back the same way. Keep `~/.config/rudechat` readable only by your own account, don't commit it, and redact those five keys before you paste a config into a bug report or a chat. These files are credential data. If you handle them for other people, your organisation's security and privacy rules apply.
 
 ## How the files are read
 
@@ -53,9 +53,14 @@ All keys live in the `[IRC]` section. `RudeChatClient.read_config` (`rude_client
 | `znc_connection` | bool | `False` | Treat the server as a ZNC bouncer. | `rude_client.py:90` | No |
 | `znc_user` | string | `None` | Sent as the `NICK` and `USER` name when `znc_connection` is true. | `rude_client.py:93`, used at `:334` | No |
 | `server_password` | string | empty | Sent as `PASS <value>` right after the socket opens, for a server or bouncer that wants a connection password. Ignored when `znc_connection` is true, which sends `znc_password` instead. Blank means no `PASS` line. A missing key is blank. | `rude_client.py`, `connect_to_server` | No |
+| `proxy_type` | string | `none` | `none`, `socks5` or `http` (HTTP CONNECT). Anything else stops the file from loading. See [Proxy setup](#proxy-setup). | `rude_client.py`, `open_stream` | No |
+| `proxy_host` | string | empty | Proxy address. Required when `proxy_type` is not `none`. | `rude_client.py`, `open_stream` | No |
+| `proxy_port` | int | `9050` | Proxy port, 1 to 65535. | `rude_client.py`, `open_stream` | No |
+| `proxy_username` | string | empty | Proxy login. For SOCKS5 it is offered only when this or the password is set. | `Util/proxy.py` | No |
+| `proxy_password` | string | empty | Proxy password. Stored in plain text. | `Util/proxy.py` | No |
 | `znc_password` | string | `None` | Sent as `PASS <value>` right after the socket opens when `znc_connection` is true. | `rude_client.py:91`, used at `:321` | No |
 
-Step-by-step setup is in [SASL setup](#sasl-setup), [NickServ setup](#nickserv-setup) and [ZNC setup](#znc-setup).
+Step-by-step setup is in [SASL setup](#sasl-setup), [NickServ setup](#nickserv-setup), [Proxy setup](#proxy-setup) and [ZNC setup](#znc-setup).
 
 ### Display and behaviour
 
@@ -178,6 +183,17 @@ Not implemented: `ECDSA-NIST256P-CHALLENGE`, `SCRAM-SHA-256-PLUS` and the other 
 4. If your network never sends 900 or 042, I couldn't find another path that joins channels in this mode. Test it on your network before relying on it.
 
 Use the nickname you registered. The `IDENTIFY` line uses the client's current nickname, which changes if the server forced a 433 suffix.
+
+## Proxy setup
+
+Set `proxy_type` to `socks5` or `http` and fill in `proxy_host` and `proxy_port`. The proxy opens the connection to the server and looks up the server name itself, so nothing about the server is resolved on your machine. TLS runs end to end through the tunnel, and certificate checks and SASL behave as they do without a proxy.
+
+- **Tor:** `proxy_type = socks5`, `proxy_host = 127.0.0.1`, `proxy_port = 9050` (Tor Browser uses 9150). Tor puts each distinct SOCKS username and password on its own circuit, so set `proxy_username` to any label to keep servers apart. `.onion` servers usually run without TLS, since Tor already encrypts the path. Set `ssl_enabled = False` for those, or keep it on if the server has a certificate.
+- **SSH tunnel:** `ssh -D 1080 host`, then `socks5` on `127.0.0.1` port 1080.
+- **HTTP proxy:** `proxy_type = http`. The proxy must allow `CONNECT` to the IRC port. Login uses Basic authentication.
+- **I2P:** point at the I2P client tunnel's SOCKS or HTTP port.
+
+The proxy is never skipped. If it is down or refuses the connection, RudeChat reports that and does not connect directly, and a reconnect behaves the same way. `/upload` goes through the proxy too. Other proxy types (SOCKS4) and proxy settings from the environment (`ALL_PROXY`) are not supported. The proxy sees the server name and port. Proxy credentials are sent in plain text on a SOCKS5 login and Basic authentication, so use a proxy you trust or reach it over localhost.
 
 ## ZNC setup
 

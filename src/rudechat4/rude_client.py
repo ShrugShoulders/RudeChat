@@ -12,11 +12,14 @@ from rudechat4.Client.rude_pronouns import replace_pronouns
 from rudechat4.Client import rude_sasl
 from rudechat4.Client import rude_ircutil
 from rudechat4.Util.event_loop import current_loop
+from rudechat4.Util.proxy import connect_through_proxy, check_proxy_settings, PROXY_NONE
 
 from rudechat4.Util.rude_logger import configure_logging, enable_debug_logging
 from rudechat4.Util.server_defaults import layered_server_config, server_default
 
 import functools
+import http.client
+import urllib.parse
 
 _HEX_COLOR_RE = re.compile(r'^[0-9a-fA-F]{6}$')
 
@@ -148,6 +151,11 @@ class RudeChatClient:
         ('znc_connection', 'znc_connection', 'bool', _MISSING),
         ('znc_password', 'znc_password', 'str', None),
         ('server_password', 'server_password', 'str', None),
+        ('proxy_type', 'proxy_type', 'str', PROXY_NONE),
+        ('proxy_host', 'proxy_host', 'str', ''),
+        ('proxy_port', 'proxy_port', 'int', 9050),
+        ('proxy_username', 'proxy_username', 'str', ''),
+        ('proxy_password', 'proxy_password', 'str', ''),
         ('ignore_cert', 'ignore_cert', 'bool', _MISSING),
         ('znc_user', 'znc_user', 'str', None),
         ('auto_connect_to_networks', 'auto_connect_to_networks', 'bool', _MISSING),
@@ -229,6 +237,10 @@ class RudeChatClient:
         """
         config = self._load_config(config_file)
         values = self._read_settings(config, self._STARTUP_SETTINGS)
+        values['proxy_type'] = values['proxy_type'].strip().lower()
+        problem = check_proxy_settings(values['proxy_type'], values['proxy_host'], values['proxy_port'])
+        if problem:
+            raise ValueError(problem)
         values.update(self._reloadable_settings(config))
         values['nickserv_password'] = config.get('IRC', 'nickserv_password') if values['use_nickserv_auth'] else None
         for attribute, value in values.items():
@@ -402,9 +414,31 @@ class RudeChatClient:
         await self.send_initial_commands()
         await self.wait_for_welcome(config_file)
 
+    async def open_stream(self, context, timeout):
+        """Open the connection to the server, through the proxy when one is set.
+
+        The proxy is never skipped: a failure raises, so a reconnect cannot quietly go direct.
+        """
+        if self.proxy_type == PROXY_NONE:
+            return await asyncio.wait_for(
+                asyncio.open_connection(self.server, self.port, ssl=context), timeout=timeout)
+        sock = await asyncio.to_thread(
+            connect_through_proxy, self.proxy_type, self.proxy_host, self.proxy_port,
+            self.server, self.port, self.proxy_username, self.proxy_password, timeout)
+        try:
+            return await asyncio.wait_for(
+                asyncio.open_connection(
+                    sock=sock, ssl=context, server_hostname=self.server if context else None),
+                timeout=timeout)
+        except BaseException:
+            sock.close()
+            raise
+
     async def connect_to_server(self, config_file):
         TIMEOUT = 256  # seconds
         self.show_text(f'Connecting to server: {self.server}:{self.port}\n')
+        if self.proxy_type != PROXY_NONE:
+            self.show_text(f'Using the {self.proxy_type} proxy at {self.proxy_host}:{self.proxy_port}\n')
         self.sasl_cert_loaded = False
 
         # Close this client's previous socket (if any) before opening a new one.
@@ -424,24 +458,15 @@ class RudeChatClient:
                     context.check_hostname = True
                     context.verify_mode = ssl.CERT_REQUIRED
                     self.load_sasl_client_cert(context)
-                    self.reader, self.writer = await asyncio.wait_for(
-                        asyncio.open_connection(self.server, self.port, ssl=context),
-                        timeout=TIMEOUT
-                    )
+                    self.reader, self.writer = await self.open_stream(context, TIMEOUT)
                 elif self.ignore_cert:
                     context = ssl.create_default_context()
                     context.check_hostname = False
                     context.verify_mode = ssl.CERT_NONE
                     self.load_sasl_client_cert(context)
-                    self.reader, self.writer = await asyncio.wait_for(
-                        asyncio.open_connection(self.server, self.port, ssl=context),
-                        timeout=TIMEOUT
-                    )
+                    self.reader, self.writer = await self.open_stream(context, TIMEOUT)
             else:
-                self.reader, self.writer = await asyncio.wait_for(
-                    asyncio.open_connection(self.server, self.port),
-                    timeout=TIMEOUT
-                )
+                self.reader, self.writer = await self.open_stream(None, TIMEOUT)
 
             # A ZNC login sends the ZNC password. Any other server gets the connection password, if there is one.
             password = self.znc_password if self.znc_connection else self.server_password
@@ -3984,6 +4009,32 @@ class RudeChatClient:
         box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         box.open()
 
+    def post_json_through_proxy(self, url, payload):
+        """POST JSON over the proxy. Returns (status, decoded body). Blocking."""
+        parts = urllib.parse.urlsplit(url)
+        host = parts.hostname
+        secure = parts.scheme == 'https'
+        timeout = max(self.UPLOAD_TIMEOUT)
+        port = parts.port or (443 if secure else 80)
+        sock = connect_through_proxy(
+            self.proxy_type, self.proxy_host, self.proxy_port, host, port,
+            self.proxy_username, self.proxy_password, timeout)
+        try:
+            if secure:
+                sock = ssl.create_default_context().wrap_socket(sock, server_hostname=host)
+            connection = http.client.HTTPSConnection(host, port, timeout=timeout) if secure \
+                else http.client.HTTPConnection(host, port, timeout=timeout)
+            connection.sock = sock
+            path = parts.path or '/'
+            if parts.query:
+                path += '?' + parts.query
+            connection.request('POST', path, body=json.dumps(payload),
+                               headers={'Content-Type': 'application/json'})
+            response = connection.getresponse()
+            return response.status, json.loads(response.read().decode('utf-8'))
+        finally:
+            sock.close()
+
     def upload_paste(self, filename):
         """Read the file and post it to the paste service. Blocking: run it in a worker thread.
 
@@ -4002,18 +4053,19 @@ class RudeChatClient:
         except UnicodeDecodeError:
             raise UploadError("Not a supported filetype.")
 
+        payload = {"expiry": "1day", "files": [{"lexer": "autodetect", "content": content}]}
         try:
-            outcome = requests.post(
-                url=self.UPLOAD_URL,
-                json={"expiry": "1day", "files": [{"lexer": "autodetect", "content": content}]},
-                timeout=self.UPLOAD_TIMEOUT,
-            )
-            if outcome.status_code == 200:
-                return outcome.json()["link"]
-            raise UploadError(str(outcome.json().get("message", "Unknown Error")))
+            if self.proxy_type == PROXY_NONE:
+                outcome = requests.post(url=self.UPLOAD_URL, json=payload, timeout=self.UPLOAD_TIMEOUT)
+                status, body = outcome.status_code, outcome.json()
+            else:
+                status, body = self.post_json_through_proxy(self.UPLOAD_URL, payload)
+            if status == 200:
+                return body["link"]
+            raise UploadError(str(body.get("message", "Unknown Error")))
         except UploadError:
             raise
-        except requests.exceptions.RequestException as e:
+        except (requests.exceptions.RequestException, OSError) as e:
             raise UploadError(f"Network error during upload: {e}")
         except KeyError:
             raise UploadError("Error parsing server response.")
@@ -5879,6 +5931,13 @@ class RudeChatClient:
         await self.send_message(f"KNOCK {parts[1]}" + (f" :{parts[2]}" if len(parts) > 2 else ""))
         self.show_text(f"Knocked on {parts[1]}\n")
 
+    _SERVER_QUERIES = {
+        "motd": "MOTD", "lusers": "LUSERS", "admin": "ADMIN",
+        "info": "INFO", "version": "VERSION", "stats": "STATS",
+    }
+
+    SEARCH_CHANNEL = "!SEARCH!"
+
     async def cmd_server_query(self, command, args):
         """/motd, /lusers, /admin, /info, /version and /stats. Most take an optional server name."""
         rest = args[1:]
@@ -5898,7 +5957,6 @@ class RudeChatClient:
 
     def open_search_channel(self):
         """Add the !SEARCH! tab to the channel list if it isn't there, like /help does for !HELP!."""
-        SEARCH_CHANNEL = "!SEARCH!"
         channel = self.SEARCH_CHANNEL
         self.channel_messages.setdefault(self.server, {}).setdefault(channel, [])
         if channel not in self.joined_channels:
