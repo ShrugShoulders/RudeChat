@@ -1593,8 +1593,8 @@ class RudeGui(QWidget):
         try:
             user_input = self.text_field.text()
 
-            # Save the entered message to entry_history
-            if user_input:
+            # Save the entered message to entry_history, except a login that holds a password
+            if user_input and not user_input.lower().startswith('/oper '):
                 self.entry_history.append(user_input)
 
                 # Limit the entry_history to the last 10 messages

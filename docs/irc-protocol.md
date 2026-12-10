@@ -297,6 +297,10 @@ See [WHO and WHOIS](#who-and-whois) for the flow.
 | `372`, `375`, `376` | MOTD line, start, end | Collected in `motd_lines`. `376` appends the text to the server tab and prints "Message of the Day". |
 | `412` | No text to send | `pass` |
 
+### Replies to the information commands
+
+`prtcl_info_reply` handles `256` to `259` (`/admin`), `371` and `374` (`/info`), `351` (`/version`), the stats replies `211` to `219` and `241` to `249` (`/stats`), and `710` to `714` (`/knock`). `/admin`, `/info`, `/version`, `/stats`, `/lusers` and `/oper` call `expect_reply`, which opens a 20 second window in `solicited`. Replies show in the chat only inside that window, so the same numerics at connect time stay in the server tab. The `KNOCK` replies always show. `251` to `255` and `265` work the same way for `/lusers`. `381` (you are an operator) always shows. `464` and `482` go to the chat as well as the server tab, so a refused `OPER` or `MODE` is visible. `MOTD` replies need no window, because `376` already prints the message. The `005` lines that follow a remote `VERSION` are ignored after registration, so they can't overwrite the connection's ISUPPORT values.
+
 ### Standard replies and message tags
 
 `FAIL` and `WARN` lines go to the chat and the server tab as `<server>: FAIL <command> <code> [<context>]: <text>`. `NOTE` goes to the server tab only. `TAGMSG` and `BATCH` are ignored, because a server sends them only after `message-tags` or `batch` is enabled and the client doesn't request either.

@@ -21,6 +21,11 @@ Anything that doesn't start with `/` is sent as a message to the current channel
 | `/exceptlist [channel]` | Show the ban exception list (`+e`) |
 | `/quietlist [channel]` | Show the quiet list (`+q`). Servers that use `q` for channel owners don't have this list. |
 | `/kick <user> <channel> [message]` | Kick a user |
+| `/op`, `/deop`, `/voice`, `/devoice [channel] <nick> [nick...]` | Give or take channel operator (`o`) or voice (`v`). Several nicknames go out in one `MODE` line, split at the server's `MODES` limit (3 when it doesn't say). |
+| `/ban`, `/unban [channel] <nick or mask> [...]` | Set or remove bans. A nickname becomes `*!*@host` when its host is known from WHO, names, joins or messages, and `nick!*@*` when it isn't (the client says so). A mask is used as given, and `user@host` becomes `*!user@host`. |
+| `/kickban <nick> [channel] [reason]` | Ban the user's host, then kick them |
+| `/knock <channel> [message]` | Ask to be invited to an invite-only channel. The `710` to `714` replies show in the chat. |
+| `/search [-a] <text>` | Search the saved history of the channel, or of every channel on the server with `-a`. It ignores case and formatting, and keeps the newest 50 matches. Results go to a `!SEARCH!` tab in the channel list, like `!HELP!`, and each new search is added below the last. The chat you typed in gets a one line summary. Close the tab with "Close Info" in its right-click menu. The tab is not saved when you quit. |
 | `/invite <user> <channel>` | Invite a user to a channel |
 | `/clear` | Clear the chat window and remove the saved messages for the current channel |
 
@@ -57,6 +62,10 @@ Anything that doesn't start with `/` is sent as a message to the current channel
 | `/connect <server_name>` | Connect to a configured server |
 | `/disconnect <server_name>` | Disconnect from one server. Without a name it prints "Please Enter a Server Name". |
 | `/quit [message]` | Close the connection and the client, with an optional quit message |
+| `/motd [server]`, `/admin [server]`, `/info [server]`, `/version [server]` | Ask the server for its message of the day, admin details, info or version |
+| `/lusers` | Ask for user and server counts |
+| `/stats <letter> [server]` | Ask for statistics, for example `/stats u` for the uptime. Which letters work depends on the server. |
+| `/oper <name> <password>` | Log in as an IRC operator. The password is not shown, is hidden in the debug log, and the line is kept out of the up-arrow history. |
 | `/quote <IRC command>` | Send a raw IRC line, for example `/quote MODE #chan +m` |
 
 ## Fun and utilities

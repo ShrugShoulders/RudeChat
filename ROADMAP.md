@@ -18,11 +18,11 @@
 - [x] OS builds
 
 ## Commands
-- [ ] Operator shortcuts: `/op`, `/deop`, `/voice`, `/devoice`, `/ban`, `/unban`, `/kickban`
-- [ ] `/oper` to log in as an IRC operator
-- [ ] `/knock` to ask for an invite to an invite-only channel
-- [ ] Server info commands: `/motd`, `/lusers`, `/admin`, `/info`, `/version <server>`, `/stats`
-- [ ] Search the chat history
+- [x] Operator shortcuts: `/op`, `/deop`, `/voice`, `/devoice`, `/ban`, `/unban`, `/kickban`
+- [x] `/oper` to log in as an IRC operator
+- [x] `/knock` to ask for an invite to an invite-only channel
+- [x] Server info commands: `/motd`, `/lusers`, `/admin`, `/info`, `/version <server>`, `/stats`
+- [x] Search the chat history
 
 ## IRCv3
 - [ ] `echo-message`, so the server confirms your own messages

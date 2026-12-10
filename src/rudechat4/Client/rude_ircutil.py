@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Small IRC text helpers that need no socket and no GUI, so they can be tested on their own."""
+import re
 from datetime import datetime, timezone
 
 # Characters that case-fold together under each CASEMAPPING value from ISUPPORT.
@@ -68,3 +69,31 @@ def format_standard_reply(params):
     if len(params) == 1:
         return params[0]
     return f"{' '.join(params[:-1])}: {params[-1]}"
+
+
+_FORMATTING = re.compile(r"\x1b\[[0-9;]*m|\x03(?:\d{1,2}(?:,\d{1,2})?)?|[\x02\x0f\x11\x16\x1d\x1e\x1f]")
+
+
+def strip_formatting(text):
+    """Remove IRC formatting codes and the ANSI colour codes the client adds to nicknames."""
+    return _FORMATTING.sub("", text)
+
+
+def search_lines(lines, needle, limit=50):
+    """Find lines that contain ``needle``, ignoring case and formatting.
+
+    Returns ``(total, matches)``. ``matches`` holds the newest ``limit`` lines, oldest first, as plain text.
+    """
+    needle = needle.lower()
+    found = []
+    for line in lines:
+        plain = strip_formatting(line).strip()
+        if needle in plain.lower():
+            found.append(plain)
+    return len(found), found[-limit:]
+
+
+def chunked(items, size):
+    """Split a list into pieces of at most ``size`` items."""
+    size = max(1, size)
+    return [items[i:i + size] for i in range(0, len(items), size)]

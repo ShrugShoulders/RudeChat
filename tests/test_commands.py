@@ -1,0 +1,290 @@
+"""Check the operator, server information and search commands. No network and no GUI window.
+
+Run from the repo root: PYTHONPATH=src python -m unittest discover tests
+"""
+import asyncio
+import unittest
+
+import irctokens
+
+from test_capabilities import make_client, RudeChatClient
+from rudechat4.Client.rude_ircutil import chunked, search_lines, strip_formatting
+
+
+class Helpers(unittest.TestCase):
+    def test_strip_formatting(self):
+        text = "\x1b[38;2;1;2;3mbob\x1b[0m: \x02hi\x0304,05 there\x0f"
+        self.assertEqual(strip_formatting(text), "bob: hi there")
+
+    def test_search_is_case_insensitive_and_plain(self):
+        lines = ["[10:00] \x1b[0mBob\x1b[0m: Hello", "[10:01] al: bye"]
+        self.assertEqual(search_lines(lines, "hello"), (1, ["[10:00] Bob: Hello"]))
+
+    def test_search_keeps_the_newest_matches(self):
+        total, found = search_lines([f"line {i}" for i in range(10)], "line", limit=3)
+        self.assertEqual((total, found), (10, ["line 7", "line 8", "line 9"]))
+
+    def test_chunked(self):
+        self.assertEqual(chunked([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]])
+        self.assertEqual(chunked([1, 2], 0), [[1], [2]])
+
+
+@unittest.skipIf(RudeChatClient is None, "GUI dependencies are missing")
+class CommandTest(unittest.TestCase):
+    def client(self, **settings):
+        client = make_client(current_channel="#x", **settings)
+        client.shown = []
+        client.show_text = lambda text, store=True: client.shown.append(text)
+        client.solicited = {}
+        client.server = "irc.example.net"
+        client.channel_messages = {}
+        return client
+
+    def run_command(self, client, text):
+        asyncio.run(client._run_command(text))
+
+
+@unittest.skipIf(RudeChatClient is None, "GUI dependencies are missing")
+class StatusModes(CommandTest):
+    def test_op_uses_the_selected_channel(self):
+        client = self.client()
+        self.run_command(client, "/op bob")
+        self.assertEqual(client.sent, ["MODE #x +o bob"])
+
+    def test_channel_argument_and_prefix_are_handled(self):
+        client = self.client()
+        self.run_command(client, "/voice #other @bob")
+        self.assertEqual(client.sent, ["MODE #other +v bob"])
+
+    def test_each_command_sends_its_letter(self):
+        client = self.client()
+        for command in ("deop", "devoice"):
+            self.run_command(client, f"/{command} bob")
+        self.assertEqual(client.sent, ["MODE #x -o bob", "MODE #x -v bob"])
+
+    def test_many_nicknames_are_split_by_the_modes_limit(self):
+        client = self.client()
+        client.isupport["MODES"] = "2"
+        self.run_command(client, "/op a b c")
+        self.assertEqual(client.sent, ["MODE #x +oo a b", "MODE #x +o c"])
+
+    def test_usage_without_a_nickname_or_channel(self):
+        client = self.client()
+        self.run_command(client, "/op")
+        client.current_channel = ""
+        self.run_command(client, "/op bob")
+        self.assertEqual(client.sent, [])
+        self.assertEqual(client.shown, ["Usage: /op [channel] <nickname> [nickname...]\n"] * 2)
+
+
+@unittest.skipIf(RudeChatClient is None, "GUI dependencies are missing")
+class Bans(CommandTest):
+    def test_known_host_is_banned_by_host(self):
+        client = self.client()
+        client.user_hostmasks["bob"] = ("bobby", "host.example.com")
+        self.run_command(client, "/ban bob")
+        self.assertEqual(client.sent, ["MODE #x +b *!*@host.example.com"])
+
+    def test_unknown_host_falls_back_to_the_nickname_and_says_so(self):
+        client = self.client()
+        self.run_command(client, "/ban bob")
+        self.assertEqual(client.sent, ["MODE #x +b bob!*@*"])
+        self.assertIn("No host is known for bob", client.shown[0])
+
+    def test_masks_are_used_as_given(self):
+        client = self.client()
+        self.run_command(client, "/ban #y evil!*@*.example.com troll@host")
+        self.assertEqual(client.sent, ["MODE #y +bb evil!*@*.example.com *!troll@host"])
+
+    def test_unban(self):
+        client = self.client()
+        client.user_hostmasks["bob"] = ("bobby", "host.example.com")
+        self.run_command(client, "/unban bob")
+        self.assertEqual(client.sent, ["MODE #x -b *!*@host.example.com"])
+
+    def test_kickban_bans_then_kicks(self):
+        client = self.client()
+        client.user_hostmasks["bob"] = ("bobby", "host.example.com")
+        self.run_command(client, "/kickban bob spamming links")
+        self.assertEqual(client.sent, ["MODE #x +b *!*@host.example.com", "KICK #x bob :spamming links"])
+
+    def test_kickban_with_a_channel_and_no_reason(self):
+        client = self.client()
+        self.run_command(client, "/kickban bob #y")
+        self.assertEqual(client.sent, ["MODE #y +b bob!*@*", "KICK #y bob"])
+
+    def test_usage(self):
+        client = self.client()
+        self.run_command(client, "/ban")
+        self.run_command(client, "/kickban")
+        self.assertEqual(client.sent, [])
+        self.assertEqual(client.shown, ["Usage: /ban [channel] <nickname or mask> [...]\n",
+                                        "Usage: /kickban <nickname> [channel] [reason]\n"])
+
+
+@unittest.skipIf(RudeChatClient is None, "GUI dependencies are missing")
+class OperAndKnock(CommandTest):
+    def test_oper_sends_the_login_and_keeps_the_password_off_screen(self):
+        client = self.client()
+        self.run_command(client, "/oper admin my secret pass")
+        self.assertEqual(client.sent, ["OPER admin my secret pass"])
+        self.assertTrue(client.expecting("oper"))
+        self.assertNotIn("secret", "".join(client.shown))
+
+    def test_oper_usage(self):
+        client = self.client()
+        self.run_command(client, "/oper admin")
+        self.assertEqual(client.sent, [])
+        self.assertEqual(client.shown, ["Usage: /oper <name> <password>\n"])
+
+    def test_knock(self):
+        client = self.client()
+        self.run_command(client, "/knock #closed let me in please")
+        self.assertEqual(client.sent, ["KNOCK #closed :let me in please"])
+        self.run_command(client, "/knock #closed")
+        self.assertEqual(client.sent[-1], "KNOCK #closed")
+
+    def test_knock_needs_a_channel(self):
+        client = self.client()
+        self.run_command(client, "/knock bob")
+        self.assertEqual(client.sent, [])
+
+    def test_refused_commands_reach_the_chat(self):
+        client = self.client()
+        client.add_server_message = lambda text: None
+        for line in (":s 464 rude :Password incorrect", ":s 482 rude #x :You're not channel operator"):
+            asyncio.run(client.bprtcl_to_server(irctokens.tokenise(line)))
+        self.assertEqual(len(client.shown), 2)
+        self.assertIn("You're not channel operator", client.shown[1])
+
+    def test_oper_success_is_shown(self):
+        client = self.client()
+        client.server_name = "Example"
+        client.bprtcl_to_client(irctokens.tokenise(":s 381 rude :You are now an IRC operator"))
+        self.assertEqual(client.shown, ["Example: You are now an IRC operator\n"])
+
+
+@unittest.skipIf(RudeChatClient is None, "GUI dependencies are missing")
+class ServerQueries(CommandTest):
+    def test_each_command_sends_its_line(self):
+        client = self.client()
+        for command in ("/motd", "/admin", "/info", "/version", "/lusers", "/stats u"):
+            self.run_command(client, command)
+        self.assertEqual(client.sent, ["MOTD", "ADMIN", "INFO", "VERSION", "LUSERS", "STATS u"])
+
+    def test_a_server_name_is_passed_on(self):
+        client = self.client()
+        self.run_command(client, "/version irc2.example.net")
+        self.run_command(client, "/stats u irc2.example.net")
+        self.assertEqual(client.sent, ["VERSION irc2.example.net", "STATS u irc2.example.net"])
+
+    def test_usage(self):
+        client = self.client()
+        for command in ("/stats", "/lusers now", "/info a b"):
+            self.run_command(client, command)
+        self.assertEqual(client.sent, [])
+        self.assertEqual(client.shown, ["Usage: /stats <letter> [server]\n", "Usage: /lusers\n", "Usage: /info [server]\n"])
+
+    def test_replies_show_only_while_waiting(self):
+        client = self.client()
+        client.server_name = "Example"
+        client.add_server_message = lambda text: None
+        line = ":s 256 rude :Administrative info about s"
+        client.prtcl_info_reply(irctokens.tokenise(line))
+        self.assertEqual(client.shown, [])
+        self.run_command(client, "/admin")
+        client.prtcl_info_reply(irctokens.tokenise(line))
+        self.assertEqual(client.shown, ["Example: Administrative info about s\n"])
+
+    def test_knock_replies_always_show(self):
+        client = self.client()
+        client.server_name = "Example"
+        client.add_server_message = lambda text: None
+        client.prtcl_info_reply(irctokens.tokenise(":s 711 rude #closed :Your KNOCK has been delivered"))
+        self.assertEqual(client.shown, ["Example: #closed: Your KNOCK has been delivered\n"])
+
+    def test_expiry(self):
+        client = self.client()
+        client.expect_reply("info", seconds=-1)
+        self.assertFalse(client.expecting("info"))
+
+
+@unittest.skipIf(RudeChatClient is None, "GUI dependencies are missing")
+class Search(CommandTest):
+    def client(self, **settings):
+        client = super().client(**settings)
+        client.channel_messages = {"irc.example.net": {
+            "#x": ["[10:00] \x1b[0mbob\x1b[0m: Hello world\n", "[10:01] al: bye\n"],
+            "#y": ["[10:02] cy: hello there\n"],
+        }}
+        client.joined_channels = ["#x", "#y"]
+        client.cap_who_for_chan = []
+        client.server_name = "Example"
+        client.gui.channel_topics = {}
+        client.gui.update_channel_label = lambda: None
+        client.update_gui_channel_list = lambda: None
+        client.inserted = []
+        client.gui.insert_text_widget = lambda text: client.inserted.append(text)
+        return client
+
+    def search_tab(self, client):
+        return client.channel_messages["irc.example.net"]["!SEARCH!"]
+
+    def test_results_go_to_the_search_tab(self):
+        client = self.client()
+        self.run_command(client, "/search HELLO")
+        self.assertEqual(self.search_tab(client), [
+            "Search for 'HELLO' in #x: 1 match\n", "[10:00] bob: Hello world\n", "_________\n"])
+        self.assertIn("!SEARCH!", client.joined_channels)
+        self.assertEqual(client.gui.channel_topics["Example"]["!SEARCH!"], "SEARCH")
+
+    def test_chat_gets_a_one_line_summary(self):
+        client = self.client()
+        self.run_command(client, "/search hello")
+        self.assertEqual(client.shown, ["Search for 'hello': 1 match. See !SEARCH! in the channel list.\n"])
+
+    def test_dash_a_searches_every_channel(self):
+        client = self.client()
+        self.run_command(client, "/search -a hello")
+        self.assertEqual(self.search_tab(client)[:3], [
+            "Search for 'hello' in every channel: 2 matches\n",
+            "#x: [10:00] bob: Hello world\n", "#y: [10:02] cy: hello there\n"])
+
+    def test_the_search_tab_is_not_searched(self):
+        client = self.client()
+        self.run_command(client, "/search -a hello")
+        self.run_command(client, "/search -a hello")
+        self.assertEqual(self.search_tab(client).count("Search for 'hello' in every channel: 2 matches\n"), 2)
+
+    def test_searches_are_added_not_replaced(self):
+        client = self.client()
+        self.run_command(client, "/search hello")
+        self.run_command(client, "/search bye")
+        headers = [line for line in self.search_tab(client) if line.startswith("Search for")]
+        self.assertEqual(headers, ["Search for 'hello' in #x: 1 match\n", "Search for 'bye' in #x: 1 match\n"])
+        self.assertEqual(client.joined_channels.count("!SEARCH!"), 1)
+
+    def test_no_matches(self):
+        client = self.client()
+        self.run_command(client, "/search nothing here")
+        self.assertEqual(self.search_tab(client)[0], "Search for 'nothing here' in #x: no matches\n")
+        self.assertEqual(client.shown, ["Search for 'nothing here': no matches. See !SEARCH! in the channel list.\n"])
+
+    def test_the_open_search_tab_is_updated_in_place(self):
+        client = self.client()
+        client.current_channel = "!SEARCH!"
+        self.run_command(client, "/search -a hello")
+        self.assertEqual(client.shown, [])
+        self.assertEqual(len(client.inserted), 1)
+        self.assertIn("Search for 'hello' in every channel: 2 matches", client.inserted[0])
+
+    def test_usage_stays_in_the_chat(self):
+        client = self.client()
+        self.run_command(client, "/search")
+        self.run_command(client, "/search -a")
+        self.assertEqual(client.shown, ["Usage: /search [-a] <text>\n"] * 2)
+        self.assertNotIn("!SEARCH!", client.channel_messages["irc.example.net"])
+
+
+if __name__ == "__main__":
+    unittest.main()

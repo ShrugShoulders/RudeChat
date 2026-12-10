@@ -10,6 +10,8 @@ UPLOAD_TIMEOUT = (5, 15)  # Seconds to connect, then seconds to wait for a reply
 UPLOAD_TEXT_EXTENSIONS = ('.txt', '.csv', '.log', '.py', '.js', '.html', '.css')
 # SASL numerics outside 400-599 that report a failure.
 _ERROR_NUMERICS = frozenset({"902", "904", "905", "906"})
+_SERVER_QUERIES = {"motd": "MOTD", "lusers": "LUSERS", "admin": "ADMIN", "info": "INFO", "version": "VERSION", "stats": "STATS"}
+_STATUS_MODES = {"op": "+o", "deop": "-o", "voice": "+v", "devoice": "-v"}
 
 #IRC Formats
 IRC_FORMAT = [

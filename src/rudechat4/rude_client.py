@@ -90,6 +90,7 @@ class RudeChatClient:
         self.mode_to_symbol = {'o': '@', 'v': '+'}
         self.whois_data = {}
         self.who_user_data = {}
+        self.solicited = {}  # reply group -> time until which its replies are shown in the chat
         self.channel_keys = {}  # folded channel name -> key, so a rejoin after a kick or reconnect can use it
         self.user_hostmasks = {}  # nickname -> (username, host), from names, JOIN, messages and NICK
         self.highlighted_channels = {}
@@ -886,6 +887,7 @@ class RudeChatClient:
                 logged = 'AUTHENTICATE <hidden>' if message.startswith('AUTHENTICATE ') and message[13:] not in rude_sasl.PREFERENCE else message
                 logged = 'PASS <hidden>' if message.startswith('PASS ') else logged
                 logged = self.hide_channel_key(logged)
+                logged = 'OPER <hidden>' if message.upper().startswith('OPER ') else logged
                 logging.debug(f"Attempting to send message: {logged}")
             if self.writer is None:
                 logging.warning("send_message called, but self.writer is not set.")
@@ -2673,7 +2675,8 @@ class RudeChatClient:
                     continue
                 try:
                     match tokens.command:
-                        case "ERROR" | "250" | "266" | "305" | "306" | "346" | "347" | "348" | "349" | "367" | "368" | "391" | "431" | "461" | "477" | "728" | "729": self.bprtcl_to_client(tokens)
+                        case command if command in self._INFO_REPLIES: self.prtcl_info_reply(tokens)
+                        case "ERROR" | "250" | "266" | "305" | "306" | "346" | "347" | "348" | "349" | "367" | "368" | "381" | "391" | "431" | "461" | "477" | "728" | "729": self.bprtcl_to_client(tokens)
                         case "KILL" | "WALLOPS" | "263" | "307" | "324" | "328" | "329" | "341" | "378" | "379" | "396" | "403" | "404" | "432" | "442" | "443" | "464" | "472" | "482" | "487" | "716" | "900": await self.bprtcl_to_server(tokens)
                         case "301" | "310" | "311" | "312" | "313" | "317" | "318" | "319" | "320" | "330" | "335" | "338" | "275" | "276" | "671": await self.bprtcl_whois_replies(tokens)
                         case "FAIL" | "WARN" | "NOTE": self.prtcl_standard_reply(tokens)
@@ -2696,7 +2699,10 @@ class RudeChatClient:
                         case "PRIVMSG": await self.prtcl_PRIVMSG(tokens)
                         case "QUIT": self.prtcl_QUIT(tokens)
                         case "001": pass
-                        case "002" | "003" | "004" | "251" | "252" | "253" | "254" | "255" | "265": self.server_message_handler(tokens)
+                        case "002" | "003" | "004" | "251" | "252" | "253" | "254" | "255" | "265":
+                            self.server_message_handler(tokens)
+                            if self.expecting("lusers"):
+                                self.show_text(f"{self.server_name}: {self.reply_text(tokens)}\n", store=False)
                         case "005": pass
                         case "321": pass
                         case "322":
@@ -2737,6 +2743,41 @@ class RudeChatClient:
     def _is_error_numeric(cls, command):
         return cls._is_numeric(command) and (400 <= int(command) <= 599 or command in cls._ERROR_NUMERICS)
 
+    @staticmethod
+    def reply_text(tokens):
+        """The readable part of a numeric reply: everything after our own nickname."""
+        params = tokens.params[1:]
+        if len(params) > 1:
+            return f"{' '.join(params[:-1])}: {params[-1]}"
+        return ' '.join(params) or tokens.command
+
+    # Replies to the server information commands. A group's lines are shown in the chat only while
+    # the user is waiting for them, so the same lines at connect time stay in the server window.
+    # A group of None is always shown.
+    _INFO_REPLIES = {
+        **{code: "admin" for code in ("256", "257", "258", "259")},
+        **{code: "info" for code in ("371", "374")},
+        "351": "version",
+        **{code: "stats" for code in ("211", "212", "213", "214", "215", "216", "217", "218", "219",
+                                      "241", "242", "243", "244", "245", "246", "247", "248", "249")},
+        **{code: None for code in ("710", "711", "712", "713", "714")},  # KNOCK
+    }
+
+    def expect_reply(self, group, seconds=20):
+        """Show the next replies of this group in the chat, for a short while."""
+        self.solicited[group] = time.monotonic() + seconds
+
+    def expecting(self, group):
+        return self.solicited.get(group, 0) > time.monotonic()
+
+    def prtcl_info_reply(self, tokens):
+        """Show one reply to /admin, /info, /version, /stats or /knock."""
+        message = f"{self.server_name}: {self.reply_text(tokens)}\n"
+        group = self._INFO_REPLIES[tokens.command]
+        if group is None or self.expecting(group):
+            self.show_text(message, store=False)
+        self.add_server_message(message)
+
     def prtcl_unhandled(self, tokens, line):
         """Show a server line that has no handler, so it is never dropped silently.
 
@@ -2750,12 +2791,7 @@ class RudeChatClient:
             logging.warning(f"Unhandled line from {self.server_name}: {line}")
 
         if self._is_numeric(command):
-            params = tokens.params[1:]  # The first parameter is our own nickname.
-            if len(params) > 1:
-                text = f"{' '.join(params[:-1])}: {params[-1]}"
-            else:
-                text = ' '.join(params) or command
-            message = f"{self.server_name}: {text}"
+            message = f"{self.server_name}: {self.reply_text(tokens)}"
             if self._is_error_numeric(command):
                 self.show_text(f"{message}\n", store=False)
             self.add_server_message(f"{message}\n")
@@ -3021,6 +3057,13 @@ class RudeChatClient:
                 self.gui.update_channel_label()
             case "query": await self.cmd_query(args, timestamp)
             case "cq": self.cmd_cq(args)
+            case "op" | "deop" | "voice" | "devoice": await self.cmd_status_mode(primary_command, args)
+            case "ban" | "unban": await self.cmd_ban(primary_command, args)
+            case "kickban": await self.cmd_kickban(args)
+            case "oper": await self.cmd_oper(user_input)
+            case "knock": await self.cmd_knock(user_input)
+            case "motd" | "lusers" | "admin" | "info" | "version" | "stats": await self.cmd_server_query(primary_command, args)
+            case "search": self.cmd_search(user_input)
             case "quote": # sends raw IRC message to the server
                 if len(args) < 2:
                     self.show_text(f"Error: Please provide a raw IRC command after /quote.\n") 
@@ -3791,6 +3834,11 @@ class RudeChatClient:
                 "/quietlist [channel] - Shows the quiet list (+q) for a channel",
                 "/invite <user> <channel> - invites a user to a channel",
                 "/kick <user> <channel> [message]",
+                "/op, /deop, /voice, /devoice [channel] <nick> [nick...] - Gives or takes channel operator or voice status",
+                "/ban, /unban [channel] <nick or mask> [...] - Bans or unbans a host. A nickname becomes *!*@host when its host is known",
+                "/kickban <nick> [channel] [reason] - Bans a user's host, then kicks them",
+                "/knock <channel> [message] - Asks to be invited to an invite-only channel",
+                "/search [-a] <text> - Searches this channel's history and shows the matches in the !SEARCH! tab. -a searches every channel on the server",
                 "/mentions - Shows all mentions of your nickname. /mentions clear clears them.",
                 "/watch Example /watch [+/-]: /watch +exampleuser or /watch -exampleuser",
                 "/logs - Shows the channel logs folder",
@@ -3831,6 +3879,10 @@ class RudeChatClient:
             "Server Interaction": [
                 "/ping [user] - Pings the currently selected server, if user is specified it will ping that user.",
                 "/time - Asks the server for its time",
+                "/motd, /admin, /info, /version [server] - Shows the server's message of the day, admin details, info or version",
+                "/lusers - Shows how many users and servers the network has",
+                "/stats <letter> [server] - Asks the server for statistics, for example /stats u for its uptime",
+                "/oper <name> <password> - Logs in as an IRC operator",
                 "/quote <IRC command> - Sends raw IRC message to the server",
                 "/CTCP <nickname> <command> - Sends a CTCP request",
                 "/mode <channel> [+|-]<flags> [target] - Sets a mode, for example /mode #channel +o nickname",
@@ -4004,6 +4056,7 @@ class RudeChatClient:
                 case "368": data = f"End of ban list for channel: {tokens.params[1]}\n"
                 case "728": data = self.format_list_entry("Quiet mask", tokens.params[1:])
                 case "729": data = f"End of quiet list for channel: {tokens.params[1]}\n"
+                case "381": data = f"{self.server_name}: {tokens.params[-1]}\n"
                 case "391": data = f"Server Time from {tokens.params[0] }: {tokens.params[1]}"
                 case "431": data = f"{tokens.source} {" ".join(tokens.params)}\n"
                 case "461": data = f"{tokens.source} {" ".join(tokens.params)}\n"
@@ -4065,6 +4118,8 @@ class RudeChatClient:
                 case "900": data = f"Successfully authenticated as: {tokens.params[3]}\n"
 
             self.add_server_message(data)
+            if tokens.command in ("464", "482"):  # A refused OPER, or a command that needs channel operator status.
+                self.show_text(data, store=False)
         except Exception as e:
             logging.error(f"Error in bprtcl_to_server ({tokens.command}): {e}")
 
@@ -5716,6 +5771,184 @@ class RudeChatClient:
         channel = args[2]
         await self.send_message(f'INVITE {user} {channel}\n')
         self.show_text(f"Invited {user} to {channel}\n")
+
+    def split_channel_argument(self, args):
+        """Split ``args`` into ``(channel, rest)``. A leading channel name is used, else the selected channel."""
+        if args and args[0].startswith(tuple(self.chantypes)):
+            return args[0], args[1:]
+        return self.command_channel, args
+
+    def modes_per_line(self):
+        """How many modes with a parameter one MODE line may carry, from ISUPPORT."""
+        value = self.isupport.get('MODES')
+        if value is None:
+            return 3
+        try:
+            return max(1, int(value))
+        except ValueError:
+            return 12  # MODES with no number means the server sets no limit.
+
+    def is_channel(self, name):
+        return bool(name) and name.startswith(tuple(self.chantypes))
+
+    _STATUS_MODES = {"op": "+o", "deop": "-o", "voice": "+v", "devoice": "-v"}
+
+    async def cmd_status_mode(self, command, args):
+        """/op, /deop, /voice and /devoice, for one or more nicknames."""
+        channel, nicks = self.split_channel_argument(args[1:])
+        strip = ''.join(self.mode_values)
+        nicks = [nick for nick in (n.lstrip(strip) for n in nicks) if nick]
+        if not self.is_channel(channel) or not nicks:
+            self.show_text(f"Usage: /{command} [channel] <nickname> [nickname...]\n")
+            return
+        sign, letter = self._STATUS_MODES[command]
+        for group in rude_ircutil.chunked(nicks, self.modes_per_line()):
+            await self.send_message(f"MODE {channel} {sign}{letter * len(group)} {' '.join(group)}")
+
+    def ban_mask(self, target):
+        """Turn a nickname or a partial mask into a ban mask.
+
+        Returns ``(mask, known)``. ``known`` is False when a nickname had no host on record, so the
+        mask only matches that nickname.
+        """
+        if '@' in target and '!' not in target:
+            return f"*!{target}", True
+        if '!' in target or '@' in target:
+            return target, True
+        userhost = self.known_userhost(target)
+        if userhost:
+            return f"*!*@{userhost[1]}", True
+        return f"{target}!*@*", False
+
+    def ban_masks(self, targets, strip):
+        masks = []
+        for target in targets:
+            target = target.lstrip(strip)
+            if not target:
+                continue
+            mask, known = self.ban_mask(target)
+            if not known:
+                self.show_text(f"No host is known for {target}, so the mask is {mask}\n")
+            masks.append(mask)
+        return masks
+
+    async def cmd_ban(self, command, args):
+        """/ban and /unban, for nicknames or masks."""
+        channel, targets = self.split_channel_argument(args[1:])
+        masks = self.ban_masks(targets, ''.join(self.mode_values))
+        if not self.is_channel(channel) or not masks:
+            self.show_text(f"Usage: /{command} [channel] <nickname or mask> [...]\n")
+            return
+        sign = "+" if command == "ban" else "-"
+        for group in rude_ircutil.chunked(masks, self.modes_per_line()):
+            await self.send_message(f"MODE {channel} {sign}{'b' * len(group)} {' '.join(group)}")
+        self.show_text(f"{'Banned' if sign == '+' else 'Unbanned'} {', '.join(masks)} in {channel}\n")
+
+    async def cmd_kickban(self, args):
+        """/kickban <nickname> [channel] [reason]: ban the host, then kick."""
+        if len(args) < 2:
+            self.show_text("Usage: /kickban <nickname> [channel] [reason]\n")
+            return
+        nick = args[1].lstrip(''.join(self.mode_values))
+        channel, reason = self.split_channel_argument(args[2:])
+        if not self.is_channel(channel) or not nick:
+            self.show_text("Usage: /kickban <nickname> [channel] [reason]\n")
+            return
+        masks = self.ban_masks([nick], '')
+        await self.send_message(f"MODE {channel} +b {masks[0]}")
+        reason = ' '.join(reason)
+        await self.send_message(f"KICK {channel} {nick}" + (f" :{reason}" if reason else ""))
+        self.show_text(f"Banned {masks[0]} and kicked {nick} from {channel}\n")
+
+    async def cmd_oper(self, user_input):
+        """/oper <name> <password>. The password is never echoed, stored in the log, or kept in the input history."""
+        parts = user_input.split(None, 2)
+        if len(parts) < 3:
+            self.show_text("Usage: /oper <name> <password>\n")
+            return
+        self.expect_reply("oper")
+        await self.send_message(f"OPER {parts[1]} {parts[2]}")
+        self.show_text(f"Sent OPER request as {parts[1]}\n")
+
+    async def cmd_knock(self, user_input):
+        """/knock <channel> [message]"""
+        parts = user_input.split(None, 2)
+        if len(parts) < 2 or not self.is_channel(parts[1]):
+            self.show_text("Usage: /knock <channel> [message]\n")
+            return
+        await self.send_message(f"KNOCK {parts[1]}" + (f" :{parts[2]}" if len(parts) > 2 else ""))
+        self.show_text(f"Knocked on {parts[1]}\n")
+
+    async def cmd_server_query(self, command, args):
+        """/motd, /lusers, /admin, /info, /version and /stats. Most take an optional server name."""
+        rest = args[1:]
+        if command == "stats":
+            if not rest:
+                self.show_text("Usage: /stats <letter> [server]\n")
+                return
+        elif command == "lusers":
+            if rest:
+                self.show_text("Usage: /lusers\n")
+                return
+        elif len(rest) > 1:
+            self.show_text(f"Usage: /{command} [server]\n")
+            return
+        self.expect_reply(command)
+        await self.send_message(' '.join([self._SERVER_QUERIES[command], *rest]))
+
+    def open_search_channel(self):
+        """Add the !SEARCH! tab to the channel list if it isn't there, like /help does for !HELP!."""
+        SEARCH_CHANNEL = "!SEARCH!"
+        channel = self.SEARCH_CHANNEL
+        self.channel_messages.setdefault(self.server, {}).setdefault(channel, [])
+        if channel not in self.joined_channels:
+            self.joined_channels.append(channel)
+            if channel not in self.cap_who_for_chan:
+                self.cap_who_for_chan.append(channel)
+            self.gui.channel_topics.setdefault(self.server_name, {})[channel] = "SEARCH"
+            self.update_gui_channel_list()
+            self.gui.update_channel_label()
+
+    def cmd_search(self, user_input):
+        """/search [-a] <text>: look through the stored history of this channel, or of every channel with -a.
+
+        Each search is added to the !SEARCH! tab, newest at the bottom. The chat you typed in gets a one line summary.
+        """
+        parts = user_input.split(None, 1)
+        text = parts[1].strip() if len(parts) > 1 else ""
+        everywhere = text.startswith("-a ") or text == "-a"
+        if everywhere:
+            text = text[2:].strip()
+        if not text:
+            self.show_text("Usage: /search [-a] <text>\n")
+            return
+        history = self.channel_messages.get(self.server, {})
+        searched = self.command_channel
+        channels = [name for name in history if name != self.SEARCH_CHANNEL] if everywhere else [searched]
+        results = []
+        total = 0
+        for channel in channels:
+            count, lines = rude_ircutil.search_lines(history.get(channel, []), text)
+            total += count
+            results += [f"{channel}: {line}" if everywhere else line for line in lines]
+        shown = results[-50:]
+        where = "every channel" if everywhere else str(searched)
+
+        if not total:
+            block = [f"Search for '{text}' in {where}: no matches\n"]
+        else:
+            note = f", showing the last {len(shown)}" if total > len(shown) else ""
+            block = [f"Search for '{text}' in {where}: {total} {'match' if total == 1 else 'matches'}{note}\n"]
+            block += [f"{line}\n" for line in shown]
+        block.append("_________\n")
+
+        self.open_search_channel()
+        self.channel_messages[self.server][self.SEARCH_CHANNEL].extend(block)
+        if self.current_channel == self.SEARCH_CHANNEL:
+            self.gui.insert_text_widget("".join(block))
+        elif searched != self.SEARCH_CHANNEL:
+            outcome = f"{total} {'match' if total == 1 else 'matches'}" if total else "no matches"
+            self.show_text(f"Search for '{text}': {outcome}. See {self.SEARCH_CHANNEL} in the channel list.\n", store=False)
 
     async def cmd_kick(self, args):
         modes_to_strip = ''.join(self.mode_values)

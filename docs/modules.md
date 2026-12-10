@@ -23,7 +23,7 @@ Logic that belongs to an IRC connection but isn't protocol handling.
 | `rude_friends.py` | `RudeFriends` loads and saves `friend_list.txt` and tracks which friends are online. | 6 / 8 |
 | `rude_pronouns.py` | `replace_pronouns(text, channel=None)` rewrites gendered pronouns to neutral wording. Used when `replace_pronouns` is on. | 0 / 7 |
 | `rude_sasl.py` | SASL mechanisms (PLAIN, EXTERNAL, SCRAM-SHA-1/256/512), `AUTHENTICATE` chunking, SASLprep and mechanism choice. No socket or GUI code. | 11 / 26 |
-| `rude_ircutil.py` | Case folding by `CASEMAPPING`, `353` entry parsing (multi-prefix, userhost-in-names), `server-time` parsing, `STATUSMSG` stripping, and text for list timestamps and standard replies. No socket or GUI code. | 6 / 6 |
+| `rude_ircutil.py` | Case folding by `CASEMAPPING`, `353` entry parsing (multi-prefix, userhost-in-names), `server-time` parsing, `STATUSMSG` stripping, text for list timestamps and standard replies, formatting removal, history search and list chunking. No socket or GUI code. | 9 / 9 |
 | `rude_mock.py` | `RudeMock.generate_mock()` returns text in alternating case. Backs `/mock`. | 0 / 3 |
 
 ## Components/
