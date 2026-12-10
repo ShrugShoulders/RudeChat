@@ -94,11 +94,10 @@ Saves happen:
 
 - every 30 s in `auto_save` while `loop_running` is true,
 - in `shutdown_clients` (`/quit` and the tray menu), for every client at the same time,
-- in `Window.on_app_exit` for every client, but only as a scheduled task. Whether that task runs before the process ends was not verified. See [known-issues.md](known-issues.md).
 
 `disconnect` does not save.
 
-Bang channels (`!HELP!`, `!WHOIS!`, `!MENTIONS!`) live in `channel_messages` like any other channel. `remove_bang_channels` deletes every key that starts with `!` in `shutdown_clients` (`/quit` and the tray menu), but not on the `on_app_exit` path, so those tabs can be saved to disk and loaded again on the next start.
+Bang channels (`!HELP!`, `!WHOIS!`, `!MENTIONS!`) live in `channel_messages` like any other channel. `remove_bang_channels` deletes every key that starts with `!` in `shutdown_clients` (`/quit` and the tray menu), and every close path now goes through it.
 
 ### Away, WHO and WHOIS
 
@@ -159,7 +158,7 @@ Each client holds its own copy of `ignore_list` and its own `RudeFriends`, loade
 | Attribute | Shape | Written by | Read by | Saved |
 | --- | --- | --- | --- | --- |
 | `nickname_colors` | `{nickname: '#rrggbb'}` | `load_nickname_colors`, `reset_nick_colors`, `update_nickname_colors`, `prtcl_353` | `ansi_color_nickname`, `RudeColours` window | `nickname_colours.json` and `nickname_colours_bak.json`. See below. |
-| `clients` | `{server_name: RudeChatClient}` | `add_client` (refuses a name already taken, ignoring case) | `on_server_change`, `client_connect`, quit and away fan-out, `Window.on_app_exit` | No |
+| `clients` | `{server_name: RudeChatClient}` | `add_client` (refuses a name already taken, ignoring case) | `on_server_change`, `client_connect`, quit and away fan-out, the shutdown path | No |
 | `channel_topics` | `{server_name: {channel: topic}}` | `bprtcl_topic`, `display_help` | `switch_channel`, `RudePopout.set_topic` | No |
 | `entry_history` | `list[str]`, last 10 inputs | `on_enter_key` | `show_previous_entry`, `show_next_entry` | No |
 | `history_index` | `int` position in `entry_history` | `on_enter_key`, arrow keys | Same | No |
@@ -269,14 +268,14 @@ The old `writer` is closed by `close_connection` before each new connection.
 
 | Path | What it does |
 | --- | --- |
-| Close the window, `minimize_to_tray` on (the default) | `Window.closeEvent` ignores the close and calls `send_to_tray`. Nothing is saved or stopped. |
+| Close button, `minimize_to_tray` on (the default) | `Window.closeEvent` ignores the close and calls `send_to_tray`, which hides the window, or minimises it when there is no tray. Nothing is saved or stopped. |
 | Tray menu Quit | `quit_from_tray` restores the window and runs `tray_quit`, which calls `client_shutdown("Client Quit")`. |
 | `/quit [message]` | Calls `client_shutdown(message)`. The message defaults to `RudeChat4`. A `/quit` typed in a pop-out takes the same path. |
 | `client_shutdown` | Sets `shutting_down` (a second call is ignored) and `minimize_to_tray = False`, then schedules `run_shutdown` with `QTimer.singleShot(0, ...)`, so it runs from the Qt event loop and not inside the asyncio loop. `run_shutdown` shows the goodbye window, then steps the asyncio loop by hand, without the 100 ms wait, until `shutdown_clients` ends (at most 12 s). `shutdown_clients` removes the bang channels for every client, sets `loop_running = False` and `disconnect_requested`, then at the same time: saves every client's history, and for each client sends one `QUIT` (1 s limit), cancels its tasks and closes its socket (2 s limit). `destroy_client` then closes the main window. |
-| Close the window, `minimize_to_tray` off | `closeEvent` calls `on_app_exit`, which schedules `save_channel_messages` for every client with `create_task` and accepts the close. It sends no `QUIT`, does not remove bang channels and does not stop tasks. |
+| Close button with `minimize_to_tray` off, or a quit from the application or desktop (Cmd+Q, Dock Quit, logoff) | `closeEvent` ignores the close and calls `client_shutdown`, the same path as `/quit`. |
 | Signal or kill | No handler exists in the code. |
 
-On the `/quit` and tray paths `on_app_exit` returns at once when `shutting_down` is set, because `shutdown_clients` has already saved the history. `stop_async_loop` is no longer called by any quit path.
+`destroy_client` closes the window at the end of the shutdown. `closeEvent` sees `shutting_down` and accepts that close. `stop_async_loop` is no longer called by any quit path.
 
 ## Sensitive data
 

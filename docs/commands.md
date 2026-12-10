@@ -15,7 +15,7 @@ Anything that doesn't start with `/` is sent as a message to the current channel
 | `/sw <channel>` | Return a popped-out channel to the main window. It reports an error if you aren't in the channel or it isn't popped out |
 | `/names` | Refresh the user list for the current channel |
 | `/topic [new topic]` | Request the topic for the current channel, or set it when you give text |
-| `/mode <channel> [+\|-]<flags> [target]` | Set a mode, for example `/mode #channel +o nickname` |
+| `/mode [target] [+\|-]<flags> [parameters...]` | Set modes, for example `/mode #channel +o nickname` or `/mode +ov alice bob` (the channel on screen). With no flags, `/mode #channel` or `/mode` shows the current modes. A mode that needs a parameter and gets none is refused with a message, except list modes such as `+b`, which list the entries. |
 | `/banlist` | Show the ban list for the channel |
 | `/invitelist [channel]` | Show the invite exception list (`+I`). The channel defaults to the current one. |
 | `/exceptlist [channel]` | Show the ban exception list (`+e`) |

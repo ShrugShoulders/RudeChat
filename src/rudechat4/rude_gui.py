@@ -606,10 +606,17 @@ class RudeGui(QWidget):
         self.master.activateWindow()
         self.iconed = False
 
+    def tray_available(self):
+        """True when there is a tray to restore the window from."""
+        return QSystemTrayIcon.isSystemTrayAvailable() and self.tray_icon.isVisible()
+
     def send_to_tray(self):
-        """Minimize the window to the system tray."""
+        """Minimize the window to the system tray, or to the taskbar or Dock when there is no tray."""
         if not self.minimize_to_tray:
             return
+        elif not self.tray_available():
+            # Hiding the window here would leave nothing on screen to bring it back with.
+            self.master.showMinimized()
         else:
             self.tray_icon.showMessage("RudeChat", "Minimized to tray. Right-Click to show", QSystemTrayIcon.MessageIcon.Information, 3000)
             self.master.hide()  # Hide the window

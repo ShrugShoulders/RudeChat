@@ -3134,24 +3134,7 @@ class RudeChatClient:
                 ctcp_command = args[2]
                 await self.send_ctcp_request(target_nick, ctcp_command)
             case "mode":
-                if len(args) < 2:
-                    self.show_text("Error: Please provide a mode and a channel.\n")
-                    self.show_text("Usage: /mode [channel] [+|-][mode flags] [target]\n")
-                    self.show_text("Example for channel: /mode #channel_name +o username\n")
-                    self.show_text("Example for user: /mode #channel_name +o username\n")
-                    return
-
-                channel = args[1]
-                mode = None
-                target = None
-
-                if len(args) > 2:
-                    mode = args[2]
-
-                if len(args) > 3:
-                    target = args[3]
-
-                await self.set_mode(channel, mode, target)
+                await self.cmd_mode(args[1:])
             case "who":
                 self.who_user_request = True
                 await self.cmd_who(args[1:])
@@ -3159,6 +3142,7 @@ class RudeChatClient:
                 parts = user_input.split()
                 if len(parts) != 2:
                     self.show_text("Usage: /whois <nickname>\n")
+                    return
                 self.whois_user_request = True
                 target = parts[1]
                 await self.cmd_whois(target)
@@ -3775,34 +3759,62 @@ class RudeChatClient:
         ctcp_message = f"\x01{ctcp_command.upper()}\x01"
         await self.send_message(f'PRIVMSG {target_nick} :{ctcp_message}')
 
-    async def set_mode(self, channel, mode, target=None):
-        """Sets the mode for a specified target in a specified channel.
-        If target is None, sets the mode for the channel.
+    async def cmd_mode(self, args):
+        """/mode [target] [modes [parameters...]]. With no modes it asks the server for the current ones.
+
+            A first argument that starts with + or - is a mode string for the channel on screen.
         """
-        stripped_mode = mode.lstrip('+-')
-
-        if stripped_mode in self.chanmodes.get('list', []):
-            if mode and target:
-                await self.send_message(f'MODE {channel} {mode} {target}')
-
-        elif stripped_mode in self.chanmodes.get('no_parameter', []):
-            await self.send_message(f'MODE {channel} {mode}')
-
-        elif stripped_mode in self.chanmodes.get('setting', []):
-            if mode and target:
-                await self.send_message(f'MODE {channel} {mode} {target}')
-
-        elif stripped_mode in self.chanmodes.get('parameter', []):
-            if mode and target:
-                await self.send_message(f'MODE {channel} {mode} {target}')
-            elif mode:
-                await self.send_message(f'MODE {channel} {mode}')
-
-        elif stripped_mode in self.mode_to_symbol:
-            if target:
-                await self.send_message(f'MODE {channel} {mode} {target}')
+        if args and args[0][:1] in ('+', '-'):
+            target, modes, params = self.command_channel, args[0], args[1:]
+            if not self.is_channel(target):
+                self.show_text("Usage: /mode [channel] [+|-]<flags> [parameters...]. Select a channel, or name one.\n")
+                return
+        elif args:
+            target, modes, params = args[0], (args[1] if len(args) > 1 else None), args[2:]
         else:
-            await self.send_message(f'MODE {channel}')
+            target, modes, params = self.command_channel, None, []
+            if not self.is_channel(target):
+                self.show_text("Usage: /mode [channel] [+|-]<flags> [parameters...]. Select a channel, or name one.\n")
+                return
+        await self.set_mode(target, modes, params)
+
+    def mode_parameters_needed(self, modes):
+        """How many parameters a channel mode string must carry, from the server's CHANMODES and PREFIX.
+
+            Status modes (such as o and v) always need a nickname. A key needs its parameter when set,
+            and a limit-style mode (type C) only when set. A list mode (such as b) needs none, because
+            giving none asks the server for the list. Letters the client doesn't know need none.
+        """
+        needed = 0
+        adding = True
+        for char in modes:
+            if char == '+':
+                adding = True
+            elif char == '-':
+                adding = False
+            elif char in self.mode_to_symbol:
+                needed += 1
+            elif adding and (char in self.chanmodes.get('parameter', []) or char in self.chanmodes.get('setting', [])):
+                needed += 1
+        return needed
+
+    async def set_mode(self, target, modes=None, params=()):
+        """Send ``MODE <target> [modes [parameters]]``.
+
+            With no modes it asks for the current ones. A channel mode string that is missing
+            parameters is refused here, with a message, instead of being sent half-formed.
+        """
+        if not modes:
+            await self.send_message(f'MODE {target}')
+            return
+        params = list(params)
+        if self.is_channel(target):
+            needed = self.mode_parameters_needed(modes)
+            if len(params) < needed:
+                self.show_text(f"/mode {modes} needs {needed} parameter{'s' if needed != 1 else ''} and got {len(params)}. "
+                               f"Example: /mode {target} +o nickname\n")
+                return
+        await self.send_message(' '.join(['MODE', target, modes, *params]))
 
     async def request_send_topic(self, new_topic=None):
         channel = self.command_channel
@@ -3911,7 +3923,7 @@ class RudeChatClient:
                 "/oper <name> <password> - Logs in as an IRC operator",
                 "/quote <IRC command> - Sends raw IRC message to the server",
                 "/CTCP <nickname> <command> - Sends a CTCP request",
-                "/mode <channel> [+|-]<flags> [target] - Sets a mode, for example /mode #channel +o nickname",
+                "/mode [channel] [+|-]<flags> [parameters...] - Sets modes, for example /mode #channel +o nickname or /mode +ov nick1 nick2. /mode [channel] alone shows the current modes",
                 "_________",
             ],
             "Broadcasting": [

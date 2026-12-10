@@ -38,10 +38,125 @@ class CommandTest(unittest.TestCase):
         client.solicited = {}
         client.server = "irc.example.net"
         client.channel_messages = {}
+        # What the client starts with before the server sends ISUPPORT.
+        client.chanmodes = {'list': ['e', 'I', 'b', 'q'], 'parameter': ['k'], 'setting': ['f', 'l', 'j'],
+                            'no_parameter': list("CFLMPQRSTcgimnprstuz")}
+        client.mode_to_symbol = {'o': '@', 'v': '+'}
         return client
 
     def run_command(self, client, text):
         asyncio.run(client._run_command(text))
+
+
+@unittest.skipIf(RudeChatClient is None, "GUI dependencies are missing")
+class ModeCommand(CommandTest):
+    def test_channel_alone_asks_for_its_modes(self):
+        client = self.client()
+        self.run_command(client, "/mode #chan")
+        self.assertEqual(client.sent, ["MODE #chan"])
+
+    def test_no_arguments_asks_for_the_selected_channel(self):
+        client = self.client()
+        self.run_command(client, "/mode")
+        self.assertEqual(client.sent, ["MODE #x"])
+
+    def test_modes_alone_apply_to_the_selected_channel(self):
+        client = self.client()
+        self.run_command(client, "/mode +i")
+        self.run_command(client, "/mode -l")
+        self.assertEqual(client.sent, ["MODE #x +i", "MODE #x -l"])
+
+    def test_modes_without_a_channel_on_screen_show_usage(self):
+        client = self.client()
+        client.current_channel = ""
+        self.run_command(client, "/mode +i")
+        self.run_command(client, "/mode")
+        self.assertEqual(client.sent, [])
+        self.assertEqual(len(client.shown), 2)
+
+    def test_a_ban_with_no_mask_lists_the_bans(self):
+        client = self.client()
+        self.run_command(client, "/mode #c +b")
+        self.run_command(client, "/mode #c b")
+        self.assertEqual(client.sent, ["MODE #c +b", "MODE #c b"])
+
+    def test_removing_a_limit_needs_no_parameter(self):
+        client = self.client()
+        self.run_command(client, "/mode #c -l")
+        self.assertEqual(client.sent, ["MODE #c -l"])
+
+    def test_setting_a_limit_needs_one(self):
+        client = self.client()
+        self.run_command(client, "/mode #c +l")
+        self.assertEqual(client.sent, [])
+        self.assertIn("needs 1 parameter and got 0", client.shown[0])
+        self.run_command(client, "/mode #c +l 50")
+        self.assertEqual(client.sent, ["MODE #c +l 50"])
+
+    def test_several_modes_and_parameters_are_sent_together(self):
+        client = self.client()
+        self.run_command(client, "/mode #c +ov alice bob")
+        self.run_command(client, "/mode #c +o-v alice bob")
+        self.assertEqual(client.sent, ["MODE #c +ov alice bob", "MODE #c +o-v alice bob"])
+
+    def test_too_few_parameters_for_status_modes_are_refused(self):
+        client = self.client()
+        self.run_command(client, "/mode #c +ov alice")
+        self.assertEqual(client.sent, [])
+        self.assertIn("needs 2 parameters and got 1", client.shown[0])
+
+    def test_key_is_needed_when_set_but_not_when_removed(self):
+        client = self.client()
+        self.run_command(client, "/mode #c -k")
+        self.run_command(client, "/mode #c +k")
+        self.assertEqual(client.sent, ["MODE #c -k"])
+
+    def test_user_modes_pass_through(self):
+        client = self.client()
+        self.run_command(client, "/mode rude +iw")
+        self.assertEqual(client.sent, ["MODE rude +iw"])
+
+    def test_unknown_letters_are_left_to_the_server(self):
+        client = self.client()
+        self.run_command(client, "/mode #c +H")
+        self.assertEqual(client.sent, ["MODE #c +H"])
+
+    def test_the_servers_own_mode_letters_are_used(self):
+        client = self.client()
+        client.chanmodes = {'list': ['b'], 'parameter': ['k'], 'setting': ['l'], 'no_parameter': ['i']}
+        client.mode_to_symbol = {'o': '@', 'h': '%'}
+        self.run_command(client, "/mode #c +h")
+        self.assertEqual(client.sent, [])
+        self.run_command(client, "/mode #c +h bob")
+        self.assertEqual(client.sent, ["MODE #c +h bob"])
+
+
+@unittest.skipIf(RudeChatClient is None, "GUI dependencies are missing")
+class WhoisCommand(CommandTest):
+    def client(self, **settings):
+        client = super().client(**settings)
+        client.whois_user_request = False
+        return client
+
+    def test_whois_sends_the_query_and_marks_it_as_asked_for(self):
+        client = self.client()
+        self.run_command(client, "/whois bob")
+        self.assertEqual(client.sent, ["WHOIS bob"])
+        self.assertTrue(client.whois_user_request)
+
+    def test_a_bare_whois_shows_usage_and_changes_nothing(self):
+        client = self.client()
+        self.run_command(client, "/whois")
+        self.assertEqual(client.sent, [])
+        self.assertFalse(client.whois_user_request)
+        self.assertEqual(client.shown, ["Usage: /whois <nickname>\n"])
+
+    def test_extra_words_show_usage_and_do_not_query(self):
+        client = self.client()
+        self.run_command(client, "/whois a b")
+        self.assertEqual(client.sent, [])
+        self.assertFalse(client.whois_user_request)
+        self.assertEqual(client.shown, ["Usage: /whois <nickname>\n"])
 
 
 @unittest.skipIf(RudeChatClient is None, "GUI dependencies are missing")

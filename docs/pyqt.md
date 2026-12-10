@@ -125,10 +125,10 @@ Theme values come from `gui_config.ini`, which `RudeGui.read_config` reads. `Rud
 
 `create_tray_icon` builds a `QSystemTrayIcon` with a Show and Quit menu.
 
-- `send_to_tray` hides the main window and shows a balloon message. It does nothing when `minimize_to_tray` is false.
+- `send_to_tray` hides the main window and shows a balloon message. With no tray (`tray_available` is false) it minimises the window instead. It does nothing when `minimize_to_tray` is false.
 - `restore_from_tray` shows, raises and activates the window.
 - `trigger_desktop_notification` uses `tray_icon.showMessage` for mentions and DMs. It skips the notification when `QApplication.activeWindow()` is not None, meaning the app is in focus.
-- `Window.closeEvent` calls `event.ignore()` and `send_to_tray()` when `minimize_to_tray` is on, so the close button hides the window instead of quitting.
+- `Window.closeEvent` calls `send_to_tray()` for a close-button click when `minimize_to_tray` is on, so the button hides the window instead of quitting. Any other close, and the button with `minimize_to_tray` off, runs `client_shutdown`.
 
 ## Config and secondary windows
 

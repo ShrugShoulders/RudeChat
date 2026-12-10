@@ -149,7 +149,7 @@ Values are checked when the file is read (`checked_color` and `checked_font_size
 | --- | --- | --- | --- | --- |
 | `main_nickname_color` | colour | `#39ff14` | Colour of your own nickname when nickname colouring is on. | `rude_gui.py:289`, `rude_client.py:1741`, `:4679` |
 | `generate_nickname_colors` | bool | `True` | `True`: give each new nickname a random colour. `False`: every nickname uses `window_fg`. See [text-formatting.md](text-formatting.md#nickname-colouring). | `rude_gui.py:290`, `rude_client.py:1736` |
-| `minimize_to_tray` | bool | `True` | Close button hides the window to the tray instead of quitting. | `rude_gui.py:291`, `__main__.py:72` |
+| `minimize_to_tray` | bool | `True` | Close button hides the window to the tray instead of quitting. With no tray available it minimises the window instead. Cmd+Q, Dock Quit and logging off still quit. | `rude_gui.py:291`, `__main__.py:72` |
 | `turn_logging_on` | bool | `False` | GUI debug logging. Stored as `RudeGui.log_on`. Also lets DEBUG lines into `RudeChat4.log`. | `rude_gui.py:292` |
 | `tab_complete_terminator` | string | `:` | Text added after a nickname that you tab-complete at the start of a line. | `rude_gui.py:293`, used at `:121` |
 | `scrollbar_bg` | colour | `#2a2e32` | Scrollbar background and handle. | `rude_gui.py:294`, `GUI/list_window.py:59` |

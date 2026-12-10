@@ -134,7 +134,8 @@ class RudeColours(QWidget):
         self.update_list(filtered_options)
 
     def add_option(self):
-        self.editor = NickEditor(self.save_changes)
+        # The editor starts empty, so what it saves is a new entry whatever row happens to be selected.
+        self.editor = NickEditor(lambda key, value: self.save_changes(key, value, adding=True))
 
         self.editor.show()
 
@@ -155,21 +156,22 @@ class RudeColours(QWidget):
             self.selectedIndex = -1
             self.edit_button.setEnabled(False)
 
-    def save_changes(self, key, value):
+    def save_changes(self, key, value, adding=False):
+        """Store a colour. ``adding`` is True for the Add button.
+
+            The editor can't rename: its nickname box is locked when it opens on an existing entry.
+            So a save never removes another entry, and adding a name that is already there is refused.
+        """
         new_key = key.strip()
         new_value = value.strip()
 
         if new_key and new_value:
-            if self.selectedKey and new_key != self.selectedKey and new_key in self.color_options:
-                QMessageBox.warning(self, "Warning", f"Nickname '{new_key}' already exists.")
+            if adding and new_key in self.color_options:
+                QMessageBox.warning(self, "Warning",
+                                    f"Nickname '{new_key}' already exists. Select it and use Edit to change its colour.")
                 return
 
-            if self.selectedKey and new_key != self.selectedKey:
-                del self.color_options[self.selectedKey]
-                self.selectedKey = new_key
-            elif not self.selectedKey:
-                self.selectedKey = new_key
-
+            self.selectedKey = new_key
             self.color_options[new_key] = new_value
             self.save_color_options()
 

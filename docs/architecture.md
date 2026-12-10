@@ -68,7 +68,7 @@ Most modules start with `from rudechat4.shared_imports import *` and `from rudec
 
 ## Cleanup on exit
 
-Closing the window with `minimize_to_tray` off calls `Window.on_app_exit`, which schedules `save_channel_messages()` on every client with `create_task`. Asyncio only runs on the 100 ms timer tick and Qt exits right after the window closes, so those saves may never run (suspected, not tested; see [known-issues.md](known-issues.md)). With `minimize_to_tray` on, closing hides the window instead.
+`Window.closeEvent` tells the close button (a spontaneous event) from a quit the application or desktop asks for (Cmd+Q, Dock Quit, logging off). The close button hides the window to the tray when `minimize_to_tray` is on, and minimises it instead when there is no tray to restore it from. Every other close, and the close button with `minimize_to_tray` off, ignores the event and starts `client_shutdown`, which sends QUIT, saves the history, closes the window again and quits.
 
 ## Things worth knowing
 

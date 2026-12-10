@@ -69,37 +69,24 @@ class Window(QMainWindow):
         self.gui = gui_instance
 
     def closeEvent(self, event):
-        """Handle the window close event (when X is clicked)."""
-        if self.gui and hasattr(self.gui, 'minimize_to_tray'):
-            if self.gui.minimize_to_tray:
-                event.ignore()
-                self.gui.send_to_tray()
+        """Handle a request to close the window.
 
-            else:
-                self.on_app_exit()
-                event.accept()
+            A click on the window's close button comes from the system (``spontaneous``). With
+            ``minimize_to_tray`` on it hides the window, or minimises it when there is no tray to
+            get it back from. Anything else is the application or the desktop asking to quit
+            (Cmd+Q, Dock Quit, logging off), and so is a close with ``minimize_to_tray`` off. Those
+            run the normal shutdown, which sends QUIT, saves the history and then closes for real.
+        """
+        gui = self.gui
+        if gui is None or getattr(gui, 'shutting_down', False):
+            event.accept()  # Nothing to save, or the shutdown has finished and is closing this window.
+            return
+
+        event.ignore()
+        if event.spontaneous() and getattr(gui, 'minimize_to_tray', False):
+            gui.send_to_tray()
         else:
-            self.on_app_exit()
-            event.accept()
-
-    def on_app_exit(self):
-        """Custom function that runs when the user clicks 'X'."""
-        if self.gui and getattr(self.gui, 'shutting_down', False):
-            return  # /quit and the tray menu already saved everything
-
-        if self.gui and hasattr(self.gui, 'irc_client'):
-            irc_client = self.gui.irc_client
-            logging.info("Saving IRC client data before closing...")
-
-            # Save Messages
-            if hasattr(irc_client, 'save_channel_messages'):
-                for server_name, irc_client in self.gui.clients.items():
-                    irc_client.loop.create_task(irc_client.save_channel_messages())
-                    logging.info(f"IRC messages: {server_name} saved")
-            else:
-                logging.info("Warning: irc_client has no save_channel_messages() method.")
-
-            logging.info("Cleanup complete.")
+            gui.client_shutdown()
 
 def __main__():
     # Python 3.14 no longer creates a loop on demand. Set one first, before anything can ask for it.

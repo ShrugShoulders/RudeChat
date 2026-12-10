@@ -151,7 +151,8 @@ Run it after a change that touches the area. Each item names the code that handl
 **Tray and exit**
 
 - [ ] With `minimize_to_tray` on, closing the window hides it. The tray icon's Show restores it, and Quit exits.
-- [ ] With `minimize_to_tray` off, closing the window exits and the channel history file (`channel_messages_<server>.json`) updates.
+- [ ] With `minimize_to_tray` off, closing the window shows the shutdown window, exits, and updates the channel history file (`channel_messages_<server>.json`).
+- [ ] With `minimize_to_tray` on, Cmd+Q (macOS) or Dock > Quit exits the app instead of hiding the window. On a desktop with no tray, the close button minimises the window.
 - [ ] The app exits without a traceback in the console.
 
 **Platform extras**
