@@ -8,6 +8,7 @@ from rudechat4.rude_client import RudeChatClient
 
 from rudechat4.Components.rude_channel_list_widget import RudeChannelListWidget
 from rudechat4.Components.rude_message_entry import RudeMessageEntry
+from rudechat4.Util.shortcuts import read_shortcuts
 from rudechat4.Components.rude_server_list_widget import RudeServerListWidget
 from rudechat4.Components.rude_server_selector import RudeServerSelector
 from rudechat4.Components.rude_text_browser import RudeTextBrowser
@@ -185,6 +186,7 @@ class RudeGui(QWidget):
         self.tab_complete_terminator = config.get('Utility', 'tab_complete_terminator', fallback=':')
         self.scrollbar_bg = color('Utility', 'scrollbar_bg', '#2a2e32')
         self.url_color = color('Utility', 'url_color', '#3d85c6')
+        self.shortcut_keys = read_shortcuts(config)
 
     def spellcheck_nicknames(self):
         """Return the nicknames in the user list, without mode prefixes, so spell check skips them."""
@@ -218,7 +220,7 @@ class RudeGui(QWidget):
 
         self.text_field = RudeMessageEntry(
             self, spell_enabled=self.spellcheck_enabled, spell_language=self.spellcheck_language,
-            nick_provider=self.spellcheck_nicknames)
+            nick_provider=self.spellcheck_nicknames, format_shortcuts=self.shortcut_keys)
         self.text_field.setFrame(False)
         self.arrow_key_filter = ArrowKeyEventFilter(self.text_field, lambda: self.show_previous_entry(), lambda: self.show_next_entry())
         self.text_field.installEventFilter(self.arrow_key_filter)
@@ -286,18 +288,26 @@ class RudeGui(QWidget):
         self.set_shortcuts()
 
     def set_shortcuts(self):
-        # Channels
-        QShortcut(QKeySequence("Ctrl+]"), self, activated=self.cycle_channel_selection_down)
-        QShortcut(QKeySequence("Ctrl+["), self, activated=self.cycle_channel_selection_up)
-        QShortcut(QKeySequence("PgUp"), self, activated=self.cycle_channel_selection_up)
-        QShortcut(QKeySequence("PgDown"), self, activated=self.cycle_channel_selection_down)
+        """Register the window shortcuts from ``self.shortcut_keys``. Earlier ones are removed first, so this can run again after a change."""
+        for shortcut in getattr(self, 'window_shortcuts', []):
+            shortcut.setEnabled(False)
+            shortcut.setParent(None)
+            shortcut.deleteLater()
+        self.window_shortcuts = []
 
-        # Servers
-        QShortcut(QKeySequence("Ctrl+Shift+\\"), self, activated=self.cycle_server_selection)
-
-        # Windows
-        QShortcut(QKeySequence("Ctrl+W"), self, activated=self.open_gui_config_window)
-        QShortcut(QKeySequence("Ctrl+E"), self, activated=self.open_client_config_window)
+        actions = {
+            'next_channel': self.cycle_channel_selection_down,
+            'next_channel_alt': self.cycle_channel_selection_down,
+            'previous_channel': self.cycle_channel_selection_up,
+            'previous_channel_alt': self.cycle_channel_selection_up,
+            'next_server': self.cycle_server_selection,
+            'open_gui_config': self.open_gui_config_window,
+            'open_server_config': self.open_client_config_window,
+        }
+        for option, action in actions.items():
+            key = self.shortcut_keys.get(option, '')
+            if key:
+                self.window_shortcuts.append(QShortcut(QKeySequence(key), self, activated=action))
 
     def cycle_channel_selection_up(self):
         count = self.channel_selector_list.count()
@@ -519,6 +529,15 @@ class RudeGui(QWidget):
         self.load_nickname_colors()
         self.reset_nick_colors()
         self.apply_spellcheck_settings()
+        self.set_shortcuts()
+        self.apply_format_shortcuts()
+
+    def apply_format_shortcuts(self):
+        """Push the formatting shortcuts to the main entry and every open pop-out."""
+        entries = [self.text_field]
+        entries += [ui.input for _, ui in self.pop_out_windows.values() if hasattr(ui, 'input')]
+        for entry in entries:
+            entry.set_format_shortcuts(self.shortcut_keys)
 
     def apply_spellcheck_settings(self):
         """Push the spell check options to the main entry and every open pop-out."""

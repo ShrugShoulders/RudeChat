@@ -146,6 +146,7 @@ Run it after a change that touches the area. Each item names the code that handl
 - [ ] Colors > Color Selector opens, and Save Colors and Reset Colors work.
 - [ ] Chat > Clear Chat clears the view and the saved messages for the channel.
 - [ ] Ctrl+] and Ctrl+[ (and PgUp and PgDown) cycle channels. Ctrl+Shift+\ cycles servers.
+- [ ] Config > Edit GUI > Shortcuts: change a key, press Apply, and the new key works with no restart and the old one stops. Setting two actions to one key is refused. Reset Shortcuts to Defaults restores the table.
 
 **Tray and exit**
 

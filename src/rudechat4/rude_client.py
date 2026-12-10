@@ -12,6 +12,7 @@ from rudechat4.Client.rude_pronouns import replace_pronouns
 from rudechat4.Client import rude_sasl
 from rudechat4.Client import rude_ircutil
 from rudechat4.Util.event_loop import current_loop
+from rudechat4.Util import shortcuts
 from rudechat4.Util.proxy import connect_through_proxy, check_proxy_settings, PROXY_NONE
 
 from rudechat4.Util.rude_logger import configure_logging, enable_debug_logging
@@ -3930,18 +3931,7 @@ class RudeChatClient:
                 "_________",
             ],
             "Key Bindings": [
-                "PgUp - Cycle channels up",
-                "PgDown - Cycle channels down",
-                "Ctrl+] - Cycles to the next channel",
-                "Ctrl+[ - Cycles to the previous channel",
-                "Ctrl+Shift+\\ - Cycles Server selection",
-                "Ctrl+I - Insert Italic formatting to selected text",
-                "Ctrl+B - Insert Bold formatting to selected text",
-                "Ctrl+N(linux) or Ctrl+U(mac/win) - Insert Underline formatting to selected text",
-                "Ctrl+S - Insert Strike-Through formatting to selected text",
-                "Ctrl+/ - Insert Inverse formatting to selected text",
-                "Ctrl+W - Opens GUI Config",
-                "Ctrl+E - Opens Server Config",
+                *shortcuts.help_lines(getattr(self.gui, "shortcut_keys", None)),
                 "_________",
             ],
             "Fun": [

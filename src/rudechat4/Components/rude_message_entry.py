@@ -3,6 +3,7 @@
 from rudechat4.shared_imports import *
 from rudechat4.global_variables import *
 from rudechat4.Util.rude_spellcheck import SpellBackend
+from rudechat4.Util.shortcuts import default_shortcuts
 
 
 class RudeMessageEntry(QPlainTextEdit):
@@ -20,13 +21,14 @@ class RudeMessageEntry(QPlainTextEdit):
     SPELL_DELAY_MS = 250
     SPELL_UNDERLINE_COLOR = "#ff4d4d"  # Pure red is dim on a dark background, so this is a lighter, brighter red.
 
-    def __init__(self, parent=None, spell_enabled=True, spell_language="en", nick_provider=None):
+    def __init__(self, parent=None, spell_enabled=True, spell_language="en", nick_provider=None, format_shortcuts=None):
         """Create the entry and register the formatting shortcuts.
 
             Args:
                 spell_enabled: Underline misspelled words.
                 spell_language: pyspellchecker language code, such as ``en`` or ``es``.
                 nick_provider: Callable returning nicknames that are never flagged.
+                format_shortcuts: ``{option: key text}`` from ``Util.shortcuts``. Defaults when None.
         """
         super().__init__(parent)
         self.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
@@ -45,7 +47,8 @@ class RudeMessageEntry(QPlainTextEdit):
         self._spell_timer.timeout.connect(self.run_spell_check)
         self.textChanged.connect(self._spell_timer.start)
 
-        self.add_shortcuts()
+        self._format_shortcuts = []
+        self.set_format_shortcuts(format_shortcuts)
 
     # QLineEdit-compatible helpers
 
@@ -199,26 +202,31 @@ class RudeMessageEntry(QPlainTextEdit):
         menu.addSeparator()
         menu.addAction(toggle)
 
-    def add_shortcuts(self):
-        """Register Ctrl shortcuts for IRC formatting.
+    def set_format_shortcuts(self, keys=None):
+        """Register the formatting shortcuts, replacing any set earlier.
 
-            Bold is Ctrl+B, italic Ctrl+I, strike-through Ctrl+S and inverse
-            Ctrl+/. Underline is Ctrl+U on macOS and Windows and Ctrl+N elsewhere.
+            ``keys`` maps the ``format_*`` options in ``Util.shortcuts`` to key text. A missing
+            option uses its default and a blank one turns that shortcut off.
         """
-        platform = sys.platform
-        is_mac = platform == "darwin"
-        is_windows = platform.startswith("win")
+        for shortcut in self._format_shortcuts:
+            shortcut.setEnabled(False)
+            shortcut.setParent(None)
+            shortcut.deleteLater()
+        self._format_shortcuts = []
 
-        # Add shortcuts
-        QShortcut(QKeySequence("Ctrl+B"), self, activated=lambda: self.apply_irc_format("\x02"))  # Bold
-        QShortcut(QKeySequence("Ctrl+I"), self, activated=lambda: self.apply_irc_format("\x1D"))  # Italic
-
-        # Underline → Ctrl+U for Windows + Mac, Ctrl+- otherwise
-        underline_key = "Ctrl+U" if is_mac or is_windows else "Ctrl+N"
-        QShortcut(QKeySequence(underline_key), self, activated=lambda: self.apply_irc_format("\x1F"))
-
-        QShortcut(QKeySequence("Ctrl+S"), self, activated=lambda: self.apply_irc_format("\x1E"))  # Strike Through
-        QShortcut(QKeySequence("Ctrl+/"), self, activated=lambda: self.apply_irc_format("\x16"))  # Inverse
+        keys = {**default_shortcuts(), **(keys or {})}
+        codes = {
+            'format_bold': "\x02",
+            'format_italic': "\x1D",
+            'format_underline': "\x1F",
+            'format_strike': "\x1E",
+            'format_inverse': "\x16",
+        }
+        for option, code in codes.items():
+            key = keys.get(option, '')
+            if key:
+                self._format_shortcuts.append(
+                    QShortcut(QKeySequence(key), self, activated=lambda code=code: self.apply_irc_format(code)))
 
     def contextMenuEvent(self, event):
         """Extend the standard menu with spelling fixes plus Colors (grouped by ten) and Formatting submenus."""

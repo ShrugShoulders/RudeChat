@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-from PyQt6.QtGui import QIntValidator
+from PyQt6.QtGui import QIntValidator, QKeySequence
+from PyQt6.QtWidgets import QKeySequenceEdit
 
 from rudechat4.shared_imports import *
 from rudechat4.global_variables import *
@@ -10,6 +11,7 @@ from rudechat4.GUI.channel_expand import ChannelExp
 
 from rudechat4.Util.rude_logger import configure_logging
 from rudechat4.Util.config_values import FONT_SIZE_RANGE
+from rudechat4.Util import shortcuts
 
 class RudeConfigGui(QScrollArea):
     def __init__(self, parent, config_file, close_callback):
@@ -42,7 +44,8 @@ class RudeConfigGui(QScrollArea):
 
     # Options added after the first release, as {section: {option: default}}. A gui_config.ini
     # written by an older version lacks them, so they are added here and the window can show them.
-    NEW_GUI_OPTIONS = {'Entry': {'spellcheck': 'true', 'spellcheck_language': 'en'}}
+    NEW_GUI_OPTIONS = {'Entry': {'spellcheck': 'true', 'spellcheck_language': 'en'},
+                       shortcuts.SECTION: shortcuts.default_shortcuts()}
 
     def add_new_options(self):
         """Fill gui_config.ini with the newer options it doesn't have yet. Other files are left alone."""
@@ -93,6 +96,8 @@ class RudeConfigGui(QScrollArea):
             'scrollbar_bg' : ['Scrollbar Background', 'color'],
             'url_color' : ['URL Highlight Color', 'color']
         }
+        for option, label in shortcuts.LABELS.items():
+            self.label_map[option] = [label, 'shortcut']
 
         configure_logging()
         self.entries = {}
@@ -196,6 +201,13 @@ class RudeConfigGui(QScrollArea):
                         entry.addItems(choices)
                         entry.setCurrentText(value)
 
+                    case 'shortcut':
+                        entry = QKeySequenceEdit(section_frame)
+                        if hasattr(entry, 'setMaximumSequenceLength'):
+                            entry.setMaximumSequenceLength(1)  # One key combination, not a chord of several.
+                        entry.setKeySequence(QKeySequence(value, QKeySequence.SequenceFormat.PortableText))
+                        entry.setClearButtonEnabled(True)
+
                     case 'channels':
                         entry = QPushButton(section_frame, text='Edit Channels...')
                         entry.clicked.connect(lambda _=False, o=option: self.expand_channels_list(o))
@@ -210,10 +222,22 @@ class RudeConfigGui(QScrollArea):
                 self.labels[(section, option)] = label
                 row_count += 1
 
+            if section == shortcuts.SECTION:
+                reset = QPushButton(section_frame, text='Reset Shortcuts to Defaults')
+                reset.clicked.connect(self.reset_shortcuts)
+                section_frame.layout.addWidget(reset, row_count, 0, 1, 3)
+
             self.widget.layout.addWidget(section_frame)
 
         self.apply_dependencies()
         self.apply_exclusions()
+
+    def reset_shortcuts(self):
+        """Put every shortcut field back to its default. Nothing is saved until Apply."""
+        for (section, option), entry in self.entries.items():
+            if section == shortcuts.SECTION and isinstance(entry, QKeySequenceEdit):
+                entry.setKeySequence(QKeySequence(shortcuts.DEFAULTS.get(option, ''),
+                                                  QKeySequence.SequenceFormat.PortableText))
 
     def apply_exclusions(self):
         """Untick the listed checkboxes when their controlling checkbox is ticked by the user."""
@@ -287,6 +311,8 @@ class RudeConfigGui(QScrollArea):
                             QMessageBox.warning(self, "Invalid Value",
                                                 f"'{label_text}' must be a whole number from {low} to {high}.\n\nNothing was saved.")
                             return
+                    case 'shortcut':
+                        value = entry.keySequence().toString(QKeySequence.SequenceFormat.PortableText)
                     case 'port' | 'minutes':
                         low, high = self.NUMBER_RANGES[kind]
                         if not entry.hasAcceptableInput():
@@ -301,6 +327,13 @@ class RudeConfigGui(QScrollArea):
                 if not new_config.has_section(section):
                     new_config.add_section(section)
                 new_config.set(section, option, value)
+
+            if new_config.has_section(shortcuts.SECTION):
+                problems = shortcuts.problems_in(dict(new_config.items(shortcuts.SECTION)))
+                if problems:
+                    QMessageBox.warning(self, "Shortcuts",
+                                        "\n".join(problems) + "\n\nNothing was saved.")
+                    return
 
             # Get the directory of the current config file
             config_dir = os.path.dirname(self.config_file)

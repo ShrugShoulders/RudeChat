@@ -87,7 +87,7 @@ class RudePopout(QObject):
         # * Message entry with spell check *
         self.input = RudeMessageEntry(
             Form, spell_enabled=self.parentGui.spellcheck_enabled, spell_language=self.parentGui.spellcheck_language,
-            nick_provider=self.spellcheck_nicknames)
+            nick_provider=self.spellcheck_nicknames, format_shortcuts=self.parentGui.shortcut_keys)
         self.input.setFrame(True)
         sizePolicy = QSizePolicy(
             QSizePolicy.Policy.Expanding,

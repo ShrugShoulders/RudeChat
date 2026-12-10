@@ -95,9 +95,9 @@ The tab-complete command list, `COMMAND_LIST` in `Components/rude_input_filters.
 
 ## Shortcuts
 
-Registered with `QShortcut` in `RudeGui.set_shortcuts` and `RudeMessageEntry.add_shortcuts`:
+Registered with `QShortcut` in `RudeGui.set_shortcuts` and `RudeMessageEntry.set_format_shortcuts`. Both read their keys from the `[Shortcuts]` section of `gui_config.ini` (see [configuration.md](configuration.md#shortcuts)), so the table shows the defaults. Applying the GUI settings window re-registers them with no restart.
 
-| Keys | Action | Where |
+| Default keys | Action | Where |
 | --- | --- | --- |
 | Ctrl+] / PgDown | Next channel | `RudeGui` |
 | Ctrl+[ / PgUp | Previous channel | `RudeGui` |

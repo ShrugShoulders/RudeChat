@@ -155,6 +155,31 @@ Values are checked when the file is read (`checked_color` and `checked_font_size
 | `scrollbar_bg` | colour | `#2a2e32` | Scrollbar background and handle. | `rude_gui.py:294`, `GUI/list_window.py:59` |
 | `url_color` | colour | `#3d85c6` | Colour of detected links. | `rude_gui.py:295`, used at `:1864` |
 
+### `[Shortcuts]`
+
+Edit these in the GUI settings window (Ctrl+W by default). Click a field and press the new keys. The clear button in the field turns that action off, and **Reset Shortcuts to Defaults** puts every field back. Nothing changes until you press Apply, and Apply applies them with no restart.
+
+A key that is missing from the file uses its default. A key that is present and blank turns the action off. The file is read with [`Util/shortcuts.py`](../src/rudechat4/Util/shortcuts.py). A value Qt can't read, a key with no Ctrl or Alt that would stop you typing it (function keys, PgUp and PgDown are fine alone), or a copy, paste or undo key (Ctrl+C, V, X, Z, Y, A) is logged and replaced by the default. If two actions share a key, the first one in the table keeps it and the other goes back to its default, or off if that is taken as well. The editor refuses to save any of these and says why. Key names are Qt's portable text, such as `Ctrl+Shift+B`. On macOS, `Ctrl` means the Command key.
+
+| Key | Default | Action |
+| --- | --- | --- |
+| `next_channel` | `Ctrl+]` | Next channel |
+| `next_channel_alt` | `PgDown` | Next channel, second key |
+| `previous_channel` | `Ctrl+[` | Previous channel |
+| `previous_channel_alt` | `PgUp` | Previous channel, second key |
+| `next_server` | `Ctrl+Shift+\` | Next server |
+| `open_gui_config` | `Ctrl+W` | Open the GUI settings window |
+| `open_server_config` | `Ctrl+E` | Open the server settings window |
+| `format_bold` | `Ctrl+B` | Bold the selected text |
+| `format_italic` | `Ctrl+I` | Italicise the selected text |
+| `format_underline` | `Ctrl+U` on macOS and Windows, `Ctrl+N` elsewhere | Underline the selected text |
+| `format_strike` | `Ctrl+S` | Strike through the selected text |
+| `format_inverse` | `Ctrl+/` | Swap the text colours |
+
+`/help` lists the keys you have set, not the defaults. It reads them when you run it, so a change shows as soon as you press Apply. An action that is turned off is left out.
+
+The shipped `gui_config.ini` has no `[Shortcuts]` section. The editor adds it with the defaults when you open it, and the file gets it when you press Apply.
+
 ### Other readers of `gui_config.ini`
 
 | Reader | Keys | Notes |
