@@ -36,6 +36,9 @@ class BatchDecoderWorkerSignals(QObject):
     # Signal batch completion
     finished = pyqtSignal()
 
+    # The same, carrying the display generation, so the GUI thread knows which batch ended
+    done = pyqtSignal(int)
+
 class BatchDecoderWorker(QRunnable):
     """Decode messages off the GUI thread and hand the runs back in groups.
 
@@ -75,6 +78,7 @@ class BatchDecoderWorker(QRunnable):
             self.signals.decoded.emit(pending, self.generation)
 
         self.signals.finished.emit()
+        self.signals.done.emit(self.generation)
 
 class RudeGui(QWidget):
     # Initialisation and Setup
@@ -92,6 +96,7 @@ class RudeGui(QWidget):
         self.decode_pool = QThreadPool(self)  # One thread, so decoded text arrives in the order it was sent
         self.decode_pool.setMaxThreadCount(1)
         self.display_generation = 0
+        self.pinned_generation = None  # While a channel's history is being added, keep the view at the bottom
         # Nickname colour saves are batched: callers mark the files dirty and one timer writes them.
         self.colors_dirty = False
         self.colors_bak_rewrite = False
@@ -1147,7 +1152,7 @@ class RudeGui(QWidget):
         current_channel = self.irc_client.current_channel
 
         if current_channel:
-            self.chat_box.clear()
+            self.clear_text_widget()
             self.irc_client.channel_messages[self.irc_client.server][current_channel] = []
 
     def reload_macros(self):
@@ -1556,6 +1561,8 @@ class RudeGui(QWidget):
                 
                 if messages_to_process:
                     self.start_decoder(messages_to_process)
+                else:
+                    self.pinned_generation = None  # Nothing is coming to wait for
 
             else:
                 logging.info(f"display_last_messages: given server_name \'{server_name}\' or given channel \'{channel}\' is None")
@@ -1567,8 +1574,10 @@ class RudeGui(QWidget):
             logging.error(f"AttributeError in switch_channel: server assignment {e}")
             return
 
-        # Clear the text window
-        self.chat_box.clear()
+        # Clear the text window. The history arrives from the decoder thread after this returns, so the
+        # view is pinned to the bottom until that batch is in, or it would stay at the top.
+        self.clear_text_widget()
+        self.pinned_generation = self.display_generation
 
         # Print the current channel topics dictionary
 
@@ -1648,6 +1657,7 @@ class RudeGui(QWidget):
     def start_decoder(self, messages):
         worker = BatchDecoderWorker(messages, self.formatter.decode_message, self.display_generation)
         worker.signals.decoded.connect(self.handle_decoded_text)
+        worker.signals.done.connect(self.release_pinned_view)
         self.decode_pool.start(worker)
 
     def handle_decoded_text(self, formatted_text, generation):
@@ -1655,6 +1665,21 @@ class RudeGui(QWidget):
         if generation != self.display_generation:
             return
         self.tag_text(formatted_text)
+        if generation == self.pinned_generation:
+            self.scroll_to_end()
+
+    def release_pinned_view(self, generation):
+        """The batch for a channel switch is in. Scroll to the end once more, then let the user scroll freely."""
+        if generation != self.pinned_generation:
+            return
+        self.scroll_to_end()
+        # Layout can settle after the last insert, so repeat once on the next turn of the event loop.
+        QTimer.singleShot(0, lambda: self.scroll_to_end() if self.display_generation == generation else None)
+        self.pinned_generation = None
+
+    def scroll_to_end(self):
+        bar = self.chat_box.verticalScrollBar()
+        bar.setValue(bar.maximum())
 
     def tag_text(self, formatted_text):
         cursor = self.chat_box.textCursor()
