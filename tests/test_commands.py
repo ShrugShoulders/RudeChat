@@ -49,6 +49,103 @@ class CommandTest(unittest.TestCase):
 
 
 @unittest.skipIf(RudeChatClient is None, "GUI dependencies are missing")
+class SendingFromTabs(CommandTest):
+    def client(self, **settings):
+        client = super().client(**settings)
+        client.nickname = "rude"
+        client.use_time_stamp = False
+        client.replace_pronouns = False
+        client.ASCII_ART_MACROS = {"cat": "meow"}
+        client.chunks = []
+
+        async def register_user_activity():
+            pass
+
+        async def send_message_chunks(chunks, channel, timestamp):
+            client.chunks.append((chunks, channel))
+
+        async def append_to_channel_history(channel, line, mode_symbol):
+            pass
+
+        client.register_user_activity = register_user_activity
+        client.send_message_chunks = send_message_chunks
+        client.append_to_channel_history = append_to_channel_history
+        client.ansi_color_nickname = lambda nick: nick
+        client.color_message_mentions = lambda channel, text: text
+        client.get_user_mode = lambda nick, channel: None
+        client.get_mode_symbol = lambda mode: ""
+        client.casefold = lambda text: text.lower()
+        return client
+
+    def type_text(self, client, text):
+        asyncio.run(client.handle_user_input(text, "[12:00:00] "))
+
+    def test_info_tabs_are_recognised(self):
+        for name in ("!HELP!", "!SEARCH!", "!WHOIS!", "!MENTIONS!"):
+            self.assertTrue(RudeChatClient.is_info_tab(name), name)
+        for name in ("#chan", "bob", "!ABCDEchannel", "!", "", None):
+            self.assertFalse(RudeChatClient.is_info_tab(name), name)
+
+    def test_typing_in_an_info_tab_sends_nothing(self):
+        client = self.client()
+        client.current_channel = "!SEARCH!"
+        self.type_text(client, "hello")
+        self.assertEqual(client.chunks, [])
+        self.assertIn("read-only tab", client.shown[0])
+
+    def test_me_in_an_info_tab_sends_nothing(self):
+        client = self.client()
+        client.current_channel = "!HELP!"
+        self.run_command(client, "/me waves")
+        self.assertEqual(client.sent, [])
+        self.assertIn("read-only tab", client.shown[0])
+
+    def test_mac_in_an_info_tab_sends_nothing(self):
+        client = self.client()
+        client.current_channel = "!SEARCH!"
+        self.run_command(client, "/mac cat")
+        self.assertEqual(client.sent, [])
+        self.assertIn("read-only tab", client.shown[0])
+
+    def test_nothing_is_sent_with_no_channel_selected(self):
+        client = self.client()
+        client.current_channel = ""
+        self.type_text(client, "hello")
+        self.run_command(client, "/me waves")
+        self.assertEqual(client.chunks + client.sent, [])
+        self.assertEqual(len(client.shown), 2)
+
+    def test_a_normal_channel_still_works(self):
+        client = self.client()
+        self.type_text(client, "hello")
+        self.run_command(client, "/me waves")
+        self.run_command(client, "/mac cat")
+        self.assertEqual(client.chunks, [(["hello"], "#x")])
+        self.assertEqual(client.sent, ["PRIVMSG #x :\x01ACTION waves\x01", "PRIVMSG #x :meow\n"])
+        self.assertEqual(list(client.channel_messages["irc.example.net"]), ["#x"])
+
+    def test_a_private_chat_still_works(self):
+        client = self.client()
+        client.current_channel = "bob"
+        self.run_command(client, "/me waves")
+        self.assertEqual(client.sent, ["PRIVMSG bob :\x01ACTION waves\x01"])
+
+    def test_a_pop_out_sends_to_its_own_channel(self):
+        from rudechat4 import rude_client
+        client = self.client()
+        client.current_channel = "!SEARCH!"  # What the main window has selected
+        token = rude_client._pop_out_context.set(("#popped", object()))
+        try:
+            asyncio.run(client._run_command("/me waves"))
+            asyncio.run(client._run_command("/mac cat"))
+        finally:
+            rude_client._pop_out_context.reset(token)
+        self.assertEqual(client.sent, ["PRIVMSG #popped :\x01ACTION waves\x01", "PRIVMSG #popped :meow\n"])
+        self.assertEqual(client.shown[0], "* rude waves\n")
+        self.assertEqual(list(client.channel_messages["irc.example.net"]), ["#popped"])
+
+
+@unittest.skipIf(RudeChatClient is None, "GUI dependencies are missing")
 class ModeCommand(CommandTest):
     def test_channel_alone_asks_for_its_modes(self):
         client = self.client()
@@ -277,6 +374,16 @@ class OperAndKnock(CommandTest):
         client.server_name = "Example"
         client.bprtcl_to_client(irctokens.tokenise(":s 381 rude :You are now an IRC operator"))
         self.assertEqual(client.shown, ["Example: You are now an IRC operator\n"])
+
+    def test_time_reply_shows_the_time_string(self):
+        client = self.client()
+        client.bprtcl_to_client(irctokens.tokenise(":irc.example.net 391 rude irc.example.net :Thursday December 10 2026 -- 12:00:00 +00:00"))
+        self.assertEqual(client.shown, ["Server Time from irc.example.net: Thursday December 10 2026 -- 12:00:00 +00:00\n"])
+
+    def test_time_reply_without_a_server_parameter(self):
+        client = self.client()
+        client.bprtcl_to_client(irctokens.tokenise(":irc.example.net 391 rude :12:00:00"))
+        self.assertEqual(client.shown, ["Server Time from irc.example.net: 12:00:00\n"])
 
 
 @unittest.skipIf(RudeChatClient is None, "GUI dependencies are missing")

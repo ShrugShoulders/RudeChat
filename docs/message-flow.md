@@ -14,7 +14,7 @@ Files and methods named here live in [`rude_gui.py`](../src/rudechat4/rude_gui.p
    v                                                v
  bind_return_key lambda                           handle_incoming_message
    | loop.create_task                               |  decode UTF-8, strip controls,
-   v                                                |  buffer, split on \r\n, tokenise
+   v                                                |  buffer, split on \n, tokenise
  RudeGui.on_enter_key                               v
    | history, clear field                         match tokens.command
    v                                                |  PRIVMSG
@@ -130,7 +130,7 @@ A pop-out has its own input box. Empty input is ignored. Plain text and `/me` ar
 1. `await asyncio.wait_for(reader.read(4096), 256)`. A timeout, an `OSError` or an empty read triggers `reconnect` (details in [irc-protocol.md](irc-protocol.md#reconnect)). `CancelledError` ends the loop.
 2. `data.decode('UTF-8', errors='ignore')`. Characters split across two reads are lost.
 3. Removes a few terminal control sequences, and IRC color codes if `use_irc_colors` is off.
-4. Appends to `buffer` and peels off lines at each `\r\n`. A partial last line stays in the buffer for the next read.
+4. Appends to `buffer` and peels off lines at each `\n` (`rude_ircutil.split_line`, which also drops a `\r` before it, so CRLF and a bare LF both work). A partial last line stays in the buffer for the next read. A buffer of over 65536 characters with no line break in it is dropped with a message (`drop_runaway`).
 5. `irctokens.tokenise(line)`. A `ValueError` or `IndexError` prints a notice in the chat view and skips the line.
 
 ### 2. Dispatch

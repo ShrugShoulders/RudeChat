@@ -36,7 +36,7 @@ Anything that doesn't start with `/` is sent as a message to the current channel
 | `/msg <nickname> [message]` | Send a private message |
 | `/query <nickname> [message]` | Open a DM with a user, and send the message if you give one |
 | `/cq <nickname>` | Close a DM with a user |
-| `/me <action text>` | Send an action to the current channel |
+| `/me <action text>` | Send an action to the current channel or private chat. In a pop-out it goes to the pop-out's channel. In a `!HELP!`, `!SEARCH!`, `!WHOIS!` or `!MENTIONS!` tab it is refused with a message, as is typed text and `/mac`. |
 | `/notice <target> [message]` | Send a notice to a user or channel |
 | `/ctcp <nickname> <command>` | Send a CTCP request |
 | `/broadcast #a,#b <message>` | Send a message to every listed channel |

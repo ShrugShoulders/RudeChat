@@ -679,8 +679,11 @@ class RudeChatClient:
                         raise ConnectionError("Connection lost while waiting for the welcome message.")
 
                     buffer += data.decode('UTF-8', errors='ignore')
-                    while "\r\n" in buffer:
-                        line, buffer = buffer.split("\r\n", 1)
+                    if rude_ircutil.drop_runaway(buffer) != buffer:
+                        logging.error("Dropped a run of data with no line break while waiting for the welcome message.")
+                        buffer = ""
+                    while "\n" in buffer:
+                        line, buffer = rude_ircutil.split_line(buffer)
                         try:
                             tokens = irctokens.tokenise(line)
                         except (ValueError, IndexError) as e:
@@ -1066,6 +1069,26 @@ class RudeChatClient:
         """The channel a slash command acts on: the pop-out's channel, else the selected one."""
         context = _pop_out_context.get()
         return context[0] if context else self.current_channel
+
+    @staticmethod
+    def is_info_tab(name):
+        """True for the client's own tabs (``!HELP!``, ``!SEARCH!``, ``!WHOIS!``, ``!MENTIONS!``), which aren't places to send to."""
+        return bool(name) and len(name) > 1 and name.startswith('!') and name.endswith('!')
+
+    def sendable_channel(self):
+        """The channel or private chat a typed message or ``/me`` goes to, or None after saying why it can't.
+
+            Uses ``command_channel``, so a pop-out sends to its own channel. The client's own tabs are
+            refused here, so ``PRIVMSG !SEARCH! ...`` never reaches the server.
+        """
+        channel = self.command_channel
+        if not channel:
+            self.show_text("No channel selected. Use /join to join a channel.\n", store=False)
+            return None
+        if self.is_info_tab(channel):
+            self.show_text(f"{channel} is a read-only tab. Select a channel or a private chat to send a message.\n", store=False)
+            return None
+        return channel
 
     def echoes_here(self, channel):
         """True when text for ``channel`` should be written by show_text right now."""
@@ -1561,15 +1584,10 @@ class RudeChatClient:
         self.add_server_message(data)
 
     def add_notice_to_history(self, target, message):
-            # Ensure the server key exists
-            if self.server not in self.channel_messages:
-                self.channel_messages[self.server] = {target: [message]}
-                return
-
-            # Iterate through all existing keys (channels/users) for this server
-            # and append the message to each one.
-            for existing_target in self.channel_messages[self.server]:
-                self.channel_messages[self.server][existing_target].append(message)
+        """Save a channel NOTICE in that channel's history only. A channel we aren't in gets no new history."""
+        history = self.channel_messages.get(self.server, {})
+        if target in history:
+            history[target].append(message)
 
     async def handle_ctcp(self, tokens):
         try:
@@ -1596,8 +1614,9 @@ class RudeChatClient:
                                 self.add_server_message(f"CTCP: {sender} {target}: {ctcp_command}\n")
                         case "PING" | "ping":
                             if tokens.command == "PRIVMSG":
-                                timestamp = str(int(time.time()))  # Get the current Unix timestamp
-                                await self.send_message(f'NOTICE {sender} :\x01PING {ctcp_content} {timestamp}\x01')
+                                # A PING reply returns the asker's argument unchanged, so they can time the trip.
+                                reply = f'PING {ctcp_content}' if ctcp_content else 'PING'
+                                await self.send_message(f'NOTICE {sender} :\x01{reply}\x01')
                                 self.add_server_message(f"CTCP: {sender} {target}: {ctcp_command}\n")
                         case "FINGER" | "finger":
                             if tokens.command == "PRIVMSG":
@@ -1643,6 +1662,14 @@ class RudeChatClient:
             self.highlight_server(server_activity=True)
 
     async def handle_action_ctcp(self, timestamp, sender, target, ctcp_content):
+        """Show and store a ``/me`` line, in the channel it was sent to or in the private chat with the sender."""
+        # Same routing as a normal message: drop a status prefix such as the @ in @#channel, and
+        # file a message sent to you under the sender's name, since that is the tab for the chat.
+        target = rude_ircutil.strip_statusmsg(target, self.statusmsg, self.chantypes)
+        if self.is_direct_message(target):
+            await self.ensure_dm_tab(sender)
+            target = sender
+
         colored_sender = self.ansi_color_nickname(sender)
         colored_content = self.color_message_mentions(target, ctcp_content)
         try:
@@ -2078,21 +2105,25 @@ class RudeChatClient:
         except Exception as e:
             logging.error(f"Error in handle_znc_status_message: {e}")
 
+    async def ensure_dm_tab(self, sender):
+        """Make sure a private conversation with ``sender`` has its history, channel list entry and saved DM."""
+        self.channel_messages.setdefault(self.server, {}).setdefault(sender, [])
+
+        if sender not in self.cap_who_for_chan:
+            self.cap_who_for_chan.append(sender)
+
+        if sender not in self.joined_channels:
+            self.joined_channels.append(sender)
+            self.update_gui_channel_list()
+            if sender not in self.dm_list:
+                self.dm_list.append(sender)
+                await self.save_dm_list()
+
     async def prepare_direct_message(self, sender, target, message, timestamp, mode_symbol, znc_privmsg):
         self.log_message(self.server_name, target, sender, message, is_sent=False)
         try:
             if sender != self.nickname:
-                self.channel_messages.setdefault(self.server, {}).setdefault(sender, [])
-
-                if sender not in self.cap_who_for_chan:
-                    self.cap_who_for_chan.append(sender)
-
-                if self.is_direct_message(target) and sender not in self.joined_channels:
-                    self.joined_channels.append(sender)
-                    self.update_gui_channel_list()
-                    if sender not in self.dm_list:
-                        self.dm_list.append(sender)
-                        await self.save_dm_list()
+                await self.ensure_dm_tab(sender)
 
                 if sender.startswith("*status"):
                     self.save_message(self.server, target, sender, message, mode_symbol, is_sent=False)
@@ -2678,8 +2709,13 @@ class RudeChatClient:
                 logging.exception(f"Exception occurred during data processing: {e}")
                 continue
 
-            while "\r\n" in buffer:
-                line, buffer = buffer.split("\r\n", 1)
+            if rude_ircutil.drop_runaway(buffer) != buffer:
+                logging.error("Dropped a run of data with no line break. The server is not sending IRC lines.")
+                self.show_text("Dropped a very long run of data with no line break from the server.\n")
+                buffer = ""
+
+            while "\n" in buffer:
+                line, buffer = rude_ircutil.split_line(buffer)
 
                 try:
                     if len(line.strip()) == 0:
@@ -3155,11 +3191,7 @@ class RudeChatClient:
                 await self.leave_channel(channel_name, reason)
                 self.gui.update_channel_label()
             case "time": await self.send_message(f"TIME")
-            case "me":
-                if self.current_channel:
-                    await self.cmd_me(args)
-                else:
-                    self.show_text(f"No channel selected. Use /join to join a channel.\n", store=False)
+            case "me": await self.cmd_me(args)
             case "list":
                 await self.send_message("LIST")
                 # Create the channel list window
@@ -3395,7 +3427,7 @@ class RudeChatClient:
         else:
             processed_input = escaped_input
 
-        channel = self.command_channel
+        channel = self.sendable_channel()
         if channel:
             # Split the input into lines
             lines = processed_input.splitlines()
@@ -3411,8 +3443,6 @@ class RudeChatClient:
 
             # Send message chunks (green text is applied within send_message_chunks)
             await self.send_message_chunks(message_chunks, channel, timestamp)
-        else:
-            self.show_text(f"No channel selected. Use /join to join a channel.\n", store=False)
 
     async def handle_pop_out_mac_command(self, args, channel):
         window_list = self.gui.pop_out_windows.get((self.server_name, channel))
@@ -4111,7 +4141,10 @@ class RudeChatClient:
                 case "728": data = self.format_list_entry("Quiet mask", tokens.params[1:])
                 case "729": data = f"End of quiet list for channel: {tokens.params[1]}\n"
                 case "381": data = f"{self.server_name}: {tokens.params[-1]}\n"
-                case "391": data = f"Server Time from {tokens.params[0] }: {tokens.params[1]}"
+                case "391":
+                    # <client> <server> :<time string>. Some servers leave out the server name.
+                    server_name = tokens.params[1] if len(tokens.params) > 2 else tokens.source
+                    data = f"Server Time from {server_name}: {tokens.params[-1]}\n"
                 case "431": data = f"{tokens.source} {" ".join(tokens.params)}\n"
                 case "461": data = f"{tokens.source} {" ".join(tokens.params)}\n"
                 case "477": data = f"Cannot join channel {tokens.params[1]}: {tokens.params[2]}\n"
@@ -5218,27 +5251,17 @@ class RudeChatClient:
                     logging.info("Invalid password detected in NOTICE message.")
                 return True  # Return True to indicate an "Invalid password" was detected
 
-            if any(target.startswith(prefix) for prefix in self.chantypes):
-                self.add_notice_to_history(target, data)
-                self.show_text(f"{sdata}", store=False)
+            # A notice to a channel is kept in that channel's history, with any @ or + prefix dropped.
+            channel = rude_ircutil.strip_statusmsg(target, self.statusmsg, self.chantypes)
+            if self.is_channel(channel):
+                self.add_notice_to_history(channel, data)
 
-            if (
-                self.server_name in self.gui.popped_out_channels
-                and target not in self.gui.popped_out_channels[self.server_name]
-            ):
-                self.show_text(f"{sdata}", store=False)
-                self.add_server_message(data)
-
-            elif (
-                self.server_name in self.gui.popped_out_channels
-                and target in self.gui.popped_out_channels[self.server_name]
-            ):
-                self.pipe_mode_to_pop_out(data, target)
-                self.add_server_message(data)
-
+            # Show it once: in the channel's pop-out if it has one, else in the window on screen.
+            if channel in self.gui.popped_out_channels.get(self.server_name, []):
+                self.pipe_mode_to_pop_out(data, channel)
             else:
                 self.show_text(f"{sdata}", store=False)
-                self.add_server_message(data)
+            self.add_server_message(data)
 
             return False  # Return False to indicate no special case was detected
         except Exception as e:
@@ -6031,40 +6054,46 @@ class RudeChatClient:
             return
 
         macro_name = args[1]
-        selected_channel = self.current_channel  # Store the currently selected channel
+        if macro_name not in self.ASCII_ART_MACROS:
+            self.show_text(f"Unknown ASCII art macro: {macro_name}. Type '/mac' to see available macros.\n")
+            return
+
+        selected_channel = self.sendable_channel()  # A pop-out sends to its own channel
+        if selected_channel is None:
+            return
         user_mode = self.get_user_mode(self.nickname, selected_channel)
         mode_symbol = self.get_mode_symbol(user_mode) if user_mode else ''
 
-        if macro_name in self.ASCII_ART_MACROS:
-            current_time = datetime.now().strftime('[%H:%M:%S] ')
-            for line in self.ASCII_ART_MACROS[macro_name].splitlines():
-                formatted_message = self.format_message(line, current_time)
-                if not await self.send_user_message(f'PRIVMSG {selected_channel} :{formatted_message}'):
-                    return
-                await asyncio.sleep(0.4)
-                if selected_channel == self.current_channel:
-                    if self.use_time_stamp:
-                        self.show_text(f"{current_time}<{mode_symbol}{colored_sender}> {formatted_message}", store=False)
-                    else:
-                        self.show_text(f"<{mode_symbol}{colored_sender}> {formatted_message}", store=False)
+        current_time = datetime.now().strftime('[%H:%M:%S] ')
+        for line in self.ASCII_ART_MACROS[macro_name].splitlines():
+            formatted_message = self.format_message(line, current_time)
+            if not await self.send_user_message(f'PRIVMSG {selected_channel} :{formatted_message}'):
+                return
+            await asyncio.sleep(0.4)
+            if self.echoes_here(selected_channel):
+                if self.use_time_stamp:
+                    self.show_text(f"{current_time}<{mode_symbol}{colored_sender}> {formatted_message}", store=False)
+                else:
+                    self.show_text(f"<{mode_symbol}{colored_sender}> {formatted_message}", store=False)
 
-                await self.append_to_channel_history(selected_channel, line, mode_symbol)
-        else:
-            self.show_text(f"Unknown ASCII art macro: {macro_name}. Type '/mac' to see available macros.\n")
+            await self.append_to_channel_history(selected_channel, line, mode_symbol)
 
     async def cmd_me(self, args):
+        channel = self.sendable_channel()
+        if channel is None:
+            return
         colored_sender = self.ansi_color_nickname(self.nickname)
         action_message = ' '.join(args[1:])
         escaped_input = self.escape_color_codes(action_message)
         formatted_message = f"* {colored_sender} {escaped_input}"
 
-        if not await self.send_user_message(f'PRIVMSG {self.current_channel} :\x01ACTION {escaped_input}\x01'):
+        if not await self.send_user_message(f'PRIVMSG {channel} :\x01ACTION {escaped_input}\x01'):
             return
 
         await self.register_user_activity()
 
         timestamp = datetime.now().strftime('[%H:%M:%S] ')
-        colored_content = self.color_message_mentions(self.current_channel, formatted_message)
+        colored_content = self.color_message_mentions(channel, formatted_message)
         if self.use_time_stamp == True:
             self.show_text(f"{timestamp}{colored_content}\n")
         elif self.use_time_stamp == False:
@@ -6073,12 +6102,12 @@ class RudeChatClient:
         # Save the action message to the channel_messages dictionary
         if self.server not in self.channel_messages:
             self.channel_messages[self.server] = {}
-        if self.current_channel not in self.channel_messages[self.server]:
-            self.channel_messages[self.server][self.current_channel] = []
+        if channel not in self.channel_messages[self.server]:
+            self.channel_messages[self.server][channel] = []
         if self.use_time_stamp == True:
-            self.channel_messages[self.server][self.current_channel].append(f"{timestamp}{colored_content}\n")
+            self.channel_messages[self.server][channel].append(f"{timestamp}{colored_content}\n")
         elif self.use_time_stamp == False:
-            self.channel_messages[self.server][self.current_channel].append(f"{colored_content}\n")
+            self.channel_messages[self.server][channel].append(f"{colored_content}\n")
 
     def cmd_mentions(self):
         mentions_channel = f"!MENTIONS!"

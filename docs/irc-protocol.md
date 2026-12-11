@@ -10,7 +10,7 @@ The client reads bytes, splits them into lines, and hands each line to `irctoken
 
 Two details are easy to miss:
 
-- Lines are split only on `\r\n`. A server that sends a bare `\n` would never produce a complete line.
+- Lines end at `\n`, and a `\r` before it is dropped, so a server, bridge or bouncer that sends a bare `\n` works as well as CRLF. A buffer of over 65536 characters with no line break is dropped, in both the welcome loop and the main loop.
 - Each `read(4096)` chunk is decoded on its own with `data.decode('UTF-8', errors='ignore')`. A multi-byte character that straddles two reads is silently dropped. See [`handle_incoming_message`](../src/rudechat4/rude_client.py#L2143) and [`_await_welcome_message`](../src/rudechat4/rude_client.py#L398).
 
 Outgoing lines are built as f-strings in [`send_message`](../src/rudechat4/rude_client.py#L688).
@@ -280,7 +280,7 @@ See [WHO and WHOIS](#who-and-whois) for the flow.
 | Command or numeric | Meaning | Client action |
 | --- | --- | --- |
 | `PRIVMSG` | Chat message, DM or CTCP | `prtcl_PRIVMSG` (see [message-flow.md](message-flow.md) and [CTCP](#ctcp)) |
-| `NOTICE` | Notice | `prtcl_NOTICE`: formats as `NOTICE <sender> <target>: <text>`. For channel targets it appends the notice to the history of every channel on this server (`add_notice_to_history` loops over all of them). It shows the notice in the chat view and adds it to the server tab. |
+| `NOTICE` | Notice | `prtcl_NOTICE`: formats as `NOTICE <sender> <target>: <text>`. For a channel target (a status prefix such as `@` is dropped first) it appends the notice to that channel's history only, and only if you are in the channel (`add_notice_to_history`). It shows the notice once, in the channel's pop-out if it has one and otherwise in the chat view on screen, and adds it to the server tab. |
 | `PING` | Server keep-alive | Replies `PONG <params[0]>` |
 | `PONG` | Reply to your ping | `prtcl_PONG`: updates the ping label (see [keep-alive](#keep-alive-and-timeouts)) |
 
@@ -401,11 +401,11 @@ Only the upper and lower case forms of each name are matched (`VERSION` or `vers
 | --- | --- |
 | `VERSION` | `VERSION RudeChat4.2.0` (hard-coded string) |
 | `MOO` | `MoooOOO! Hi Cow!! RudeChat4.2.0` |
-| `PING` | `PING <their payload> <current unix time>`. This appends an extra timestamp to the payload. The CTCP spec says to echo the payload unchanged. |
+| `PING` | `PING <their payload>`, echoed unchanged so the sender can time the round trip. A PING with no payload gets a bare `PING`. |
 | `FINGER` | `FINGER: <nick> <server_name> RudeChat4.2.0` |
 | `CLIENTINFO` | `CLIENTINFO VERSION TIME PING FINGER`. It doesn't list `MOO` or `ACTION`. |
 | `TIME` | `TIME <local date time>` using `pytz` and the `tzlocal` zone |
-| `ACTION` | No reply. `handle_action_ctcp` ([line 1194](../src/rudechat4/rude_client.py#L1194)) formats `* nick text`, stores it in `channel_messages`, and shows or pops it out. |
+| `ACTION` | No reply. `handle_action_ctcp` ([line 1194](../src/rudechat4/rude_client.py#L1194)) formats `* nick text`, stores it in `channel_messages`, and shows or pops it out. It files the line the way a normal message is filed: a status prefix such as the `@` in `@#channel` is dropped, and an action sent to you goes under the sender's name, opening the DM tab through `ensure_dm_tab` if it isn't open yet. |
 | anything else | Logged (if `log_on`) and ignored |
 
 Replies are only sent when `tokens.command == "PRIVMSG"`. The handler is never called for `NOTICE`, so CTCP replies you receive (for example from `/ctcp nick VERSION`) show up as plain notices through `prtcl_NOTICE`, control characters and all.

@@ -97,3 +97,26 @@ def chunked(items, size):
     """Split a list into pieces of at most ``size`` items."""
     size = max(1, size)
     return [items[i:i + size] for i in range(0, len(items), size)]
+
+
+# A line is at most 512 bytes, or about 8700 with message tags. A buffer with no line break in
+# this many characters is not IRC, so it is dropped instead of growing without limit.
+MAX_UNTERMINATED_CHARS = 65536
+
+
+def split_line(buffer):
+    """Take the first line off ``buffer``. Returns ``(line, rest)``, or None while no line is complete.
+
+    A line ends at LF or CRLF. The RFC says CRLF, but a bouncer, bridge or older server may send a bare LF.
+    """
+    if "\n" not in buffer:
+        return None
+    line, rest = buffer.split("\n", 1)
+    return line.rstrip("\r"), rest
+
+
+def drop_runaway(buffer):
+    """Return ``buffer``, or an empty string when it is over the limit with no line break in it."""
+    if len(buffer) > MAX_UNTERMINATED_CHARS and "\n" not in buffer:
+        return ""
+    return buffer
