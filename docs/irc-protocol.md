@@ -377,14 +377,14 @@ Results are merged into `who_user_data[nick]`. A user seen in several channels g
 | `310` | `Helper` |
 | `320` | `Note` |
 | `335` | `Bot` |
-| `318` | End. If `whois_user_request` is set, `whois_display` shows the result. |
+| `318` | End. Always clears `whois_user_request`. If it was set and a `311` record exists, `whois_display` shows the result. Otherwise nothing is shown. |
 
-`whois_display` puts the text into a `!WHOIS!` pseudo-channel tab and clears `whois_user_request`. `save_whois_to_file` also writes it to `whois/whois_<nick>.txt` in the config folder. Both append a suggested ignore mask, `*!<user>@<host>`.
+`whois_display` puts the text into a `!WHOIS!` pseudo-channel tab and clears `whois_user_request`. `save_whois_to_file` also writes it (the file name uses the sanitised nick, the lookup uses the real one) to `whois/whois_<nick>.txt` in the config folder. Both append a suggested ignore mask, `*!<user>@<host>`.
 
 Gaps and oddities:
 
 - Because `get_direct_message_target` sets `whois_user_request`, the first DM from a new nick (with `auto_whois` on) also opens a `!WHOIS!` tab with the result.
-- The `318` branch builds `whois_response` only inside `if nick:`. If the reply arrives for a nick with no earlier data, the loop over `self.whois_data[nickname]` raises `KeyError`. The method's own `except` logs it and nothing is shown.
+- Replies other than `311`, `301` and `330` are ignored when no record exists yet. `301` and `330` start one. `401` drops the record and clears `whois_user_request`.
 - `311` replaces the whole dict, so a `301` that arrives before `311` loses its `Away` entry.
 - Numerics for unknown servers (`402`) and WHOWAS (`406`, `369`) have no case and fall to the default branch.
 - `whois_data` is never saved across a reconnect. `reset_state` clears it.

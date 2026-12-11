@@ -17,6 +17,15 @@ def casefold(text, mapping="rfc1459"):
     return text.translate(_CASEMAPS.get((mapping or "").lower(), _RFC1459))
 
 
+def mask_matches(mask, hostmask, mapping="rfc1459"):
+    """True if ``hostmask`` fits ``mask``. Only ``*`` and ``?`` are wildcards.
+
+    Brackets are plain characters, since they are legal in nicknames, and case folds the IRC way.
+    """
+    pattern = "".join(".*" if c == "*" else "." if c == "?" else re.escape(c) for c in casefold(mask, mapping))
+    return re.fullmatch(pattern, casefold(hostmask, mapping), re.DOTALL) is not None
+
+
 def split_channel_key(entry):
     """Split an auto-join entry such as ``#secret hunter2`` into ``(channel, key or None)``."""
     channel, _, key = (entry or "").strip().partition(" ")

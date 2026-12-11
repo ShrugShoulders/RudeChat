@@ -1997,7 +1997,7 @@ class RudeChatClient:
 
     def should_ignore_sender(self, sender_hostmask):
         for ignored in self.ignore_list:
-            if fnmatch.fnmatch(sender_hostmask, ignored):
+            if rude_ircutil.mask_matches(ignored, sender_hostmask, self.casemapping):
                 return True
         return False
 
@@ -2598,6 +2598,9 @@ class RudeChatClient:
     async def save_whois_to_file(self, nickname):
         """Save WHOIS data for a given nickname to a file."""
         # Construct the full path for the WHOIS directory
+        record = self.whois_data.get(nickname)
+        if not record:
+            return
         nickname = self.sanitize_save_text(nickname)
         whois_directory = os.path.join(G_CONFIG_DIR, 'whois')
 
@@ -2608,11 +2611,11 @@ class RudeChatClient:
         filename = os.path.join(whois_directory, f'whois_{nickname}.txt')
 
         with open(filename, 'w', encoding='utf-8') as file:
-            for key, value in self.whois_data[nickname].items():
+            for key, value in record.items():
                 file.write(f"{key}: {value}\n")
 
             # Generate and append the /ignore suggestion
-            ignore_suggestion = f"*!{self.whois_data[nickname]['Username']}@{self.whois_data[nickname]['Hostname']}"
+            ignore_suggestion = f"*!{record.get('Username', '*')}@{record.get('Hostname', '*')}"
             file.write(f"\nSuggested /ignore mask: {ignore_suggestion}\n")
 
     async def remove_kicked_channel(self, channel):
@@ -4387,54 +4390,51 @@ class RudeChatClient:
         except Exception as e:
             logging.error(f"Error in bprtcl_who_replies ({tokens.command}): {e}")
 
-    async def bprtcl_whois_replies(self, tokens):
-        nickname = tokens.params[1]
-        info = tokens.params[2]
-        nick = nickname in self.whois_data
+    WHOIS_FIELDS = {
+        "301": "Away", "312": "Server", "313": "Operator", "317": "Idle Time", "319": "Channels",
+        "330": "Logged In As", "338": "Actual IP", "671": "Secure Connection", "275": "Secure Connection",
+        "276": "Certificate Fingerprint", "310": "Helper", "320": "Note", "335": "Bot",
+    }
 
+    async def bprtcl_whois_replies(self, tokens):
         try:
+            nickname = tokens.params[1]
+            info = tokens.params[2]
             match tokens.command:
-                case "301":
-                    if not nick: self.whois_data[nickname] = {}
-                    self.whois_data[nickname]["Away"] = info
-                    if nickname in self.away_users_dict: self.away_users_dict[nickname] = info
-                case "311": 
+                case "311":
                     self.whois_data[nickname] = {"Username": info, "Hostname": tokens.params[3], "Realname": tokens.params[5]}
-                case "312": 
-                    if nick: self.whois_data[nickname]["Server"] = info
-                case "313":
-                    if nick: self.whois_data[nickname]["Operator"] = info
-                case "317":
-                    if nick: self.whois_data[nickname]["Idle Time"] = str(timedelta(seconds=int(info)))
                 case "318":
-                    if self.whois_user_request:
-                        if nick: whois_response = f"WHOIS for {nickname}:\n"
-                        for key, value in self.whois_data[nickname].items():
+                    record = self.whois_data.get(nickname)
+                    wanted = self.whois_user_request
+                    self.whois_user_request = False
+                    # A 401 comes first for a missing nick, and a 301 alone can leave a partial record.
+                    if wanted and record and "Username" in record:
+                        whois_response = f"WHOIS for {nickname}:\n"
+                        for key, value in record.items():
                             whois_response += f"{key}: {value}\n"
 
                         # Generate and append the /ignore suggestion
-                        ignore_suggestion = f"*!{self.whois_data[nickname]['Username']}@{self.whois_data[nickname]['Hostname']}"
+                        ignore_suggestion = f"*!{record['Username']}@{record['Hostname']}"
                         whois_response += f"\nSuggested /ignore mask: {ignore_suggestion}\n"
 
                         self.whois_display(whois_response)
                         await self.save_whois_to_file(nickname)
-                case "319":
-                    self.whois_data[nickname]["Channels"] = info
-                case "330":
-                    if not nick: self.whois_data[nickname] = {}
-                    self.whois_data[nickname]["Logged In As"] = info
-                case "338":
-                    self.whois_data[nickname]["Actual IP"] = info
-                case "671" | "275":
-                    self.whois_data[nickname]["Secure Connection"] = info
-                case "276":
-                    if nick: self.whois_data[nickname]["Certificate Fingerprint"] = info
-                case "310":
-                    if nick: self.whois_data[nickname]["Helper"] = info
-                case "320":
-                    if nick: self.whois_data[nickname]["Note"] = info
-                case "335":
-                    if nick: self.whois_data[nickname]["Bot"] = info
+                case _:
+                    field = self.WHOIS_FIELDS.get(tokens.command)
+                    if field is None:
+                        return
+                    # Some servers send 301 or 330 before 311, so those two start a record.
+                    if tokens.command in ("301", "330"):
+                        record = self.whois_data.setdefault(nickname, {})
+                    else:
+                        record = self.whois_data.get(nickname)
+                    if record is None:
+                        return
+                    if tokens.command == "317":
+                        info = str(timedelta(seconds=int(info)))
+                    record[field] = info
+                    if tokens.command == "301" and nickname in self.away_users_dict:
+                        self.away_users_dict[nickname] = info
 
         except Exception as e:
             logging.error(f"Error in bprtcl_whois_replies ({tokens.command}): {e}")
@@ -5678,6 +5678,8 @@ class RudeChatClient:
                 nickname = tokens.params[1]
                 if nickname in self.away_users_dict:
                     del self.away_users_dict[nickname]
+                self.whois_data.pop(nickname, None)
+                self.whois_user_request = False
 
                 self.show_text(f"The nickname '{nickname}' doesn't exist on the server.\n")
             else:

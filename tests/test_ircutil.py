@@ -77,5 +77,29 @@ class Formats(unittest.TestCase):
         self.assertEqual(u.format_standard_reply([]), "")
 
 
+class MaskMatches(unittest.TestCase):
+    def test_brackets_are_plain_characters(self):
+        self.assertTrue(u.mask_matches("[bot]!*@*", "[bot]!u@h"))
+        self.assertFalse(u.mask_matches("[bot]!*@*", "b!u@h"))
+
+    def test_case_does_not_matter(self):
+        self.assertTrue(u.mask_matches("bob!*@*", "Bob!u@h"))
+
+    def test_bracket_pairs_fold_together(self):
+        self.assertTrue(u.mask_matches("{bot}!*@*", "[bot]!u@h"))
+
+    def test_question_mark_matches_one_character(self):
+        self.assertTrue(u.mask_matches("bo?!*@*", "bob!u@h"))
+        self.assertFalse(u.mask_matches("bo?!*@*", "bobby!u@h"))
+
+    def test_mask_must_cover_the_whole_hostmask(self):
+        self.assertFalse(u.mask_matches("bob", "bob!u@h"))
+        self.assertTrue(u.mask_matches("*!u@h.example", "bob!u@h.example"))
+
+    def test_regex_characters_are_literal(self):
+        self.assertTrue(u.mask_matches("*!*@a.b", "x!y@a.b"))
+        self.assertFalse(u.mask_matches("*!*@a.b", "x!y@aXb"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -127,7 +127,7 @@ Bang channels (`!HELP!`, `!WHOIS!`, `!MENTIONS!`) live in `channel_messages` lik
 
 | Attribute | Shape | Written by | Read by | Saved |
 | --- | --- | --- | --- | --- |
-| `ignore_list` | `list[str]`. Entries are `*!user@host` masks from the GUI menu, or whatever text you typed after `/ignore`. | `ignore_user`, `unignore_user`, `ignore_user_from_gui`, `unignore_user_from_gui`, `load_ignore_list` | `should_ignore_sender`, which matches with `fnmatch` against `nick!user@host` | `ignore_list.txt`. One file for all servers, rewritten in full on every change. |
+| `ignore_list` | `list[str]`. Entries are `*!user@host` masks from the GUI menu, or whatever text you typed after `/ignore`. | `ignore_user`, `unignore_user`, `ignore_user_from_gui`, `unignore_user_from_gui`, `load_ignore_list` | `should_ignore_sender`, which matches with `rude_ircutil.mask_matches` against `nick!user@host` | `ignore_list.txt`. One file for all servers, rewritten in full on every change. |
 | `friends` | `RudeFriends` with `friend_list` (`list[str]`) and `online_friends` (`list[str]`) | `/watch`, `prtcl_JOIN`, `prtcl_QUIT` | `prtcl_JOIN`, `prtcl_ACCOUNT` | `friend_list.txt`, shared by all servers, rewritten in full on every change. `online_friends` is memory only. |
 | `ASCII_ART_MACROS` | `{file name without .txt: text}` | `load_ascii_art_macros`, `update_available_macros` | `cmd_mac`, `handle_pop_out_mac_command` | No. Reloaded from `Resources/Macros`. |
 | `config` | Path of the `.rudeserver` file (`''` until `read_config` finishes) | `read_config` | `AutoAway` | No |

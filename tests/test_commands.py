@@ -3,6 +3,7 @@
 Run from the repo root: PYTHONPATH=src python -m unittest discover tests
 """
 import asyncio
+import os
 import unittest
 
 import irctokens
@@ -384,6 +385,72 @@ class OperAndKnock(CommandTest):
         client = self.client()
         client.bprtcl_to_client(irctokens.tokenise(":irc.example.net 391 rude :12:00:00"))
         self.assertEqual(client.shown, ["Server Time from irc.example.net: 12:00:00\n"])
+
+
+@unittest.skipIf(RudeChatClient is None, "GUI dependencies are missing")
+class WhoisReplies(CommandTest):
+    def client(self, **settings):
+        client = super().client(**settings)
+        client.whois_data = {}
+        client.whois_user_request = False
+        client.away_users_dict = {}
+        return client
+
+    def whois(self, client, *lines):
+        client.whois_displayed = []
+        client.whois_display = client.whois_displayed.append
+        client.saved = []
+
+        async def save(nick):
+            client.saved.append(nick)
+        client.save_whois_to_file = save
+        for line in lines:
+            asyncio.run(client.bprtcl_whois_replies(irctokens.tokenise(line)))
+
+    def test_missing_nick_resets_the_request_flag(self):
+        client = self.client()
+        client.whois_user_request = True
+        client.prtcl_401(irctokens.tokenise(":s 401 me ghost :No such nick"))
+        self.assertFalse(client.whois_user_request)
+        self.whois(client, ":s 318 me ghost :End of /WHOIS list")
+        self.assertEqual(client.whois_displayed, [])
+
+    def test_318_alone_resets_the_flag_and_shows_nothing(self):
+        client = self.client()
+        client.whois_user_request = True
+        self.whois(client, ":s 318 me ghost :End of /WHOIS list")
+        self.assertFalse(client.whois_user_request)
+        self.assertEqual(client.whois_displayed, [])
+
+    def test_away_reply_alone_does_not_break_the_end_of_whois(self):
+        client = self.client()
+        client.whois_user_request = True
+        self.whois(client, ":s 301 me bob :gone fishing", ":s 318 me bob :End of /WHOIS list")
+        self.assertFalse(client.whois_user_request)
+        self.assertEqual(client.whois_displayed, [])
+
+    def test_fields_before_311_are_ignored(self):
+        client = self.client()
+        self.whois(client, ":s 319 me bob :#a #b", ":s 338 me bob 1.2.3.4 :actually using host", ":s 671 me bob :is using a secure connection")
+        self.assertEqual(client.whois_data, {})
+
+    def test_full_reply_is_shown_and_saved_under_the_real_nick(self):
+        client = self.client()
+        client.whois_user_request = True
+        self.whois(client, ":s 311 me b\\ob user host * :Real", ":s 319 me b\\ob :#a", ":s 318 me b\\ob :End")
+        self.assertEqual(len(client.whois_displayed), 1)
+        self.assertIn("Channels: #a", client.whois_displayed[0])
+        self.assertEqual(client.saved, ["b\\ob"])
+
+    def test_saving_a_nick_with_a_backslash_writes_a_file(self):
+        import tempfile
+        from unittest import mock
+        client = self.client()
+        client.whois_data = {"b\\ob": {"Username": "u", "Hostname": "h"}}
+        with tempfile.TemporaryDirectory() as folder, mock.patch("rudechat4.rude_client.G_CONFIG_DIR", folder):
+            asyncio.run(client.save_whois_to_file("b\\ob"))
+            with open(os.path.join(folder, "whois", "whois_b_ob.txt"), encoding="utf-8") as saved:
+                self.assertIn("*!u@h", saved.read())
 
 
 @unittest.skipIf(RudeChatClient is None, "GUI dependencies are missing")

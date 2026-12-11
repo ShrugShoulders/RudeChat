@@ -141,7 +141,7 @@ A `match tokens.command` sends the line to a handler. Chat lines go to `prtcl_PR
 
 [`prtcl_PRIVMSG`](../src/rudechat4/rude_client.py#L4465) takes the nick, target and text, and applies these steps in order:
 
-1. `should_ignore_sender`: `fnmatch` of the full `nick!user@host` string against every pattern in `ignore_list`. A match drops the line with no trace.
+1. `should_ignore_sender`: `rude_ircutil.mask_matches` of the full `nick!user@host` string against every pattern in `ignore_list`. Only `*` and `?` are wildcards, brackets are literal, and case folds with the server's CASEMAPPING. A match drops the line with no trace.
 2. Builds a `[HH:MM:SS] ` timestamp from the local clock. The server's time isn't used because `server-time` isn't requested.
 3. Looks up the sender's mode symbol from `user_modes[target]` (only if `display_user_modes` is on).
 4. `replace_emojis`, then `green_texter`, on the incoming text. The result is `gmessage`.
