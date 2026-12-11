@@ -6,6 +6,7 @@
 """
 from rudechat4.shared_imports import *
 from rudechat4.global_variables import *
+from rudechat4.Client import rude_ircutil
 
 class RudeFriends:
     """Holds one server's friend list and the subset of friends currently online.
@@ -20,6 +21,32 @@ class RudeFriends:
         self.friend_list = []
         self.online_friends = []
         self.server_name = None
+        # Nicknames match the way the server matches them. The client swaps in one that follows CASEMAPPING.
+        self.fold = rude_ircutil.casefold
+
+    def _find(self, nickname, names):
+        """The entry in ``names`` that is the same nickname as ``nickname``, or None."""
+        wanted = self.fold(nickname)
+        for name in names:
+            if self.fold(name) == wanted:
+                return name
+        return None
+
+    def is_friend(self, nickname):
+        """True if ``nickname`` is on the watch list, whatever its case."""
+        return self._find(nickname, self.friend_list) is not None
+
+    def is_online(self, nickname):
+        return self._find(nickname, self.online_friends) is not None
+
+    def mark_online(self, nickname):
+        if not self.is_online(nickname):
+            self.online_friends.append(nickname)
+
+    def mark_offline(self, nickname):
+        seen = self._find(nickname, self.online_friends)
+        if seen is not None:
+            self.online_friends.remove(seen)
 
     def _file_path(self):
         return os.path.join(G_CONFIG_DIR, f'{self.server_name}_friend_list.txt')
@@ -68,7 +95,9 @@ class RudeFriends:
         """
         Add a friend!
         """
-        if friend not in self.friend_list:
+        if not friend:
+            return "Give a nickname to add."
+        if not self.is_friend(friend):
             self.friend_list.append(friend)
             self.save_friend_list()
             return f"Added {friend} to watch list."
@@ -79,10 +108,11 @@ class RudeFriends:
         """
         Remove Friend :(
         """
-        if enemy in self.friend_list:
-            self.friend_list.remove(enemy)
+        stored = self._find(enemy, self.friend_list)
+        if stored is not None:
+            self.friend_list.remove(stored)
             self.save_friend_list()
-            return f"Removed {enemy} from watch list."
+            return f"Removed {stored} from watch list."
         else:
             return "Not found in watch list."
 
@@ -99,7 +129,7 @@ class RudeFriends:
         """
         Friend is online!
         """
-        if username in self.friend_list:
+        if self.is_friend(username):
             return f"{channel}: {username} is Online!"
         else:
             return

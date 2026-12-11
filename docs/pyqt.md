@@ -44,7 +44,7 @@ Rows 1 and 3 have stretch 1, so the chat area and the two lists share the spare 
 | Class | Base | File | Notes |
 | --- | --- | --- | --- |
 | `RudeTextBrowser` | `QTextBrowser` | `Components/rude_text_browser.py` | Turns off `setOpenLinks` and opens links with `webbrowser.open` on left click |
-| `RudeMessageEntry` | `QLineEdit` | `Components/rude_message_entry.py` | Formatting shortcuts and a Colors and Formatting context menu |
+| `RudeMessageEntry` | `QPlainTextEdit` locked to one line | `Components/rude_message_entry.py` | Spell check, formatting shortcuts and a Colors and Formatting context menu. Its `cursorPosition`, `setCursorPosition` and `selectionStart` use Python string indices, and convert to Qt's UTF-16 positions at each cursor call, so emoji earlier in the line don't shift edits |
 | `RudeUserListWidget` | `QListWidget` | `Components/rude_user_list_widget.py` | Context menu: DM, whois, ignore, unignore, kick, and user data in the main window. A pop-out passes its own client and channel, so its menu acts on its own server. |
 | `RudeChannelListWidget` | `QListWidget` | `Components/rude_channel_list_widget.py` | Context menu: leave or close, pop out |
 | `RudeServerListWidget` | `QListWidget` | `Components/rude_server_list_widget.py` | Context menu: connect, disconnect |

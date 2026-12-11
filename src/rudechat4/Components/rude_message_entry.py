@@ -70,19 +70,39 @@ class RudeMessageEntry(QPlainTextEdit):
         self.setPlainText(self._one_line(text))
         self.moveCursor(QTextCursor.MoveOperation.End)
 
+    # Qt counts UTF-16 code units, so a character outside the BMP (most emoji) is two positions to Qt and one
+    # character to Python. The helpers below speak Python indices, which is what ``text()`` slicing uses, and
+    # convert at each Qt cursor call.
+
+    @staticmethod
+    def to_qt_index(text, index):
+        """The Qt position of the Python index ``index`` in ``text``."""
+        index = max(0, min(index, len(text)))
+        return index + sum(1 for char in text[:index] if ord(char) > 0xFFFF)
+
+    @staticmethod
+    def to_python_index(text, position):
+        """The Python index of the Qt position ``position`` in ``text``. A position inside a pair rounds up."""
+        units = 0
+        for index, char in enumerate(text):
+            if units >= position:
+                return index
+            units += 2 if ord(char) > 0xFFFF else 1
+        return len(text)
+
     def cursorPosition(self):
-        return self.textCursor().position()
+        return self.to_python_index(self.text(), self.textCursor().position())
 
     def setCursorPosition(self, position):
         cursor = self.textCursor()
-        cursor.setPosition(max(0, min(position, len(self.text()))))
+        cursor.setPosition(self.to_qt_index(self.text(), position))
         self.setTextCursor(cursor)
 
     def selectedText(self):
         return self.textCursor().selectedText()
 
     def selectionStart(self):
-        return self.textCursor().selectionStart()
+        return self.to_python_index(self.text(), self.textCursor().selectionStart())
 
     def setFrame(self, framed):
         """Show or hide the border, like ``QLineEdit.setFrame``."""
@@ -144,10 +164,11 @@ class RudeMessageEntry(QPlainTextEdit):
         fmt.setUnderlineStyle(QTextCharFormat.UnderlineStyle.SpellCheckUnderline)
         fmt.setUnderlineColor(QColor(self.SPELL_UNDERLINE_COLOR))
         selections = []
+        text = self.text()
         for start, end, _ in self._misspelled:
             cursor = QTextCursor(self.document())
-            cursor.setPosition(start)
-            cursor.setPosition(end, QTextCursor.MoveMode.KeepAnchor)
+            cursor.setPosition(self.to_qt_index(text, start))
+            cursor.setPosition(self.to_qt_index(text, end), QTextCursor.MoveMode.KeepAnchor)
             selection = QTextEdit.ExtraSelection()
             selection.cursor = cursor
             selection.format = fmt
@@ -162,9 +183,11 @@ class RudeMessageEntry(QPlainTextEdit):
         return None
 
     def _replace_range(self, start, end, replacement):
+        """Replace the Python-indexed range ``start:end`` of the line."""
+        text = self.text()
         cursor = self.textCursor()
-        cursor.setPosition(start)
-        cursor.setPosition(end, QTextCursor.MoveMode.KeepAnchor)
+        cursor.setPosition(self.to_qt_index(text, start))
+        cursor.setPosition(self.to_qt_index(text, end), QTextCursor.MoveMode.KeepAnchor)
         cursor.insertText(replacement)
         self.setTextCursor(cursor)
 
@@ -231,7 +254,7 @@ class RudeMessageEntry(QPlainTextEdit):
     def contextMenuEvent(self, event):
         """Extend the standard menu with spelling fixes plus Colors (grouped by ten) and Formatting submenus."""
         menu = self.createStandardContextMenu()
-        self._add_spell_actions(menu, self.cursorForPosition(event.pos()).position())
+        self._add_spell_actions(menu, self.to_python_index(self.text(), self.cursorForPosition(event.pos()).position()))
 
         color_menu = menu.addMenu("Colors")
         format_menu = menu.addMenu("Formatting")

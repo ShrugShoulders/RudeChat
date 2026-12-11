@@ -64,5 +64,52 @@ class AnsiSequences(unittest.TestCase):
         self.assertEqual(self.text("\x1b[31mred\x1b[0m done"), "red done")
 
 
+@unittest.skipIf(RudeFormatter is None, "GUI dependencies are missing")
+class IrcColourCodes(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+        style = SimpleNamespace(chat_font_family="Courier", chat_font_size=12, window_bg="#000000",
+                                window_fg="#ffffff", url_color="#0000ff")
+        cls.formatter = RudeFormatter(style)
+
+    def runs(self, line):
+        return self.formatter.decoder(line)
+
+    @staticmethod
+    def look(fmt):
+        return (fmt.foreground().color().name(), fmt.background().style(), fmt.background().color().name())
+
+    def default(self):
+        return self.look(self.runs("plain")[0][1])
+
+    def test_a_bare_code_returns_to_the_default_colours(self):
+        runs = self.runs("\x0304red\x03 plain")
+        self.assertNotEqual(self.look(runs[0][1]), self.default())
+        self.assertEqual(self.look(runs[1][1]), self.default())
+
+    def test_a_bare_code_also_clears_the_background(self):
+        runs = self.runs("\x0304,02both\x03 after")
+        self.assertEqual(self.look(runs[1][1]), self.default())
+
+    def test_a_foreground_only_code_keeps_the_background(self):
+        runs = self.runs("\x0304,02a\x0305b")
+        self.assertEqual(runs[0][1].background().color().name(), runs[1][1].background().color().name())
+        self.assertNotEqual(runs[1][1].background().style(), self.default()[1])
+
+    def test_a_comma_without_digits_is_text(self):
+        self.assertEqual("".join(t for t, _ in self.runs("\x0304, hello")), ", hello")
+        self.assertEqual("".join(t for t, _ in self.runs("\x03,5 hello")), ",5 hello")
+
+    def test_ninety_nine_is_the_default_colour(self):
+        runs = self.runs("\x0304red\x0399 plain")
+        self.assertEqual(self.look(runs[1][1]), self.default())
+
+    def test_the_menu_wrapper_ends_with_the_default_colour(self):
+        runs = self.runs("\x0304red\x03 after")
+        self.assertEqual("".join(t for t, _ in runs), "red after")
+        self.assertEqual(self.look(runs[-1][1]), self.default())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -80,6 +80,28 @@ class ScrollOnSwitch(unittest.TestCase):
         RudeGui.release_pinned_view(gui, 1)
         self.assertEqual(gui.pinned_generation, 2)
 
+    def test_a_batch_requested_before_a_clear_is_dropped(self):
+        gui = self.view()
+        gui.clear_text_widget = lambda: RudeGui.clear_text_widget(gui)
+        RudeGui.handle_decoded_text(gui, lines(3), 1)
+        gui.clear_text_widget()
+        self.assertEqual(gui.display_generation, 2)
+        RudeGui.handle_decoded_text(gui, lines(3), 1)
+        self.assertEqual(gui.chat_box.toPlainText(), "")
+
+    def test_clearing_the_chat_window_discards_pending_batches(self):
+        gui = self.view()
+        gui.clear_text_widget = lambda: RudeGui.clear_text_widget(gui)
+        gui.irc_client = SimpleNamespace(current_channel="#x", server="s", channel_messages={})
+        RudeGui.clear_chat_window(gui)
+        self.assertEqual(gui.display_generation, 2)
+        self.assertEqual(gui.irc_client.channel_messages, {"s": {"#x": []}})
+
+    def test_no_view_is_cleared_without_bumping_the_generation(self):
+        import inspect
+        source = inspect.getsource(RudeGui)
+        self.assertEqual(source.count("self.chat_box.clear()"), 1)  # only clear_text_widget does it
+
 
 if __name__ == "__main__":
     unittest.main()

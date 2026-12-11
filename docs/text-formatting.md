@@ -32,10 +32,10 @@ Details worth knowing:
 
 - **Toggles.** Each bold, italic, underline and strike code flips the state. Two bold codes in a row cancel each other.
 - **State is per call.** The decoder keeps its state in local variables, so formatting never carries over from one message to the next.
-- **A colour code with no digits.** A bare `\x03` sets the foreground to colour 0 (white) instead of clearing colour (`rude_gui.py:1743`). Most clients treat a bare `\x03` as "reset colours". RudeChat's own colour menu ends a coloured selection with a bare `\x03` (`Components/rude_message_entry.py`, `apply_irc_color`), so any text typed after the selection shows white in RudeChat's own display until a reset code.
-- **Background resets.** A `\x03` code that names a foreground but no background resets the background to the default. Some other clients keep the old background.
+- **A colour code with no digits.** A bare `\x03` returns both the foreground and the background to the defaults. RudeChat's colour menu ends a coloured selection with a bare `\x03`, so text after the selection shows in the normal colours. A bare `\x03` followed by digits typed right after the selection would read them as a colour code, because the menu does not add a separator.
+- **Background.** A `\x03` code that names a foreground but no background keeps the old background, as most clients do. A comma is part of the code only when digits follow it. Otherwise it is shown as text.
 - **Inverse on default colours.** Inverse swaps the two stored colours. If both are still the default, the swap changes nothing, so inverse text with no explicit colours looks normal.
-- **Colour index 99.** The table has no entry for 99, so it falls back to the default text colour.
+- **Colour index 99.** Colour 99 means the default colour, for the foreground or the background.
 - **Defaults.** When the foreground or background is "default", the decoder doesn't set a colour at all. The chat view's own style sheet colours (`chat_fg`, `chat_bg`) show through.
 
 ### Colour tables

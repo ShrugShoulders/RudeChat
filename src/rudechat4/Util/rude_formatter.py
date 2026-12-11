@@ -344,25 +344,29 @@ class RudeFormatter:
 
                     if num_buf:
                         fg = int("".join(num_buf))
-                    if c_index < len(input_text) and input_text[c_index] == ',':
+                    # A comma belongs to the colour code only when digits follow it. Otherwise it is text.
+                    if (fg is not None and c_index + 1 < len(input_text) and input_text[c_index] == ','
+                            and input_text[c_index + 1] in VALID_DIGITS):
                         c_index += 1
                         num_buf = []
-                            
+
                         # Only allow standard ASCII digits
                         while c_index < len(input_text) and input_text[c_index] in VALID_DIGITS and len(num_buf) < 2:
                             num_buf.append(input_text[c_index])
                             c_index += 1
 
-                        if num_buf:
-                            bg = int("".join(num_buf))
+                        bg = int("".join(num_buf))
 
-                    current_attr["colour"] = (1, fg if fg is not None else 0)
-                    
-                    if bg is not None:
-                        current_attr["background"] = (1, bg) # Type 1 if explicitly set
+                    if fg is None:
+                        # A bare colour code turns both colours back to the defaults.
+                        current_attr["colour"] = (0, 0)
+                        current_attr["background"] = (0, 0)
                     else:
-                        current_attr["background"] = (0, 0) # Type 0 if no BG is specified
-                        
+                        # 99 means the default colour. A code with no background leaves the background as it was.
+                        current_attr["colour"] = (0, 0) if fg == 99 else (1, fg)
+                        if bg is not None:
+                            current_attr["background"] = (0, 0) if bg == 99 else (1, bg)
+
                     c_index -= 1 
                 case '\x0F':  # Reset
                     flush()

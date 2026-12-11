@@ -126,6 +126,7 @@ class RudeChatClient:
         self.time_zone = get_localzone()
         configure_logging()
         self.friends = RudeFriends()
+        self.friends.fold = self.casefold  # Follows the server's CASEMAPPING once ISUPPORT arrives
         self.sasl_cert_loaded = False
         self.cap_reset()
         self.sasl_reset()
@@ -4537,14 +4538,14 @@ class RudeChatClient:
                     if self.log_on:
                         logging.info(f"{nick} logged out of their account")
                     del self.account_cache[nick]
-                    if nick in self.friends.friend_list:
+                    if self.friends.is_friend(nick):
                         self.show_text(f"{nick} logged out of their account\n")
             else:
                 # User logged into a new account, update cache
                 if self.log_on:
                     logging.info(f"{nick} logged into account {accountname}")
                 self.account_cache[nick] = accountname
-                if nick in self.friends.friend_list:
+                if self.friends.is_friend(nick):
                     self.show_text(f"{nick} logged into account {accountname}\n")
         except Exception as e:
             logging.error(f"Error in handle_account_message: {e}")
@@ -4979,13 +4980,13 @@ class RudeChatClient:
             friends_here = self.friends.friend_online(channel, user_info)
             if friends_here is not None:
                 self.show_text(f"{friends_here}\n")
-                if user_info not in self.friends.online_friends:
+                if not self.friends.is_online(user_info):
                     try:
                         self.gui.trigger_desktop_notification(sender=None, usrchan=user_info, message="is Online!") 
                     except Exception as e:
                         logging.error(f"Exception Caught in prtcl_JOIN.trigger_desktop_notification: {e}")
 
-                    self.friends.online_friends.append(user_info)
+                    self.friends.mark_online(user_info)
 
             # If the user joining is the client's user, return
             if user_info == self.nickname:
@@ -5528,8 +5529,7 @@ class RudeChatClient:
                         del self.away_users_dict[user_info]
                     if user_info in self.dm_list and user_info == self.current_channel:
                         self.show_text(quit_message, store=False)
-                    if user_info in self.friends.online_friends:
-                        self.friends.online_friends.remove(user_info)
+                    self.friends.mark_offline(user_info)
                     self.update_user_selector_list(channel)
 
         except Exception as e:
