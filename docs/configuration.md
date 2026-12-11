@@ -147,7 +147,7 @@ Values are checked when the file is read (`checked_color` and `checked_font_size
 
 | Key | Type | Default | What it does | Read at |
 | --- | --- | --- | --- | --- |
-| `main_nickname_color` | colour | `#39ff14` | Colour of your own nickname when nickname colouring is on. | `rude_gui.py:289`, `rude_client.py:1741`, `:4679` |
+| `main_nickname_color` | colour | `#39ff14` | Colour of your own nickname when nickname colouring is on. It always wins over a colour saved for your nick in `nickname_colours.json`, and a change applies to new lines as soon as you apply the settings. Lines already in the history keep the colour they were written with. | `rude_gui.py:289`, `rude_client.py:1741`, `:4679` |
 | `generate_nickname_colors` | bool | `True` | `True`: give each new nickname a random colour. `False`: every nickname uses `window_fg`. See [text-formatting.md](text-formatting.md#nickname-colouring). | `rude_gui.py:290`, `rude_client.py:1736` |
 | `minimize_to_tray` | bool | `True` | Close button hides the window to the tray instead of quitting. With no tray available it minimises the window instead. Cmd+Q, Dock Quit and logging off still quit. | `rude_gui.py:291`, `__main__.py:72` |
 | `turn_logging_on` | bool | `False` | GUI debug logging. Stored as `RudeGui.log_on`. Also lets DEBUG lines into `RudeChat4.log`. | `rude_gui.py:292` |

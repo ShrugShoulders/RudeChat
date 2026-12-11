@@ -456,6 +456,35 @@ class WhoisReplies(CommandTest):
 
 
 @unittest.skipIf(RudeChatClient is None, "GUI dependencies are missing")
+class OwnNicknameColour(CommandTest):
+    def client(self, generate=True, **settings):
+        client = super().client(**settings)
+        client.nickname = "Rude"
+        client.gui = types.SimpleNamespace(nickname_colors={"Rude": "#925567", "bob": "#112233"},
+                                           main_nickname_color="#39ff14", generate_nickname_colors=generate,
+                                           window_fg="#ffffff")
+        return client
+
+    def test_your_own_nick_uses_the_chosen_colour_not_the_saved_one(self):
+        self.assertIn("38;2;57;255;20m", self.client().ansi_color_nickname("Rude"))
+
+    def test_the_match_ignores_case(self):
+        self.assertIn("38;2;57;255;20m", self.client().ansi_color_nickname("rude"))
+
+    def test_other_nicks_keep_their_saved_colour(self):
+        self.assertIn("38;2;17;34;51m", self.client().ansi_color_nickname("bob"))
+
+    def test_a_change_in_the_settings_applies_at_once(self):
+        client = self.client()
+        client.gui.main_nickname_color = "#ff0000"
+        self.assertIn("38;2;255;0;0m", client.ansi_color_nickname("Rude"))
+
+    def test_with_generated_colours_off_the_saved_colour_is_used(self):
+        client = self.client(generate=False)
+        self.assertIn("38;2;146;85;103m", client.ansi_color_nickname("Rude"))
+
+
+@unittest.skipIf(RudeChatClient is None, "GUI dependencies are missing")
 class NickChange(CommandTest):
     def client(self, **settings):
         client = super().client(**settings)

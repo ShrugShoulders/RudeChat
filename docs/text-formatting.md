@@ -121,7 +121,7 @@ Each nickname gets one hex colour, stored in `nickname_colours.json` in the conf
 ### Choosing a colour
 
 - `generate_random_color` (`rude_gui.py:1900`) picks random red, green and blue values between 50 and 255 and retries until the spread between the highest and lowest channel is over 50. This keeps colours bright and not grey.
-- Your own nickname uses `main_nickname_color` from `[Utility]`.
+- Your own nickname uses `main_nickname_color` from `[Utility]`, looked up each time (case-insensitively), so it overrides any colour saved for that nick. Nickname colouring must be on (`generate_nickname_colors`).
 - When `generate_nickname_colors` is `False`, every nickname gets `window_fg`.
 
 `update_nickname_colors` (`rude_client.py:1733`) assigns a colour when someone joins and moves the colour to the new name on a nick change. `prtcl_353` (line 4670) does the same for every name in a NAMES list, and it also writes the backup file.

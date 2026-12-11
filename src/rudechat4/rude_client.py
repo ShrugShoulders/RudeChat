@@ -2341,11 +2341,18 @@ class RudeChatClient:
             nickname_colors = getattr(self.gui, 'nickname_colors', {})
             fallback_color = getattr(self.gui, 'window_fg', '#FFFFFF')
 
-            # Exact match first. Fall back to a case-insensitive lookup.
-            hex_color = nickname_colors.get(nickname)
-            if hex_color is None:
-                color_key = self._nickname_color_key(nickname_colors, nickname.lower())
-                hex_color = nickname_colors.get(color_key, fallback_color)
+            # Your own nickname always uses the colour chosen in the GUI settings. A colour saved for it earlier
+            # (often a random one, made before the client knew its own nick) must not override that choice.
+            main_color = getattr(self.gui, 'main_nickname_color', None)
+            if (main_color and getattr(self.gui, 'generate_nickname_colors', False) and self.nickname
+                    and self.casefold(nickname) == self.casefold(self.nickname)):
+                hex_color = main_color
+            else:
+                # Exact match first. Fall back to a case-insensitive lookup.
+                hex_color = nickname_colors.get(nickname)
+                if hex_color is None:
+                    color_key = self._nickname_color_key(nickname_colors, nickname.lower())
+                    hex_color = nickname_colors.get(color_key, fallback_color)
 
             ansi_start = _ansi_color_start(hex_color)
             if ansi_start is None:
