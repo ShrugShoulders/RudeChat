@@ -194,7 +194,12 @@ class RudeFormatter:
             if text_buffer:
                 try:
                     fmt = self.format_for(current_attr)
-                    output.append(("".join(text_buffer), fmt))
+                    text = "".join(text_buffer)
+                    # Colour art is often made of spaces with a background. Qt wraps and then hides trailing
+                    # spaces, so a row wider than the view would paint nothing. Non-breaking spaces always paint.
+                    if current_attr["background"][0] != 0 and text.strip(" ") == "":
+                        text = text.replace(" ", "\u00a0")
+                    output.append((text, fmt))
                 except Exception as e:
                     logging.error(f"Error creating format during flush: {e}")
                 text_buffer.clear()

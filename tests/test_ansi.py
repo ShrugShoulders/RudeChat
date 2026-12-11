@@ -111,5 +111,38 @@ class IrcColourCodes(unittest.TestCase):
         self.assertEqual(self.look(runs[-1][1]), self.default())
 
 
+@unittest.skipIf(RudeFormatter is None, "GUI dependencies are missing")
+class ColourArt(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+        style = SimpleNamespace(chat_font_family="Courier", chat_font_size=12, window_bg="#000000",
+                                window_fg="#ffffff", url_color="#0000ff")
+        cls.formatter = RudeFormatter(style)
+
+    def test_background_spaces_become_non_breaking(self):
+        runs = self.formatter.decoder("a \x0304,04   \x03 b")
+        self.assertEqual([text for text, _ in runs], ["a ", "\u00a0\u00a0\u00a0", " b"])
+
+    def test_spaces_with_no_background_stay_spaces(self):
+        runs = self.formatter.decoder("\x0304   x")
+        self.assertEqual("".join(text for text, _ in runs), "   x")
+
+    def test_art_wider_than_the_view_still_paints(self):
+        from PyQt6.QtGui import QTextCursor
+        from PyQt6.QtWidgets import QTextEdit
+        box = QTextEdit()
+        box.resize(300, 120)
+        cursor = box.textCursor()
+        for text, fmt in self.formatter.decoder("<+bot> \x0304,04" + " " * 80):
+            cursor.insertText(text, fmt)
+        box.show()
+        self.app.processEvents()
+        image = box.grab().toImage()
+        red = sum(1 for x in range(0, image.width(), 2) for y in range(0, image.height(), 2)
+                  if image.pixelColor(x, y).name() == "#aa0000")
+        self.assertGreater(red, 20)
+
+
 if __name__ == "__main__":
     unittest.main()

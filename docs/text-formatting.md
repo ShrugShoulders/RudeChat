@@ -35,6 +35,7 @@ Details worth knowing:
 - **A colour code with no digits.** A bare `\x03` returns both the foreground and the background to the defaults. RudeChat's colour menu ends a coloured selection with a bare `\x03`, so text after the selection shows in the normal colours. A bare `\x03` followed by digits typed right after the selection would read them as a colour code, because the menu does not add a separator.
 - **Background.** A `\x03` code that names a foreground but no background keeps the old background, as most clients do. A comma is part of the code only when digits follow it. Otherwise it is shown as text.
 - **Inverse on default colours.** Inverse swaps the two stored colours. If both are still the default, the swap changes nothing, so inverse text with no explicit colours looks normal.
+- **Colour art.** A run of only spaces on a coloured background is shown with non-breaking spaces. Qt hides trailing spaces when a line is wider than the chat view, so art made of spaces would otherwise paint nothing. Copying such a cell gives a non-breaking space. A row wider than the view starts on its own line below the nickname.
 - **Colour index 99.** Colour 99 means the default colour, for the foreground or the background.
 - **Defaults.** When the foreground or background is "default", the decoder doesn't set a colour at all. The chat view's own style sheet colours (`chat_fg`, `chat_bg`) show through.
 
