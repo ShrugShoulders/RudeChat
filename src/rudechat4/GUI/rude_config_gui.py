@@ -12,6 +12,7 @@ from rudechat4.GUI.channel_expand import ChannelExp
 from rudechat4.Util.rude_logger import configure_logging
 from rudechat4.Util.config_values import FONT_SIZE_RANGE
 from rudechat4.Util import shortcuts
+from rudechat4.Client import rude_ircutil
 
 class RudeConfigGui(QScrollArea):
     def __init__(self, parent, config_file, close_callback):
@@ -349,9 +350,9 @@ class RudeConfigGui(QScrollArea):
                     new_server_name = new_server_name.lower()
 
                     # The name becomes a file name, so it must not be empty or contain path or shell-special characters.
-                    if not new_server_name or new_server_name.startswith('.') or re.search(r'[\\/:*?"<>|\s]', new_server_name):
-                        QMessageBox.warning(self, "Invalid Server Name",
-                                            "The server name can't be empty, start with a dot, or contain spaces or any of \\ / : * ? \" < > |\n\nNothing was saved.")
+                    problem = rude_ircutil.server_name_problem(new_server_name)
+                    if problem:
+                        QMessageBox.warning(self, "Invalid Server Name", f"{problem}\n\nNothing was saved.")
                         return
 
                     target_file = os.path.join(config_dir, f"{new_server_name}.rudeserver")

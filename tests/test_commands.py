@@ -3,8 +3,10 @@
 Run from the repo root: PYTHONPATH=src python -m unittest discover tests
 """
 import asyncio
+import types
 import os
 import unittest
+from unittest import mock
 
 import irctokens
 
@@ -451,6 +453,302 @@ class WhoisReplies(CommandTest):
             asyncio.run(client.save_whois_to_file("b\\ob"))
             with open(os.path.join(folder, "whois", "whois_b_ob.txt"), encoding="utf-8") as saved:
                 self.assertIn("*!u@h", saved.read())
+
+
+@unittest.skipIf(RudeChatClient is None, "GUI dependencies are missing")
+class NickChange(CommandTest):
+    def client(self, **settings):
+        client = super().client(**settings)
+        client.nickname = "rude"
+        client.nicknamelen = 30
+        client.labels = []
+        client.gui = types.SimpleNamespace(update_nick_channel_label=lambda: client.labels.append(client.nickname),
+                                           popped_out_channels={}, irc_client=None)
+        client.mode_values = ["@", "+"]
+        client.user_hostmasks = {}
+        client.channel_users = {}
+        client.update_nickname_colors = lambda data, NICK=False: None
+        client.prtcl_NICK_dm_helper = lambda new, old: None
+        client.add_server_message = lambda text: None
+        return client
+
+    def test_nick_command_waits_for_the_server(self):
+        client = self.client()
+        self.run_command(client, "/nick fresh")
+        self.assertEqual(client.sent, ["NICK fresh"])
+        self.assertEqual(client.nickname, "rude")
+
+    def test_the_servers_nick_message_applies_the_change(self):
+        client = self.client()
+        asyncio.run(client.prtcl_NICK(irctokens.tokenise(":rude!u@h NICK fresh")))
+        self.assertEqual(client.nickname, "fresh")
+        self.assertEqual(client.labels, ["fresh"])
+
+    def test_someone_elses_nick_change_leaves_ours(self):
+        client = self.client()
+        asyncio.run(client.prtcl_NICK(irctokens.tokenise(":bob!u@h NICK bobby")))
+        self.assertEqual(client.nickname, "rude")
+
+    def test_rejected_nicks_leave_the_nickname_alone(self):
+        client = self.client()
+        self.run_command(client, "/nick taken")
+        asyncio.run(client.prtcl_433(irctokens.tokenise(":s 433 rude taken :Nickname is already in use")))
+        self.assertEqual(client.nickname, "rude")
+
+
+@unittest.skipIf(RudeChatClient is None, "GUI dependencies are missing")
+class NickConflict(CommandTest):
+    def client(self, nickname="bob", **settings):
+        client = super().client(**settings)
+        client.nickname = nickname
+        client.nicknamelen = 16
+        return client
+
+    def conflict(self, client, rejected=None):
+        rejected = rejected or client.nickname
+        asyncio.run(client.handle_nickname_conflict(irctokens.tokenise(f":s 433 * {rejected} :Nickname is already in use")))
+
+    def sent_nicks(self, client):
+        return [line.split(" ", 1)[1] for line in client.sent if line.startswith("NICK ")]
+
+    def test_a_nick_at_the_limit_is_trimmed_to_fit(self):
+        client = self.client("a" * 16)
+        self.conflict(client)
+        nick = self.sent_nicks(client)[0]
+        self.assertLessEqual(len(nick), 16)
+        self.assertNotEqual(nick, "a" * 16)
+        self.assertTrue(nick[-1].isdigit())
+
+    def test_numbers_are_added_to_the_original_nick_only(self):
+        client = self.client("bob")
+        for _ in range(4):
+            self.conflict(client)
+        for nick in self.sent_nicks(client):
+            self.assertRegex(nick, r"^bob\d{1,2}$")
+
+    def test_the_same_nick_is_never_sent_twice_in_a_row(self):
+        client = self.client("bob")
+        with mock.patch("random.randint", side_effect=[5, 5, 5, 6]):
+            self.conflict(client)
+            self.conflict(client)
+        self.assertEqual(self.sent_nicks(client), ["bob5", "bob6"])
+
+    def test_a_server_that_cut_the_nick_sets_the_limit(self):
+        client = self.client("abcdefghijkl")
+        self.conflict(client, rejected="abcdefghi")
+        self.assertLessEqual(len(self.sent_nicks(client)[0]), 9)
+
+    def test_it_gives_up_after_a_few_tries(self):
+        client = self.client("bob")
+        for _ in range(client.NICK_TRIES):
+            self.conflict(client)
+        with self.assertRaises(ConnectionError):
+            self.conflict(client)
+        self.assertEqual(len(self.sent_nicks(client)), client.NICK_TRIES)
+
+    def test_a_new_registration_starts_from_the_real_nick(self):
+        client = self.client("bob")
+        self.conflict(client)
+        self.assertNotEqual(client.nickname, "bob")
+        client.restore_base_nickname()
+        self.assertEqual(client.nickname, "bob")
+        self.conflict(client)
+        self.assertRegex(client.nickname, r"^bob\d{1,2}$")
+
+    def test_a_nick_you_chose_yourself_is_kept_on_reconnect(self):
+        client = self.client("bob")
+        self.conflict(client)
+        client.nickname = "chosen"
+        client.restore_base_nickname()
+        self.assertEqual(client.nickname, "chosen")
+
+
+@unittest.skipIf(RudeChatClient is None, "GUI dependencies are missing")
+class WelcomeNick(CommandTest):
+    def welcome(self, configured, line):
+        client = self.client()
+        client.nickname = configured
+        client.znc_connection = False
+        client.sasl_enabled = False
+        client.use_nickserv_auth = False
+        client.use_auto_join = False
+        client.sasl_gave_up = False
+        client.labels = []
+        client.gui = types.SimpleNamespace(update_nick_channel_label=lambda: client.labels.append(client.nickname),
+                                           scroll_on_channel_click=lambda: None)
+        chunks = [line.encode(), b""]
+
+        class Reader:
+            async def read(self, size):
+                return chunks.pop(0)
+
+        client.reader = Reader()
+        with self.assertRaises(ConnectionError):
+            asyncio.run(client._await_welcome_message())
+        return client
+
+    def test_the_welcomed_nick_replaces_the_configured_one(self):
+        client = self.welcome("averyveryverylongnickname", ":s 001 averyvery :Welcome\r\n")
+        self.assertEqual(client.nickname, "averyvery")
+        self.assertEqual(client.labels, ["averyvery"])
+
+    def test_the_same_nick_changes_nothing(self):
+        client = self.welcome("rude", ":s 001 rude :Welcome\r\n")
+        self.assertEqual((client.nickname, client.labels), ("rude", []))
+
+    def test_a_star_is_not_a_nick(self):
+        client = self.welcome("rude", ":s 001 * :Welcome\r\n")
+        self.assertEqual(client.nickname, "rude")
+
+
+@unittest.skipIf(RudeChatClient is None, "GUI dependencies are missing")
+class ZncWelcomeNick(CommandTest):
+    def welcome(self, *lines):
+        client = self.client()
+        client.nickname = "bob"
+        client.znc_user = "bobznc"
+        client.znc_connection = True
+        client.sasl_enabled = False
+        client.use_nickserv_auth = False
+        client.use_auto_join = True
+        client.sasl_gave_up = False
+        client.away_users_dict = {}
+        client.routed = []
+
+        async def prtcl_NICK(tokens):
+            client.routed.append(tokens.params[0])
+
+        client.prtcl_NICK = prtcl_NICK
+        client.gui = types.SimpleNamespace(update_nick_channel_label=lambda: None, scroll_on_channel_click=lambda: None)
+        chunks = [("".join(line + "\r\n" for line in lines)).encode(), b""]
+
+        class Reader:
+            async def read(self, size):
+                return chunks.pop(0)
+
+        client.reader = Reader()
+        with self.assertRaises(ConnectionError):
+            asyncio.run(client._await_welcome_message())
+        return client
+
+    def test_someone_elses_nick_change_is_not_ours(self):
+        client = self.welcome(":alice!u@h NICK alicia")
+        self.assertEqual(client.nickname, "bob")
+        self.assertEqual(client.routed, ["alicia"])
+
+    def test_the_login_nick_changing_is_adopted(self):
+        client = self.welcome(":bobznc!u@h NICK realnick")
+        self.assertEqual(client.nickname, "realnick")
+        self.assertEqual(client.routed, [])
+
+    def test_only_the_first_login_nick_change_is_adopted(self):
+        client = self.welcome(":bobznc!u@h NICK first", ":bobznc!u@h NICK second")
+        self.assertEqual(client.nickname, "first")
+        self.assertEqual(client.routed, ["second"])
+
+
+@unittest.skipIf(RudeChatClient is None, "GUI dependencies are missing")
+class KickReply(CommandTest):
+    def client(self, **settings):
+        client = super().client(**settings)
+        client.nickname = "rude"
+        client.auto_rejoin = True
+        client.mode_values = ["@", "+"]
+        client.channel_users = {"#x": ["@rude", "bob"]}
+        client.user_modes = {}
+        client.gui = types.SimpleNamespace(irc_client=None, popped_out_channels={})
+        client.ansi_color_nickname = lambda nick: nick
+        client.update_user_selector_list = lambda channel: None
+        client.rejoined = []
+        client.removed = []
+
+        async def auto_rejoin_channel(channel):
+            client.rejoined.append(channel)
+
+        async def remove_kicked_channel(channel):
+            client.removed.append(channel)
+
+        client.auto_rejoin_channel = auto_rejoin_channel
+        client.remove_kicked_channel = remove_kicked_channel
+        return client
+
+    def kick(self, client, line):
+        asyncio.run(client.prtcl_KICK(irctokens.tokenise(line)))
+
+    def test_a_kick_with_too_few_parameters_is_ignored(self):
+        client = self.client()
+        for line in (":op!u@h KICK", ":op!u@h KICK #x"):
+            self.kick(client, line)
+        self.assertEqual((client.rejoined, client.removed, client.channel_users), ([], [], {"#x": ["@rude", "bob"]}))
+
+    def test_being_kicked_rejoins(self):
+        client = self.client()
+        self.kick(client, ":op!u@h KICK #x rude :bye")
+        self.assertEqual(client.rejoined, ["#x"])
+
+    def test_being_kicked_without_auto_rejoin_leaves_the_channel(self):
+        client = self.client(auto_rejoin=False)
+        client.auto_rejoin = False
+        self.kick(client, ":op!u@h KICK #x rude :bye")
+        self.assertEqual(client.removed, ["#x"])
+
+    def test_someone_else_being_kicked_leaves_us_in_place(self):
+        client = self.client()
+        self.kick(client, ":op!u@h KICK #x bob :bye")
+        self.assertEqual((client.rejoined, client.removed, client.channel_users["#x"]), ([], [], ["@rude"]))
+
+
+@unittest.skipIf(RudeChatClient is None, "GUI dependencies are missing")
+class OpenDm(CommandTest):
+    def client(self, **settings):
+        client = super().client(**settings)
+        client.joined_channels = []
+        client.cap_who_for_chan = []
+        client.dm_list = []
+        client.saves = []
+
+        async def save_dm_list():
+            client.saves.append(list(client.dm_list))
+
+        client.save_dm_list = save_dm_list
+        client.update_gui_channel_list = lambda: None
+        client.loop = types.SimpleNamespace(create_task=lambda coro: asyncio.run(coro))
+        return client
+
+    def test_first_dm_on_a_server_with_no_history(self):
+        client = self.client()
+        client.channel_messages = {}
+        client.open_dm("bob")
+        self.assertEqual(client.channel_messages, {"irc.example.net": {"bob": []}})
+        self.assertEqual(client.joined_channels, ["bob"])
+        self.assertEqual(client.shown, ["Opened DM with bob.\n"])
+
+    def test_history_for_keeps_existing_lines(self):
+        client = self.client()
+        client.channel_messages = {"irc.example.net": {"bob": ["hi\n"]}}
+        client.open_dm("bob")
+        self.assertEqual(client.channel_messages["irc.example.net"]["bob"], ["hi\n"])
+
+
+@unittest.skipIf(RudeChatClient is None, "GUI dependencies are missing")
+class ServerNameInFile(CommandTest):
+    TEMPLATE = os.path.join(os.path.dirname(__file__), "..", "src", "rudechat4", "DefaultConfig", "libera.rudeserver")
+
+    def load(self, name):
+        import tempfile
+        with open(self.TEMPLATE, encoding="utf-8") as template, tempfile.TemporaryDirectory() as folder:
+            text = template.read().replace("server_name = Libera", f"server_name = {name}")
+            path = os.path.join(folder, "x.rudeserver")
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(text)
+            client = self.client()
+            asyncio.run(client.read_config(path))
+
+    def test_bad_names_stop_the_load(self):
+        for name in ("my net", "../evil", "a\\b", ".x"):
+            with self.assertRaises(ValueError, msg=name) as caught:
+                self.load(name)
+            self.assertIn("server_name", str(caught.exception))
 
 
 @unittest.skipIf(RudeChatClient is None, "GUI dependencies are missing")

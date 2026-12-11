@@ -1160,7 +1160,7 @@ class RudeGui(QWidget):
 
         if current_channel:
             self.clear_text_widget()
-            self.irc_client.channel_messages[self.irc_client.server][current_channel] = []
+            self.irc_client.channel_messages.setdefault(self.irc_client.server, {})[current_channel] = []
 
     def reload_macros(self):
         loop = current_loop()
@@ -1290,6 +1290,12 @@ class RudeGui(QWidget):
             logging.error(f"Error in new_server_config_connect: {e}")
 
     def open_client_config_window(self):
+        existing = getattr(self, "server_settings_window", None)
+        if existing is not None and existing.isVisible():
+            existing.raise_()
+            existing.activateWindow()
+            return
+
         def after_config_window_close():
             # Reload configuration after the configuration window is closed
             try:
@@ -1312,31 +1318,32 @@ class RudeGui(QWidget):
             self.new_server_config_connect()
 
         def close_window():
-            self.main_window.close()
+            window.close()
 
         def on_config_window_close():
             QTimer.singleShot(100, after_config_window_close)
             QTimer.singleShot(200, close_window)
             return
 
-        self.main_window = QWidget()
-        self.main_window.setWindowIcon(QIcon(ICON_FILE))
-        self.main_window.setWindowTitle("Rude Server configuration")
-        self.main_window.resize(450, 500)
+        window = QWidget()
+        self.server_settings_window = window
+        window.setWindowIcon(QIcon(ICON_FILE))
+        window.setWindowTitle("Rude Server configuration")
+        window.resize(450, 500)
 
         files = os.listdir(G_CONFIG_DIR)
         config_files = [f for f in files if f.endswith(".rudeserver")]
         config_files.sort()
 
         if not config_files:
-            QMessageBox.warning(self.main_window, "Warning", "No configuration files found.")
-            self.main_window.close()
+            QMessageBox.warning(window, "Warning", "No configuration files found.")
+            window.close()
             return
 
-        self.main_window.layout = QVBoxLayout(self.main_window)
-        self.main_window.setContentsMargins(0, 0, 0, 0)
+        window.layout = QVBoxLayout(window)
+        window.setContentsMargins(0, 0, 0, 0)
 
-        config_window = RudeConfigServer(self.main_window, os.path.join(G_CONFIG_DIR, config_files[0]), on_config_window_close)
+        config_window = RudeConfigServer(window, os.path.join(G_CONFIG_DIR, config_files[0]), on_config_window_close)
 
         def on_config_change(event):
             selected_config_file = selected_config_file_var.currentText()
@@ -1345,54 +1352,61 @@ class RudeGui(QWidget):
         # Instruction label
         instruction_label = QLabel("To create a new config file change the Server Name, then change the data in the fields to match the new server, when apply is clicked the file is saved. Any newly added server(s) connects automatically. Please do not use spaces or periods in server names, you'll have a bad time.")
         instruction_label.setWordWrap(True)
-        self.main_window.layout.addWidget(instruction_label)
+        window.layout.addWidget(instruction_label)
 
         # Menu to choose configuration file
         selected_config_file_var = QComboBox()
         selected_config_file_var.addItems(config_files)
         selected_config_file_var.currentIndexChanged.connect(on_config_change)
-        self.main_window.layout.addWidget(selected_config_file_var)
+        window.layout.addWidget(selected_config_file_var)
 
-        self.main_window.layout.addWidget(config_window)
+        window.layout.addWidget(config_window)
 
         save_button = QPushButton("Apply")
         save_button.clicked.connect(config_window.save_config)
-        self.main_window.layout.addWidget(save_button)
+        window.layout.addWidget(save_button)
 
-        self.main_window.show()
+        window.show()
 
     def open_gui_config_window(self):
+        existing = getattr(self, "gui_settings_window", None)
+        if existing is not None and existing.isVisible():
+            existing.raise_()
+            existing.activateWindow()
+            return
+
         def after_config_window_close():
             self.read_config()
             self.apply_settings()
 
         def close_window():
-            self.main_window.close()
+            window.close()
 
         def on_config_window_close():
             QTimer.singleShot(100, after_config_window_close)
             QTimer.singleShot(200, close_window)
             return
 
-        self.main_window = QWidget()
-        self.main_window.setWindowTitle("Rude GUI configuration")
-        self.main_window.setWindowIcon(QIcon(ICON_FILE))
-        self.main_window.resize(450, 500)
+        window = QWidget()
+        self.gui_settings_window = window
+        window.setWindowTitle("Rude GUI configuration")
+        window.setWindowIcon(QIcon(ICON_FILE))
+        window.resize(450, 500)
 
         config_file = os.path.join(G_CONFIG_DIR, 'gui_config.ini')
 
-        self.main_window.layout = QVBoxLayout(self.main_window)
-        self.main_window.setContentsMargins(0, 0, 0, 0)
+        window.layout = QVBoxLayout(window)
+        window.setContentsMargins(0, 0, 0, 0)
 
-        config_window = RudeConfigGui(self.main_window, config_file, on_config_window_close)
+        config_window = RudeConfigGui(window, config_file, on_config_window_close)
 
-        self.main_window.layout.addWidget(config_window)
+        window.layout.addWidget(config_window)
 
         save_button = QPushButton("Apply")
         save_button.clicked.connect(config_window.save_config)
-        self.main_window.layout.addWidget(save_button)
+        window.layout.addWidget(save_button)
 
-        self.main_window.show()
+        window.show()
 
     def show_channel_list_window(self):
         self.channel_window = ChannelListWindow(self, self.master)

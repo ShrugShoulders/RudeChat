@@ -238,6 +238,10 @@ class RudeChatClient:
         """
         config = self._load_config(config_file)
         values = self._read_settings(config, self._STARTUP_SETTINGS)
+        name = (values['server_name'] or '').strip()
+        if name and rude_ircutil.server_name_problem(name):
+            raise ValueError(f"server_name '{values['server_name']}': {rude_ircutil.server_name_problem(name)}")
+        values['server_name'] = name or None
         values['proxy_type'] = values['proxy_type'].strip().lower()
         problem = check_proxy_settings(values['proxy_type'], values['proxy_host'], values['proxy_port'])
         if problem:
@@ -496,6 +500,7 @@ class RudeChatClient:
             await self.send_message(f'NICK {self.znc_user}')
             await self.send_message(f'USER {self.znc_user} 0 * :{self.znc_user}')
         elif not self.znc_connection:
+            self.restore_base_nickname()
             await self.send_message(f'NICK {self.nickname}')
             await self.send_message(f'USER {self.nickname} 0 * :{self.nickname}')
 
@@ -508,12 +513,49 @@ class RudeChatClient:
             self.show_text(f"Connection lost during registration: {e}\n")
             raise
 
+    # A nickname taken during registration is replaced by the real one plus a number.
+    NICK_TRIES = 10
+    _nick_base = None   # The nickname before any number was added
+    _nick_last = None   # The last nickname this client invented
+    _nick_tries = 0
+
+    def restore_base_nickname(self):
+        """Start a new registration from the real nickname if the last one was a number-suffixed stand-in."""
+        if self._nick_base is not None and self.nickname == self._nick_last:
+            self.nickname = self._nick_base
+        self._nick_base = self._nick_last = None
+        self._nick_tries = 0
+
     async def handle_nickname_conflict(self, tokens):
+        """The server refused the nickname (433, 436, 437) during registration. Try the real one plus a number.
+
+        The number always goes onto the original nickname, so repeated conflicts don't pile digits up.
+        The result fits NICKLEN. When the server shows a shorter nick than the one sent, it cut it,
+        so its length is the limit. The same nickname is never sent twice in a row, and after
+        ``NICK_TRIES`` tries the connect fails instead of sending NICK until the timeout.
+        """
         try:
-            new_nickname = self.nickname + str(random.randint(1, 99))
+            rejected = tokens.params[1] if len(tokens.params) > 1 else self.nickname
+            if self._nick_base is None:
+                self._nick_base = self._nick_last = self.nickname
+            self._nick_tries += 1
+            if self._nick_tries > self.NICK_TRIES:
+                raise ConnectionError(f"Could not find a free nickname after {self.NICK_TRIES} tries. Pick another nickname.")
+
+            limit = max(1, self.nicknamelen)
+            if len(rejected) < len(self._nick_last):
+                limit = max(1, min(limit, len(rejected)))
+            new_nickname = self._nick_last
+            for _ in range(50):
+                suffix = str(random.randint(1, 99))
+                new_nickname = self._nick_base[:max(1, limit - len(suffix))] + suffix
+                if new_nickname not in (self._nick_last, rejected):
+                    break
             await self.send_message(f'NICK {new_nickname}')
-            self.nickname = new_nickname
+            self.nickname = self._nick_last = new_nickname
             self.show_text(f"Nickname already in use. Changed nickname to: {self.nickname}\n")
+        except OSError:
+            raise  # A ConnectionError ends the connect attempt.
         except Exception as e:
             logging.error(f"Error in handle_nickname_conflict: {e}")
 
@@ -581,6 +623,7 @@ class RudeChatClient:
         nickserv_done = False
         nickserv_sent_at = None
         znc_connected = False
+        znc_nick_adopted = False
         count_366 = 0
         got_topic = 0
         last_366_time = None
@@ -744,6 +787,10 @@ class RudeChatClient:
                                             await self.send_message("CAP END")
                                 case "001":
                                     self.is_connected = True
+                                    # The server may have cut the nick to NICKLEN or changed it, so take the one it welcomed.
+                                    welcomed = tokens.params[0] if tokens.params else ""
+                                    if welcomed and welcomed != "*" and welcomed != self.nickname:
+                                        await self.change_nickname(welcomed, is_from_token=True)
                                     if self.znc_connection:
                                         reset_timer("")
                                     self.show_text(f'Connected to the server: {self.server}:{self.port}\n')
@@ -771,12 +818,16 @@ class RudeChatClient:
                                 case "PART": self.prtcl_PART(tokens)
                                 case "QUIT": self.prtcl_QUIT(tokens)
                                 case "NICK":
-                                    zncnick = 0
-                                    if self.znc_connection and self.nickname != tokens.hostmask.nickname and zncnick == 0:
-                                        new_nick = tokens.params[0]
-                                        await self.change_nickname(new_nick, is_from_token=True)
+                                    # ZNC tells the client its network nickname with a NICK from the one the client logged in with.
+                                    # Only that one line, once, is about you. Anyone else's change is an ordinary NICK.
+                                    source_nick = tokens.hostmask.nickname if tokens.hostmask else ""
+                                    login_nick = getattr(self, "znc_user", None) or ""
+                                    if (self.znc_connection and not znc_nick_adopted and source_nick and login_nick
+                                            and self.casefold(source_nick) == self.casefold(login_nick)
+                                            and self.casefold(source_nick) != self.casefold(self.nickname)):
+                                        await self.change_nickname(tokens.params[0], is_from_token=True)
                                         self.away_clean()
-                                        zncnick += 1
+                                        znc_nick_adopted = True
                                     else:
                                         await self.prtcl_NICK(tokens)
                                 case "JOIN":
@@ -2320,9 +2371,7 @@ class RudeChatClient:
             colored_name = self.ansi_color_nickname(sender)
 
         # Ensure the message list exists
-        if key not in self.channel_messages[server]:
-            self.channel_messages[server][key] = []
-        message_list = self.channel_messages[server][key]
+        message_list = self.history_for(key, server)
         
         # Construct the final message using the colored name
         if self.use_time_stamp == True:
@@ -2586,9 +2635,7 @@ class RudeChatClient:
                 self.gui.update_channel_label()
 
             # Add data to the channel history
-            if whois_channel not in self.channel_messages[self.server]:
-                self.channel_messages[self.server][whois_channel] = [] 
-            self.channel_messages[self.server][whois_channel].append(f"{whois_response}\n")
+            self.history_for(whois_channel).append(f"{whois_response}\n")
 
             self.whois_user_request = False
 
@@ -2914,6 +2961,14 @@ class RudeChatClient:
         except Exception as e:
             logging.error(f"Error logging message: {e}")
 
+    def history_for(self, name, server=None):
+        """The stored lines for a tab. Makes the server's entry and the tab's list if they're missing.
+
+        ``load_channel_messages`` leaves ``channel_messages`` empty when there is no saved history,
+        so ``channel_messages[server]`` can't be assumed to exist.
+        """
+        return self.channel_messages.setdefault(server or self.server, {}).setdefault(name, [])
+
     def open_dm(self, nickname):
         # Add the DM to the appropriate lists
         if nickname not in self.joined_channels:
@@ -2923,8 +2978,7 @@ class RudeChatClient:
         if nickname not in self.dm_list:
             self.dm_list.append(nickname)
             self.loop.create_task(self.save_dm_list())
-        if nickname not in self.channel_messages[self.server]:
-            self.channel_messages[self.server][nickname] = []
+        self.history_for(nickname)
 
         self.update_gui_channel_list()
         self.show_text(f"Opened DM with {nickname}.\n")
@@ -3872,9 +3926,12 @@ class RudeChatClient:
 
     async def change_nickname(self, new_nick, is_from_token=False):
         if not is_from_token:
+            # The server decides. The NICK it sends back reaches prtcl_NICK, which applies the change.
+            # A rejected nick (432, 433, 436, 437, 438, 447, 484 and so on) leaves the old one in place.
             await self.send_message(f'NICK {new_nick}')
+            return
         self.nickname = new_nick  # update local state
-        self.gui.update_nick_channel_label() 
+        self.gui.update_nick_channel_label()
 
     async def ping_server(self):
         # Initialize ping_start_time to the current time
@@ -4012,12 +4069,11 @@ class RudeChatClient:
                 self.gui.update_channel_label()
 
                 # Add help data to the channel history
+                help_lines = self.history_for(help_channel)
                 for category, commands in categories.items():
-                    if help_channel not in self.channel_messages[self.server]:
-                        self.channel_messages[self.server][help_channel] = [] 
-                    self.channel_messages[self.server][help_channel].append(f"{category}:\n")
+                    help_lines.append(f"{category}:\n")
                     for cmd in commands:
-                        self.channel_messages[self.server][help_channel].append(f"{cmd}\n")
+                        help_lines.append(f"{cmd}\n")
 
                 self.gui.channel_topics[self.server_name][help_channel] = "HELP"
 
@@ -4975,6 +5031,9 @@ class RudeChatClient:
 
     async def prtcl_KICK(self, tokens):
         """Handle the server KICK event"""
+        if len(tokens.params) < 2:
+            logging.warning(f"Ignored a KICK with too few parameters: {tokens.params}")
+            return
         try:
             modes_to_strip = ''.join(self.mode_values)
             channel = tokens.params[0]
@@ -5693,13 +5752,11 @@ class RudeChatClient:
         """ERR_NICKNAMEINUSE"""
         try:
             source = tokens.source
-            current_nick = tokens.params[0]
             user = tokens.params[1]
             message = f"""{tokens.params[2]}"""
             data = f"{source} {user}: {message}\n"
 
             self.add_server_message(data)
-            await self.change_nickname(current_nick, is_from_token=True)
         except Exception as e:
             logging.error(f"Error in command_433: {e}")
 
@@ -6028,7 +6085,7 @@ class RudeChatClient:
         block.append("_________\n")
 
         self.open_search_channel()
-        self.channel_messages[self.server][self.SEARCH_CHANNEL].extend(block)
+        self.history_for(self.SEARCH_CHANNEL).extend(block)
         if self.current_channel == self.SEARCH_CHANNEL:
             self.gui.insert_text_widget("".join(block))
         elif searched != self.SEARCH_CHANNEL:
@@ -6120,8 +6177,7 @@ class RudeChatClient:
             self.update_gui_channel_list()
             self.gui.update_channel_label()
 
-        if mentions_channel not in self.channel_messages[self.server]:
-            self.channel_messages[self.server][mentions_channel] = []
+        self.history_for(mentions_channel)
 
         for target, messages in self.mentions.items():
             mention_header = f"Mentions for {target}:\n"

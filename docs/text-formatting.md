@@ -67,7 +67,7 @@ The input box menu groups the names in tens (`00-09`, `10-19` and so on) and ins
 
 RudeChat uses ANSI internally for one job: colouring nicknames in 24-bit colour. The decoder also understands ANSI sent by other people, so ANSI art and coloured bot output display.
 
-The decoder only handles SGR sequences, which look like `ESC[...m`. When it sees `ESC[` it reads numbers separated by `;` or `:` up to the next `m`. If it reaches the end of the text without an `m`, it drops the `ESC` and shows the rest as plain text (`rude_gui.py:1599`). Other sequences, such as cursor moves, aren't interpreted. Because the parser looks for the next `m` anywhere in the text, a non-SGR sequence can swallow text up to a later letter m. The two sequences the receive loop strips (see step 1 above) are the ones RudeChat's author seems to have hit in practice.
+The decoder only applies SGR sequences, which look like `ESC[...m`. After `ESC[` it reads parameter characters (ASCII digits, `;`, `:` and the private marks `< = > ?`), then any intermediate bytes, then one final byte from `@` to `~`. Only a final `m` with no private mark sets colours and styles. Any other complete sequence, such as a cursor move or `ESC[2K`, is dropped whole and the text after it stays. An empty field before `;` counts as 0, so `ESC[m` and `ESC[1;m` reset. If the text ends before a final byte, the `ESC[` is dropped and the rest shows as plain text. A true-colour code with fewer than three values after the `2` is ignored.
 
 | SGR code | Effect |
 | --- | --- |

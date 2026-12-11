@@ -21,7 +21,7 @@ All keys live in the `[IRC]` section. `RudeChatClient.read_config` (`rude_client
 
 | Key | Type | Default | What it does | Read at | Reload |
 | --- | --- | --- | --- | --- | --- |
-| `server_name` | string | none (falls back to `Server_<n>`) | Display name of the server. It is the key in `RudeGui.clients`. The config editor also uses it, lower-cased, as the file name. Avoid spaces and dots. | `rude_client.py:89`, `rude_gui.py:766` | No |
+| `server_name` | string | none (falls back to `Server_<n>`) | Display name of the server. It is the key in `RudeGui.clients`. The config editor also uses it, lower-cased, as the file name. A file whose name is empty after trimming is read as no name. A name with a space, a path separator, a control character, any of `: * ? " < > |`, or a leading dot is refused when the file loads, and the editor refuses it too. Avoid dots. | `rude_client.py:89`, `rude_gui.py:766` | No |
 | `server` | string | required | Host name passed to `asyncio.open_connection`. | `rude_client.py:77` | No |
 | `port` | int | required | TCP port. | `rude_client.py:78` | No |
 | `ssl_enabled` | bool | required | Wraps the connection in TLS. | `rude_client.py:79`, used at `:297` | No |

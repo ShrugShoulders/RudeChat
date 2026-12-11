@@ -49,7 +49,7 @@ Anything that doesn't start with `/` is sent as a message to the current channel
 | --- | --- |
 | `/whois <nickname>` | Show information about a user |
 | `/who [channel or mask]` | List users in a channel or matching a mask |
-| `/nick <new nickname>` | Change your nickname |
+| `/nick <new nickname>` | Send `NICK`. Your nickname changes when the server's `NICK` message comes back, so a rejected nick (in use, erroneous, too fast, and so on) leaves the old one |
 | `/away [message]`, `/back` | Set or clear away status |
 | `/watch +nick`, `/watch -nick` | Add or remove a nickname from the watch list |
 | `/time` | Send `TIME` to the server |

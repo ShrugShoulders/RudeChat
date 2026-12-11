@@ -26,6 +26,24 @@ def mask_matches(mask, hostmask, mapping="rfc1459"):
     return re.fullmatch(pattern, casefold(hostmask, mapping), re.DOTALL) is not None
 
 
+_BAD_SERVER_NAME = re.compile(r'[\\/:*?"<>|\s\x00-\x1f]')
+
+
+def server_name_problem(name):
+    """Why ``name`` can't be a server name, or None if it can.
+
+    The name goes into file names such as ``channel_messages_<name>.json``, and a server is
+    looked up by it, so it can't hold a path separator, a space or a character Windows forbids.
+    """
+    if not name:
+        return "The server name can't be empty."
+    if name.startswith('.'):
+        return "The server name can't start with a dot."
+    if _BAD_SERVER_NAME.search(name):
+        return 'The server name can\'t contain spaces or any of \\ / : * ? " < > |'
+    return None
+
+
 def split_channel_key(entry):
     """Split an auto-join entry such as ``#secret hunter2`` into ``(channel, key or None)``."""
     channel, _, key = (entry or "").strip().partition(" ")

@@ -204,29 +204,42 @@ class RudeFormatter:
             i = start_index + 1
             codes = []
             num_buf = []
+            last_separator = None
 
-            # Collect all numerical SGR codes
-            while i < len(input_text):
+            # A CSI sequence is parameter bytes (digits, ; : and the private marks < = > ?),
+            # then intermediate bytes, then one final byte from @ to ~. Only 'm' sets colours.
+            while i < len(input_text) and input_text[i] in '0123456789;:<=>?':
                 char = input_text[i]
-                if char == 'm': # Sequence Terminator
-                    break
-                elif char.isdigit():
+                if char in VALID_DIGITS:
                     num_buf.append(char)
-                elif char == ';' or char == ':':
+                elif char == ';':
+                    codes.append(int("".join(num_buf)) if num_buf else 0)  # an empty field means 0
+                    num_buf.clear()
+                    last_separator = ';'
+                elif char == ':':
                     if num_buf:
                         codes.append(int("".join(num_buf)))
                         num_buf.clear()
+                    last_separator = ':'
                 i += 1
-            
-            # Check if the sequence terminated correctly with 'm'
-            if i == len(input_text) or input_text[i] != 'm':
-                # If not terminated, return the index right after the '[' (start_index + 1)
-                # This ensures the partial sequence is treated as literal text.
+            params_end = i
+            while i < len(input_text) and '\x20' <= input_text[i] <= '\x2f':
+                i += 1
+
+            # No final byte: the sequence is cut off, so the rest is shown as ordinary text.
+            if i >= len(input_text) or not '\x40' <= input_text[i] <= '\x7e':
                 return start_index + 1
 
-            # Add the last code if it wasn't followed by a semicolon
+            private = any(c in input_text[start_index + 1:params_end] for c in '<=>?')
+            if input_text[i] != 'm' or private or i != params_end:
+                # Cursor movement, erase and the like. Drop the whole sequence and keep the text after it.
+                return i + 1
+
+            # Add the last code if it wasn't followed by a separator, and read an empty list as a reset.
             if num_buf:
                 codes.append(int("".join(num_buf)))
+            elif last_separator == ';' or not codes:
+                codes.append(0)
 
             # Process SGR codes
             j = 0
@@ -280,7 +293,7 @@ class RudeFormatter:
                             j += 2 # Consume the 5 and the color index
                         
                         # True Color (24-bit RGB) format: ...;2;R;G;B...
-                        elif codes[j+1] == 2 and j + 4 <= len(codes): 
+                        elif codes[j+1] == 2 and j + 4 < len(codes): 
                             r, g, b = codes[j+2], codes[j+3], codes[j+4]
                             attr_key = "background" if is_bg else "colour"
                             current_attr[attr_key] = (3, (r, g, b)) # Type 3 = RGB tuple

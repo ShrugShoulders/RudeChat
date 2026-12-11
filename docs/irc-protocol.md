@@ -78,7 +78,7 @@ The client does not send `CAP END` itself at this point. `CAP END` comes later f
 - It reads with `await self.reader.read(4096)` and no timeout. The 60 second `MAX_WAIT_TIME` and the 0.30 second ZNC quiet period are only checked after a read returns, so a silent server can leave it waiting.
 - If no `001` has arrived when the 60 second `MAX_WAIT_TIME` passes, it raises `ConnectionError`. `connect` fails, so `create_tasks` and `reconnect` don't set `is_connected` and don't start the loops. Once `001` has arrived, hitting the cap still joins anyway.
 - A blank or malformed line (`tokenise` raises `IndexError` or `ValueError`) is logged and skipped, as in the main receive loop. `ERROR`, `432`, `464` and `465` end registration at once with a `ConnectionError` that names the reason (erroneous nickname, wrong server password, banned, or the server's own `ERROR` text).
-- On `001` it enables the Upload File menu action and sets the input placeholder to "Type here...".
+- On `001` it adopts the nickname the server welcomed you with (`params[0]`), in case the server cut it to NICKLEN or changed it, then enables the Upload File menu action and sets the input placeholder to "Type here...".
 - Its exit conditions depend on the login mode (next sections).
 
 When the loop decides registration is done it usually sends a bare `AWAY` (to clear any away state left by a previous session or by ZNC), clears the chat view and shows the startup art. Exceptions are noted per mode.
@@ -87,7 +87,7 @@ When the loop decides registration is done it usually sends a bare `AWAY` (to cl
 
 On `376` (end of MOTD), if `use_auto_join` is on, the client calls `automatic_join` (a `JOIN` per channel, 0.1 s apart), sends `AWAY` and returns. If `use_auto_join` is off it returns with no `AWAY`.
 
-Numerics `433` (nick in use), `436` (nick collision) and `437` (nickname temporarily unavailable) during registration call `handle_nickname_conflict` ([line 348](../src/rudechat4/rude_client.py#L348)). It appends a random number from 1 to 99 to the configured nickname, sends `NICK`, and updates `self.nickname`.
+Numerics `433` (nick in use), `436` (nick collision) and `437` (nickname temporarily unavailable) during registration call `handle_nickname_conflict`. It adds a random number from 1 to 99 to the original nickname (never to a nickname it already changed), trims the name so the result fits `NICKLEN`, sends `NICK`, and updates `self.nickname`. If the server shows a shorter nick than the one sent, it cut it, and that length becomes the limit. The same nickname is never sent twice in a row. After 10 tries the connect fails with a message. A new registration (`send_initial_commands`) starts again from the original nickname if the last one was made this way.
 
 ### SASL
 
@@ -126,7 +126,7 @@ ZNC mode changes three things: the login lines (above), how the client treats jo
 - When `use_auto_join` is on, `check_timeout` always returns `None` and `reset_timer` does nothing, so the quiet period never ends the loop. Buffered `PRIVMSG` tokens are appended but I found no path that replays them except the 60 second cap. The loop instead ends on a `366` once `count_366` and `got_topic` reach `len(joined_channels)` and `znc_connected` is true. In that path I don't see the buffered messages processed.
 - ZNC together with SASL or NickServ: the `376` branches only handle ZNC when both are off. For the combined case I found no completion path other than the 60 second cap.
 
-During registration in ZNC mode, a `NICK` line whose source differs from `self.nickname` goes to `change_nickname(..., is_from_token=True)` with the new nick. The check doesn't test that the line is about you, and I couldn't confirm from the code what ZNC sends here. The `zncnick` counter that looks meant to limit this to one time is a local variable reset on every line, so it doesn't limit anything.
+During registration in ZNC mode, ZNC may send a `NICK` from the nick the client logged in with (`znc_user`) to its real network nickname. The first such line, once per registration, goes to `change_nickname(..., is_from_token=True)` with the new nick. I couldn't confirm ZNC's exact behaviour from the code, so this follows ZNC's documented habit of telling the client its network nick. Any other `NICK` line, including another user's change, goes to `prtcl_NICK` like it does after registration.
 
 After registration, `handle_znc_status_message` ([line 1585](../src/rudechat4/rude_client.py#L1585)) handles `*status` messages. A message containing "disconnected" resets the `away_notify`, `extended_join` and `account_notify` flags to false. This lets the CAP `NEW` handler request them again when the bouncer reconnects upstream.
 

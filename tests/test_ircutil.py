@@ -101,5 +101,15 @@ class MaskMatches(unittest.TestCase):
         self.assertFalse(u.mask_matches("*!*@a.b", "x!y@aXb"))
 
 
+class ServerNameProblem(unittest.TestCase):
+    def test_ordinary_names_are_fine(self):
+        for name in ("Libera", "my-net_2", "Rizon", "Ünï"):
+            self.assertIsNone(u.server_name_problem(name), name)
+
+    def test_names_that_break_file_names_are_refused(self):
+        for name in ("", ".hidden", "a b", "a/b", "..\\evil", "../x", "a:b", "a\tb", "a\x00b", "a|b", "a*"):
+            self.assertIsNotNone(u.server_name_problem(name), repr(name))
+
+
 if __name__ == "__main__":
     unittest.main()

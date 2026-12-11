@@ -179,7 +179,8 @@ Each client holds its own copy of `ignore_list` and its own `RudeFriends`, loade
 | `irc_client` | The current client. `init_client` first creates a stray client with no server config. `on_server_change` replaces it with `clients[selected server]`. Code compares `self.gui.irc_client == self` to ask "is this the server on screen?". |
 | `channel_window` | `ChannelListWindow`, created by `show_channel_list_window` for `/list`. The `322` handler uses it inside a `try`. |
 | `tray_icon`, `tab_filter`, `arrow_key_filter` | Qt helpers created in `init_layout`. |
-| `main_window`, `color_selector`, `user_info_window`, `user_info_ui` | The most recent config, colour or user-info window. Overwritten on each open. |
+| `server_settings_window`, `gui_settings_window` | The server and GUI settings windows. Opening one that is already visible raises it instead of making a second. |
+| `color_selector`, `user_info_window`, `user_info_ui` | The most recent colour or user-info window. Overwritten on each open. |
 
 ### Nickname colours on disk
 
