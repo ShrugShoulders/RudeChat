@@ -145,6 +145,34 @@ class ClientSasl(unittest.TestCase):
         payload = base64.b64decode(client.sent[-1].split()[1])
         self.assertEqual(payload, b"bob\0bob\0pencil")
 
+    def test_a_locked_nick_is_final(self):
+        client = make_client()
+        self.ack_sasl(client)
+        client.sent.clear()
+        self.assertFalse(failure(client, ":srv 902 bob :You must use a nick assigned to you"))
+        self.assertEqual(client.sent, [])
+
+    def test_a_locked_nick_ends_the_sasl_wait_during_registration(self):
+        client = make_client()
+        self.ack_sasl(client)
+        client.sent.clear()
+        client.znc_connection = False
+        client.use_nickserv_auth = False
+        client.use_auto_join = False
+        client.shown = []
+        client.show_text = lambda text, store=True: client.shown.append(text)
+        chunks = [b":srv 902 bob :You must use a nick assigned to you\r\n", b""]
+
+        class Reader:
+            async def read(self, size):
+                return chunks.pop(0)
+
+        client.reader = Reader()
+        with self.assertRaises(ConnectionError):
+            asyncio.run(client._await_welcome_message())
+        self.assertIn("CAP END", client.sent)
+        self.assertTrue(any("SASL authentication failed (902)" in text for text in client.shown))
+
     def test_wrong_password_is_not_retried(self):
         client = make_client()
         self.ack_sasl(client)

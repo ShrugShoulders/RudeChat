@@ -518,6 +518,33 @@ class NickChange(CommandTest):
         asyncio.run(client.prtcl_NICK(irctokens.tokenise(":bob!u@h NICK bobby")))
         self.assertEqual(client.nickname, "rude")
 
+    def nick_change_in_channel(self, client, line):
+        client.channel_users = {"#chan": ["@bob", "carol"]}
+        client.user_modes = {"#chan": {"bob": {"o"}}}
+        client.channel_messages = {}
+        client.show_join_part_quit_nick = False
+        client.display_user_modes = True
+        client.mode_to_symbol = {"o": "@", "v": "+"}
+        client.update_user_selector_list = lambda channel: None
+        asyncio.run(client.prtcl_NICK(irctokens.tokenise(line)))
+
+    def test_modes_move_with_a_nick_change(self):
+        client = self.client()
+        self.nick_change_in_channel(client, ":bob!u@h NICK bobby")
+        self.assertEqual(client.channel_users["#chan"], ["@bobby", "carol"])
+        self.assertEqual(client.user_modes["#chan"], {"bobby": {"o"}})
+
+    def test_someone_taking_the_freed_nick_gets_no_modes(self):
+        client = self.client()
+        self.nick_change_in_channel(client, ":bob!u@h NICK bobby")
+        self.assertEqual(client.get_user_mode("bob", "#chan"), [])
+        self.assertEqual(client.get_user_mode("bobby", "#chan"), ["o"])
+
+    def test_a_nick_change_without_modes_adds_none(self):
+        client = self.client()
+        self.nick_change_in_channel(client, ":carol!u@h NICK carla")
+        self.assertEqual(client.user_modes["#chan"], {"bob": {"o"}})
+
     def test_rejected_nicks_leave_the_nickname_alone(self):
         client = self.client()
         self.run_command(client, "/nick taken")

@@ -778,7 +778,7 @@ class RudeChatClient:
                                         await self.send_message("CAP END")
                                 case "908":
                                     self.sasl_update_server_mechs(tokens)
-                                case "904" | "905" | "906":
+                                case "902" | "904" | "905" | "906":
                                     if not await self.sasl_try_next(tokens):
                                         # SASL failed. Without CAP END the server never finishes registration.
                                         sasl_failed = True
@@ -2140,7 +2140,7 @@ class RudeChatClient:
                 self.account_notify = False
 
             elif sender != self.current_channel and self.server_name in self.gui.popped_out_channels and sender not in self.gui.popped_out_channels[self.server_name]:
-                self.save_message(self.server, target, sender, message, mode_symbol, is_sent=False)
+                self.save_message(self.server, target, sender, message, mode_symbol, is_sent=False, timestamp=timestamp)
                 user_mention = self.is_it_a_mention(message)
                 if not user_mention:
                     self.highlight_channel_if_not_current(target, sender, user_mention)
@@ -2148,7 +2148,7 @@ class RudeChatClient:
                     self.highlight_channel_if_not_current(target, sender, user_mention)
 
             else:
-                self.save_message(self.server, target, sender, message, mode_symbol, is_sent=False)
+                self.save_message(self.server, target, sender, message, mode_symbol, is_sent=False, timestamp=timestamp)
                 if self.server_name in self.gui.popped_out_channels and sender not in self.gui.popped_out_channels[self.server_name]:
                     self.display_message(timestamp, sender, message, target, mode_symbol, is_direct=True)
                 else:
@@ -2178,12 +2178,12 @@ class RudeChatClient:
                 await self.ensure_dm_tab(sender)
 
                 if sender.startswith("*status"):
-                    self.save_message(self.server, target, sender, message, mode_symbol, is_sent=False)
+                    self.save_message(self.server, target, sender, message, mode_symbol, is_sent=False, timestamp=timestamp)
                     await self.handle_znc_status_message(target, sender, message, mode_symbol, timestamp)
                     return
 
                 if znc_privmsg:
-                    self.save_message(self.server, target, sender, message, mode_symbol, is_sent=False)
+                    self.save_message(self.server, target, sender, message, mode_symbol, is_sent=False, timestamp=timestamp)
                     user_mention = self.is_it_a_mention(message)
                     if not user_mention:
                         self.highlight_channel_if_not_current(target, sender, user_mention)
@@ -2191,7 +2191,7 @@ class RudeChatClient:
                         self.highlight_channel_if_not_current(target, sender, user_mention)
 
                 elif sender != self.current_channel and self.server_name in self.gui.popped_out_channels and sender not in self.gui.popped_out_channels[self.server_name]:
-                    self.save_message(self.server, target, sender, message, mode_symbol, is_sent=False)
+                    self.save_message(self.server, target, sender, message, mode_symbol, is_sent=False, timestamp=timestamp)
                     user_mention = self.is_it_a_mention(message)
                     if not user_mention:
                         self.highlight_channel_if_not_current(target, sender, user_mention)
@@ -2199,7 +2199,7 @@ class RudeChatClient:
                         self.highlight_channel_if_not_current(target, sender, user_mention)
 
                 else:
-                    self.save_message(self.server, target, sender, message, mode_symbol, is_sent=False)
+                    self.save_message(self.server, target, sender, message, mode_symbol, is_sent=False, timestamp=timestamp)
 
                     if self.server_name in self.gui.popped_out_channels and sender not in self.gui.popped_out_channels[self.server_name]:
                         self.display_message(timestamp, sender, message, target, mode_symbol, is_direct=True)
@@ -2237,7 +2237,7 @@ class RudeChatClient:
                     self.channel_messages[self.server] = {}
                 if target not in self.channel_messages[self.server]:
                     self.channel_messages[self.server][target] = []
-                self.save_message(self.server, target, sender, message, mode_symbol, is_sent=False)
+                self.save_message(self.server, target, sender, message, mode_symbol, is_sent=False, timestamp=timestamp)
                 self.log_message(self.server_name, target, sender, message, is_sent=False)
                 user_mention = self.is_it_a_mention(message)
                 if not user_mention:
@@ -2253,7 +2253,7 @@ class RudeChatClient:
                     self.channel_messages[self.server] = {}
                 if target not in self.channel_messages[self.server]:
                     self.channel_messages[self.server][target] = []
-                self.save_message(self.server, target, sender, message, mode_symbol, is_sent=False)
+                self.save_message(self.server, target, sender, message, mode_symbol, is_sent=False, timestamp=timestamp)
                 self.log_message(self.server_name, target, sender, message, is_sent=False)
                 user_mention = self.is_it_a_mention(message)
                 if not user_mention:
@@ -2269,7 +2269,7 @@ class RudeChatClient:
                     self.channel_messages[self.server] = {}
                 if target not in self.channel_messages[self.server] and target != self.nickname:
                     self.channel_messages[self.server][target] = []
-                self.save_message(self.server, target, sender, message, mode_symbol, is_sent=False)
+                self.save_message(self.server, target, sender, message, mode_symbol, is_sent=False, timestamp=timestamp)
                 self.log_message(self.server_name, target, sender, message, is_sent=False)
 
                 if self.server_name in self.gui.popped_out_channels and target not in self.gui.popped_out_channels[self.server_name]:
@@ -2364,8 +2364,11 @@ class RudeChatClient:
             print(f"Error in ansi_color_nickname: {e}")
             return nickname
 
-    def save_message(self, server, target, sender, message, mode_symbol, is_sent):
-        timestamp = datetime.now().strftime('[%H:%M:%S] ')
+    def save_message(self, server, target, sender, message, mode_symbol, is_sent, timestamp=None):
+        """Store a line in the history. ``timestamp`` is the formatted time of the message (the
+        server-time tag for a replayed line). Without it the line gets the time it arrived."""
+        if timestamp is None:
+            timestamp = datetime.now().strftime('[%H:%M:%S] ')
         gmessage = self.color_message_mentions(target, message)
         
         # Determine the target for the message list (channel or sender/target for DM)
@@ -2842,7 +2845,7 @@ class RudeChatClient:
                         case "412": pass
                         case "433": await self.prtcl_433(tokens)
                         case "473" | "475" | "474" | "471": self.m_prtcl_ChannelJoinUnable(tokens)
-                        case "476" | "479": await self.m_prtcl_BadChannelName(tokens) #Add case 904 here
+                        case "476" | "479": await self.m_prtcl_BadChannelName(tokens)
                         case _:
                             if self.log_on:
                                 logging.error(f"Unhandled Token command in handle_incoming_message: {tokens.command}.")
@@ -4215,11 +4218,6 @@ class RudeChatClient:
                 case "431": data = f"{tokens.source} {" ".join(tokens.params)}\n"
                 case "461": data = f"{tokens.source} {" ".join(tokens.params)}\n"
                 case "477": data = f"Cannot join channel {tokens.params[1]}: {tokens.params[2]}\n"
-                case "904":
-                    if not self.sasl_enabled:
-                        data = f"SASL is not enabled.\n"
-                        return
-                    data = f"SASL authentication failed. Disconnecting.\n"
 
             # Ban list lines name their channel. A popped-out channel shows them in its own window.
             window = self.pop_out_window(tokens.params[1]) if tokens.command in ("346", "347", "348", "349", "367", "368", "728", "729") else None
@@ -4676,7 +4674,9 @@ class RudeChatClient:
         await self.send_message("CAP END")
 
     async def sasl_try_next(self, tokens):
-        """Handle 904, 905 or 906. Returns True when another mechanism was started.
+        """Handle 902, 904, 905 or 906. Returns True when another mechanism was started.
+
+        902 (the nick is locked) and 905 (the message was too long) are final, so they never start another.
 
         A mechanism that checks a password is not followed by another one once the server has
         started its exchange, because the failure may be a wrong password and a second try
@@ -4685,7 +4685,7 @@ class RudeChatClient:
         failed = self.sasl_mech
         self.sasl_mech = None
         self.sasl_reader.reset()
-        if failed is None or not self.sasl_enabled or self.sasl_stop or tokens.command == "905":
+        if failed is None or not self.sasl_enabled or self.sasl_stop or tokens.command in ("902", "905"):
             return False
         if self.sasl_challenged and failed.password_based:
             return False
@@ -5140,7 +5140,12 @@ class RudeChatClient:
                    stripped_mode in chanmodes.get('list', []) or \
                    stripped_mode in chanmodes.get('setting', []):
 
-                    param_str = f" {user_or_param}" if user_or_param and (stripped_mode in chanmodes.get('list', []) or stripped_mode in chanmodes.get('setting', []) or stripped_mode in chanmodes.get('parameter', [])) else ""
+                    # A list mode (A) and a key mode (B) carry a parameter both ways. A limit-style
+                    # mode (C) only when it is set, so "-l" leaves the next parameter for the next mode.
+                    takes_param = (stripped_mode in chanmodes.get('list', [])
+                                   or stripped_mode in chanmodes.get('parameter', [])
+                                   or (is_adding and stripped_mode in chanmodes.get('setting', [])))
+                    param_str = f" {user_or_param}" if user_or_param and takes_param else ""
                     
                     if is_adding:
                         msg = f"+{mode}{param_str} set for {channel} by {giver}"
@@ -5149,8 +5154,8 @@ class RudeChatClient:
                         msg = f"-{mode}{param_str} removed for {channel} by {giver}"
                         log_mode_change('-', msg, mode_type="channel")
                     
-                    if stripped_mode in chanmodes.get('list', []) or stripped_mode in chanmodes.get('setting', []) or stripped_mode in chanmodes.get('parameter', []):
-                         param_index += 1
+                    if takes_param:
+                        param_index += 1
                     
                     continue
                 
@@ -5224,6 +5229,12 @@ class RudeChatClient:
 
                         # Replace old_nick with new_nick, retaining the mode symbols
                         users[idx] = mode_symbols + new_nick
+
+                        # The modes are kept by bare nick, so they move with the user. Otherwise whoever
+                        # takes the old nick next inherits the badge.
+                        channel_modes = self.user_modes.get(channel, {})
+                        if old_nick in channel_modes:
+                            channel_modes[new_nick] = channel_modes.pop(old_nick)
 
                         # Update the user listbox for the channel if necessary
                         self.update_user_selector_list(channel)
