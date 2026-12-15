@@ -7,6 +7,7 @@ import inspect
 import os
 import re
 import unittest
+from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -45,6 +46,9 @@ def make_client(**settings):
     client.mode_values = ["@", "+"]
     client.mode_to_symbol = {}
     client.channel_users = {}
+    client.names_pending = set()
+    client.use_logging = False
+    client.user_modes = {}
     client.who_user_data = {}
     client.user_hostmasks = {}
     client.show_text = lambda text, store=True: None
@@ -106,6 +110,37 @@ class Capabilities(unittest.TestCase):
         client = make_client()
         run(client, ":s CAP rude NEW :setname")
         self.assertEqual(client.sent, ["CAP REQ :setname"])
+
+    def znc_new(self, line, **settings):
+        client = make_client(znc_connection=True, **settings)
+
+        async def no_sleep(seconds):
+            pass
+
+        with mock.patch("rudechat4.rude_client.asyncio.sleep", no_sleep):
+            run(client, line)
+        return client
+
+    def test_new_with_several_capabilities_requests_each_wanted_one(self):
+        client = self.znc_new(":s CAP rude NEW :away-notify account-notify extended-join")
+        self.assertEqual(client.sent, ["CAP REQ :away-notify", "CAP REQ :account-notify",
+                                       "CAP REQ :extended-join", "CAP END"])
+
+    def test_new_with_one_capability_requests_just_that_one(self):
+        client = self.znc_new(":s CAP rude NEW :account-notify")
+        self.assertEqual(client.sent, ["CAP REQ :account-notify", "CAP END"])
+
+    def test_new_skips_a_capability_that_is_already_on(self):
+        client = self.znc_new(":s CAP rude NEW :away-notify account-notify", away_notify=True)
+        self.assertEqual(client.sent, ["CAP REQ :account-notify", "CAP END"])
+
+    def test_new_names_are_matched_with_a_value_and_in_any_case(self):
+        client = self.znc_new(":s CAP rude NEW :Away-Notify=1 account-notify")
+        self.assertEqual(client.sent, ["CAP REQ :away-notify", "CAP REQ :account-notify", "CAP END"])
+
+    def test_new_does_not_match_part_of_a_name(self):
+        client = self.znc_new(":s CAP rude NEW :away-notify-extra")
+        self.assertEqual(client.sent, ["CAP END"])
 
     def test_del_forgets_the_capability(self):
         client = make_client(away_notify=True)

@@ -91,6 +91,7 @@ class RudeChatClient:
         self.channel_messages = {}
         self.channel_users = {}
         self.user_modes = {}
+        self.names_pending = set()  # Channels whose NAMES reply has started (353) and not ended (366).
         self.mode_to_symbol = {'o': '@', 'v': '+'}
         self.whois_data = {}
         self.who_user_data = {}
@@ -1284,6 +1285,7 @@ class RudeChatClient:
         self.motd_lines.clear()
         self.channel_users.clear()
         self.user_modes.clear()
+        self.names_pending.clear()
         self.mode_to_symbol.clear()
         self.whois_data.clear()
         if self.is_displayed():
@@ -1719,6 +1721,7 @@ class RudeChatClient:
         # file a message sent to you under the sender's name, since that is the tab for the chat.
         target = rude_ircutil.strip_statusmsg(target, self.statusmsg, self.chantypes)
         if self.is_direct_message(target):
+            sender = self.dm_name(sender)
             await self.ensure_dm_tab(sender)
             target = sender
 
@@ -1737,6 +1740,7 @@ class RudeChatClient:
                 self.channel_messages[self.server][target] = []
 
             self.channel_messages[self.server][target].append(action_message)
+            self.log_message(self.server_name, target, sender, ctcp_content, is_sent=False, is_action=True)
 
             # Display the message in the text_widget if the target matches the current channel or DM
             if (
@@ -1834,7 +1838,8 @@ class RudeChatClient:
         # 1. Iterate through the QComboBox items to find the correct server index
         for i in range(self.gui.server_selector_box.count()):
             item_text = self.gui.server_selector_box.itemText(i)
-            clean_item_name = item_text.split('-', 1)[0].strip()
+            # An entry is the name, or "name - 23ms" once it has a ping. A name can hold a hyphen but not a space.
+            clean_item_name = item_text.split(' ', 1)[0]
             
             # Check if the cleaned item name matches the current server's name
             if clean_item_name == self.server_name:
@@ -2676,7 +2681,18 @@ class RudeChatClient:
             ignore_suggestion = f"*!{record.get('Username', '*')}@{record.get('Hostname', '*')}"
             file.write(f"\nSuggested /ignore mask: {ignore_suggestion}\n")
 
+    def forget_channel_users(self, channel):
+        """Drop who is in a channel and what status they hold, once we are no longer in it.
+
+        The list is only valid while we are in the channel. Keeping it means a rejoin starts from
+        a list that still has everyone who left in the meantime, with their old op and voice flags.
+        """
+        self.channel_users.pop(channel, None)
+        self.user_modes.pop(channel, None)
+        self.names_pending.discard(channel)
+
     async def remove_kicked_channel(self, channel):
+        self.forget_channel_users(channel)
         if channel in self.joined_channels:
             self.joined_channels.remove(channel)
 
@@ -2925,9 +2941,12 @@ class RudeChatClient:
         #gotta remove any characters that are not alphanumeric or allowed special characters
         return re.sub(r'[^\w\-\[\]{}^`|]', '_', text)
 
-    def log_message(self, server, channel, sender, message, is_sent=False):
+    def log_message(self, server, channel, sender, message, is_sent=False, is_action=False):
         """
         Logs your chats for later use.
+
+        ``is_action`` marks a ``/me`` line, which is written as ``* nick text``. It is told by the
+        caller, because a message that merely starts with ``* `` is ordinary text.
         """
         if not self.use_logging:
             return
@@ -2936,27 +2955,21 @@ class RudeChatClient:
         # Split the message into lines
         lines = message.split("\n")
 
-        # Detect if the message is an action message
-        is_action = lines[0].startswith('* ')
+        # Who said it: you for a line you sent, otherwise the sender.
+        speaker = self.nickname if is_sent else sender
 
         # Construct the log line
-        if is_sent:
-            if is_action:
-                log_line = f'[{timestamp}] {lines[0]}\n'
-            else:
-                log_line = f'[{timestamp}] <{self.nickname}> {lines[0]}\n'
+        if is_action:
+            log_line = f'[{timestamp}] * {speaker} {lines[0]}\n'
         else:
-            if is_action:
-                log_line = f'[{timestamp}] {lines[0]}\n'
-            else:
-                log_line = f'[{timestamp}] <{sender}> {lines[0]}\n'
+            log_line = f'[{timestamp}] <{speaker}> {lines[0]}\n'
 
         # Add the subsequent lines without timestamp
         for line in lines[1:]:
             if is_action:
                 log_line += f'           {line}\n'
             else:
-                log_line += f'           <{sender if is_sent else self.nickname}> {line}\n'
+                log_line += f'           <{speaker}> {line}\n'
 
         # Determine script directory
         logs_directory = os.path.join(G_CONFIG_DIR, 'Logs')
@@ -2980,7 +2993,23 @@ class RudeChatClient:
         """
         return self.channel_messages.setdefault(server or self.server, {}).setdefault(name, [])
 
+    def dm_name(self, nickname):
+        """The name of the private chat tab for ``nickname``.
+
+        Nicknames are case-insensitive, so ``nickserv`` and ``NickServ`` are the same user. The tab
+        that is already open keeps its name, whichever capitalisation opened it, so one conversation
+        never gets two tabs with separate histories and log files. Channels are returned as given.
+        """
+        if not nickname or nickname.startswith(tuple(self.chantypes)):
+            return nickname
+        wanted = self.casefold(nickname)
+        for name in (*self.dm_list, *self.joined_channels):
+            if not name.startswith(tuple(self.chantypes)) and self.casefold(name) == wanted:
+                return name
+        return nickname
+
     def open_dm(self, nickname):
+        nickname = self.dm_name(nickname)
         # Add the DM to the appropriate lists
         if nickname not in self.joined_channels:
             self.joined_channels.append(nickname)
@@ -3021,8 +3050,8 @@ class RudeChatClient:
         else:
             await self.send_message(f'PART {channel}')
 
-        # Remove the channel entry from user_modes if it exists
-        self.user_modes.pop(channel, None)
+        # The user list and the status flags are only valid while we are in the channel.
+        self.forget_channel_users(channel)
 
         # Remove the channel from joined_channels if it exists
         if channel in self.joined_channels:
@@ -3222,7 +3251,7 @@ class RudeChatClient:
                     # Display an error message if not enough arguments are provided
                     self.show_text(f"Usage: /msg <nickname> <message>\n")
                 else:
-                    nickname = args[1]
+                    nickname = self.dm_name(args[1])
                     message = " ".join(args[2:])
                     if not await self.send_user_message(f"PRIVMSG {nickname} :{message}"):
                         return
@@ -4938,13 +4967,15 @@ class RudeChatClient:
                 for cap in self.cap_extras_wanted():
                     await self.send_message(f'CAP REQ :{cap}')
                 if self.znc_connection:
-                    if "away-notify" in tokens.params and not self.away_notify:
+                    # The names come in the last parameter, one string such as "away-notify account-notify".
+                    announced = {item.partition('=')[0].lower() for item in tokens.params[-1].split()}
+                    if "away-notify" in announced and not self.away_notify:
                         await self.send_message('CAP REQ :away-notify')
                         await asyncio.sleep(1)
-                    if "account-notify" in tokens.params and not self.account_notify:
+                    if "account-notify" in announced and not self.account_notify:
                         await self.send_message('CAP REQ :account-notify')
                         await asyncio.sleep(1)
-                    if "extended-join" in tokens.params and not self.extended_join:
+                    if "extended-join" in announced and not self.extended_join:
                         await self.send_message('CAP REQ :extended-join')
                         await asyncio.sleep(1)
                     await self.send_message("CAP END")
@@ -5216,6 +5247,12 @@ class RudeChatClient:
             userhost = self.user_hostmasks.pop(old_nick, None)
             if userhost:
                 self.user_hostmasks[new_nick] = userhost
+            # What WHO told us is about the person, so it follows them. Left under the old nick it
+            # would be taken for whoever uses that nick next.
+            who_data = self.who_user_data.pop(old_nick, None)
+            if who_data is not None:
+                who_data['nickname'] = new_nick
+                self.who_user_data[new_nick] = who_data
             self.update_nickname_colors(nick_data, NICK=True)
             message = f"\x0307(⟳)\x0F {old_nick} has changed their nickname to {new_nick}\n"
 
@@ -5380,6 +5417,11 @@ class RudeChatClient:
                 if self.show_join_part_quit_nick:
                     self.pipe_mode_to_pop_out(part_message, channel)
 
+            if self.casefold(user_info) == self.casefold(self.nickname):
+                # We left. Nobody in the channel is tracked any more.
+                self.forget_channel_users(channel)
+                return
+
             # Check if the user is in the channel_users list for the channel
             user_found = False
             for user_with_symbol in self.channel_users.get(channel, []):
@@ -5489,6 +5531,7 @@ class RudeChatClient:
                 return
 
             if self.is_direct_message(target):
+                sender = self.dm_name(sender)  # An open tab keeps its own capitalisation of the nick.
                 target = await self.get_direct_message_target(sender, target)
                 await self.prepare_direct_message(sender, target, gmessage, timestamp, mode_symbol, znc_privmsg)
             else:
@@ -5503,6 +5546,7 @@ class RudeChatClient:
             user_info = tokens.hostmask.nickname
             user_mask = tokens.hostmask
             self.user_hostmasks.pop(user_info, None)
+            self.who_user_data.pop(user_info, None)  # So the next user of this nick is looked up afresh.
             reason = tokens.params[0] if tokens.params else "No reason"
             colored_sender = self.ansi_color_nickname(user_info)
             if self.show_full_hostmask == True:
@@ -5653,9 +5697,12 @@ class RudeChatClient:
             # tokens.params[3] is the list of users, space-separated
             raw_users = tokens.params[3].split(" ")
                 
-            # If this channel isn't in channel_users, initialize it
-            if current_channel not in self.channel_users:
+            # The first 353 of a NAMES reply replaces what is stored. A long reply is split over several
+            # 353 lines and ends with one 366, so the later lines add to the list.
+            if current_channel not in self.names_pending:
+                self.names_pending.add(current_channel)
                 self.channel_users[current_channel] = []
+                self.user_modes.pop(current_channel, None)
 
             # Process each user token
             for raw_user in raw_users:
@@ -5700,6 +5747,7 @@ class RudeChatClient:
         """RPL_ENDOFNAMES"""
         try:
             current_channel = tokens.params[1]
+            self.names_pending.discard(current_channel)
             if current_channel:
                 # Get the list of users for the current channel or an empty list if the key doesn't exist
                 channel_users = self.channel_users.get(current_channel, [])
@@ -6168,6 +6216,7 @@ class RudeChatClient:
             return
 
         await self.register_user_activity()
+        self.log_message(self.server_name, channel, self.nickname, escaped_input, is_sent=True, is_action=True)
 
         timestamp = datetime.now().strftime('[%H:%M:%S] ')
         colored_content = self.color_message_mentions(channel, formatted_message)
@@ -6254,7 +6303,7 @@ class RudeChatClient:
         message = " ".join(args[2:])
 
         # Remove @ and + symbols from the nickname
-        nickname = nickname.lstrip(modes_to_strip)
+        nickname = self.dm_name(nickname.lstrip(modes_to_strip))
 
         if nickname not in self.joined_channels:
             self.open_dm(nickname)
