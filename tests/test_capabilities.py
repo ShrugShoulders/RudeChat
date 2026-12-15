@@ -49,6 +49,7 @@ def make_client(**settings):
     client.names_pending = set()
     client.ctcp_replies = {}
     client.ignore_list = []
+    client.account_cache = {}
     client.ctcp_reply_times = []
     client.use_logging = False
     client.user_modes = {}
@@ -150,36 +151,65 @@ class Capabilities(unittest.TestCase):
         run(client, ":s CAP rude NAK :away-notify")
         self.assertEqual(client.sent.count("CAP END"), 1)
 
-    def znc_new(self, line, **settings):
-        client = make_client(znc_connection=True, **settings)
-
-        async def no_sleep(seconds):
-            pass
-
-        with mock.patch("rudechat4.rude_client.asyncio.sleep", no_sleep):
-            run(client, line)
+    def new(self, line, **settings):
+        client = make_client(**settings)
+        run(client, line)
         return client
 
     def test_new_with_several_capabilities_requests_each_wanted_one(self):
-        client = self.znc_new(":s CAP rude NEW :away-notify account-notify extended-join")
-        self.assertEqual(client.sent, ["CAP REQ :away-notify", "CAP REQ :account-notify",
-                                       "CAP REQ :extended-join", "CAP END"])
+        client = self.new(":s CAP rude NEW :away-notify account-notify extended-join")
+        self.assertEqual(client.sent, ["CAP REQ :away-notify", "CAP REQ :account-notify", "CAP REQ :extended-join"])
 
     def test_new_with_one_capability_requests_just_that_one(self):
-        client = self.znc_new(":s CAP rude NEW :account-notify")
-        self.assertEqual(client.sent, ["CAP REQ :account-notify", "CAP END"])
+        client = self.new(":s CAP rude NEW :account-notify")
+        self.assertEqual(client.sent, ["CAP REQ :account-notify"])
 
     def test_new_skips_a_capability_that_is_already_on(self):
-        client = self.znc_new(":s CAP rude NEW :away-notify account-notify", away_notify=True)
-        self.assertEqual(client.sent, ["CAP REQ :account-notify", "CAP END"])
+        client = self.new(":s CAP rude NEW :away-notify account-notify", away_notify=True)
+        self.assertEqual(client.sent, ["CAP REQ :account-notify"])
 
     def test_new_names_are_matched_with_a_value_and_in_any_case(self):
-        client = self.znc_new(":s CAP rude NEW :Away-Notify=1 account-notify")
-        self.assertEqual(client.sent, ["CAP REQ :away-notify", "CAP REQ :account-notify", "CAP END"])
+        client = self.new(":s CAP rude NEW :Away-Notify=1 account-notify")
+        self.assertEqual(client.sent, ["CAP REQ :away-notify", "CAP REQ :account-notify"])
 
     def test_new_does_not_match_part_of_a_name(self):
-        client = self.znc_new(":s CAP rude NEW :away-notify-extra")
-        self.assertEqual(client.sent, ["CAP END"])
+        client = self.new(":s CAP rude NEW :away-notify-extra")
+        self.assertEqual(client.sent, [])
+
+    def test_new_requests_the_main_capabilities_on_an_ordinary_server_too(self):
+        client = self.new(":s CAP rude NEW :away-notify account-notify extended-join", znc_connection=False)
+        self.assertEqual(client.sent, ["CAP REQ :away-notify", "CAP REQ :account-notify", "CAP REQ :extended-join"])
+
+    def test_new_on_a_znc_connection_does_the_same(self):
+        client = self.new(":s CAP rude NEW :away-notify", znc_connection=True)
+        self.assertEqual(client.sent, ["CAP REQ :away-notify"])
+
+    def test_new_sends_no_cap_end(self):
+        for settings in ({}, {"znc_connection": True}, {"sasl_enabled": True}):
+            client = self.new(":s CAP rude NEW :away-notify account-notify", **settings)
+            self.assertNotIn("CAP END", client.sent, settings)
+
+    def test_new_mixes_main_and_extra_capabilities(self):
+        client = self.new(":s CAP rude NEW :away-notify setname")
+        self.assertEqual(client.sent, ["CAP REQ :away-notify", "CAP REQ :setname"])
+
+    def test_new_does_not_wait_between_requests(self):
+        waited = []
+
+        async def record(seconds):
+            waited.append(seconds)
+
+        with mock.patch("rudechat4.rude_client.asyncio.sleep", record):
+            self.new(":s CAP rude NEW :away-notify account-notify extended-join")
+        self.assertEqual(waited, [])
+
+    def test_the_ack_of_a_late_capability_sends_no_second_cap_end(self):
+        client = self.new(":s CAP rude NEW :away-notify")
+        client.cap_end_sent = True  # Registration ended with the first CAP END.
+        client.sent.clear()
+        run(client, ":s CAP rude ACK :away-notify")
+        self.assertTrue(client.away_notify)
+        self.assertEqual(client.sent, [])
 
     def test_del_forgets_the_capability(self):
         client = make_client(away_notify=True)

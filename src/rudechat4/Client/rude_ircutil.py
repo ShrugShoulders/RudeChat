@@ -156,6 +156,31 @@ def chunked(items, size):
     return [items[i:i + size] for i in range(0, len(items), size)]
 
 
+def split_by_bytes(text, limit):
+    """Cut ``text`` into pieces of at most ``limit`` UTF-8 bytes, never inside a character.
+
+    A piece ends at the last space that leaves it at least half full, so words stay whole, and that
+    space is dropped. A word longer than the limit is cut where it must be.
+    """
+    limit = max(4, limit)  # Room for the longest character.
+    data = text.encode("utf-8")
+    pieces = []
+    while len(data) > limit:
+        cut = limit
+        while cut > 0 and (data[cut] & 0xC0) == 0x80:  # Back off a continuation byte.
+            cut -= 1
+        space = data.rfind(b" ", 0, cut + 1)
+        if space >= cut // 2 and space > 0:
+            pieces.append(data[:space].decode("utf-8"))
+            data = data[space + 1:]
+        else:
+            pieces.append(data[:cut].decode("utf-8"))
+            data = data[cut:]
+    if data:
+        pieces.append(data.decode("utf-8"))
+    return pieces
+
+
 # A line is at most 512 bytes, or about 8700 with message tags. A buffer with no line break in
 # this many characters is not IRC, so it is dropped instead of growing without limit.
 MAX_UNTERMINATED_CHARS = 65536

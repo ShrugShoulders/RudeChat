@@ -58,6 +58,7 @@ class SendingFromTabs(CommandTest):
         client.nickname = "rude"
         client.use_time_stamp = False
         client.replace_pronouns = False
+        client.use_emojis = False
         client.ASCII_ART_MACROS = {"cat": "meow"}
         client.chunks = []
 
@@ -495,6 +496,7 @@ class NickChange(CommandTest):
                                            popped_out_channels={}, irc_client=None)
         client.mode_values = ["@", "+"]
         client.user_hostmasks = {}
+        client.account_cache = {}
         client.channel_users = {}
         client.update_nickname_colors = lambda data, NICK=False: None
         client.prtcl_NICK_dm_helper = lambda new, old: None

@@ -3,6 +3,7 @@ from rudechat4.shared_imports import *
 from rudechat4.global_variables import *
 
 from rudechat4.GUI.nick_editor import NickEditor
+from rudechat4.Util.atomic_write import write_text_atomically_sync
 
 class RudeColours(QWidget):
     def __init__(self, reset_colors):
@@ -24,15 +25,28 @@ class RudeColours(QWidget):
         self.create_widgets()
 
     def load_color_options(self):
+        """Read the saved colours. A missing, unreadable or damaged file gives an empty list, not a crash."""
         try:
-            with open(self.colors_json_path, "r") as file:
-                self.color_options = json.load(file)
+            with open(self.colors_json_path, "r", encoding="utf-8") as file:
+                loaded = json.load(file)
         except FileNotFoundError:
             self.color_options = {}
+            return
+        except (OSError, ValueError) as e:  # ValueError covers bad JSON and bytes that are not UTF-8.
+            logging.error(f"Could not read {self.colors_json_path}: {e}. Starting with no saved colours.")
+            self.color_options = {}
+            return
+        if not isinstance(loaded, dict):
+            logging.error(f"{self.colors_json_path} does not hold a nickname to colour table. Starting with no saved colours.")
+            self.color_options = {}
+            return
+        self.color_options = {str(nick): colour for nick, colour in loaded.items() if isinstance(colour, str)}
+        dropped = len(loaded) - len(self.color_options)
+        if dropped:
+            logging.warning(f"Ignored {dropped} entries in {self.colors_json_path} whose colour is not text.")
 
     def save_color_options(self):
-        with open(self.colors_json_path, "w") as file:
-            json.dump(self.color_options, file, indent=2)
+        write_text_atomically_sync(self.colors_json_path, json.dumps(self.color_options, indent=2))
 
     def create_widgets(self):
         # Create a search entry widget

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 import contextvars
 from rudechat4.shared_imports import *
-from rudechat4.Util.atomic_write import write_text_atomically
+from rudechat4.Util.atomic_write import write_text_atomically, write_text_atomically_sync
 from rudechat4.Util.rude_formatter import escape_color_codes
 from rudechat4.Util.rude_log_writer import write_line as write_log_line, log_file_path
 from rudechat4.global_variables import *
@@ -341,20 +341,28 @@ class RudeChatClient:
     def save_away_users_to_file(self):
         file_path = os.path.join(G_CONFIG_DIR, f'{self.server_name}_away_users.json')
 
-        with open(file_path, 'w') as file:
-            # Write the dictionary as a JSON object
-            json.dump(self.away_users_dict, file, indent=4)
+        # Written as a whole file or not at all, so a crash mid-save can't leave it cut short.
+        try:
+            write_text_atomically_sync(file_path, json.dumps(self.away_users_dict, indent=4))
+        except OSError as e:
+            logging.error(f"Could not save {file_path}: {e}")
 
     def load_away_users_from_file(self):
         file_path = os.path.join(G_CONFIG_DIR, f'{self.server_name}_away_users.json')
 
+        # A missing, unreadable or damaged file means no one is known to be away. It must not stop the server loading.
         try:
-            with open(file_path, 'r') as file:
-                # Load the dictionary from the JSON file
-                self.away_users_dict = json.load(file)
+            with open(file_path, 'r', encoding='utf-8') as file:
+                loaded = json.load(file)
         except FileNotFoundError:
-            # Initialize as empty dictionary if file not found
-            self.away_users_dict = {}
+            loaded = {}
+        except (OSError, ValueError) as e:  # ValueError covers bad JSON and bytes that are not UTF-8.
+            logging.error(f"Could not read {file_path}: {e}. Starting with no away users.")
+            loaded = {}
+        if not isinstance(loaded, dict):
+            logging.error(f"{file_path} does not hold a nickname to away message table. Starting with no away users.")
+            loaded = {}
+        self.away_users_dict = {str(nick): message if isinstance(message, str) else "" for nick, message in loaded.items()}
 
         # Check if self.nickname is in the dictionary and remove it
         if self.nickname in self.away_users_dict:
@@ -1356,6 +1364,7 @@ class RudeChatClient:
         self.whois_gathering_complete = False
         self.who_user_data.clear()
         self.user_hostmasks.clear()
+        self.account_cache.clear()
         self.away_users_dict.clear()
         self.current_channel = ''
 
@@ -2745,11 +2754,18 @@ class RudeChatClient:
     def cache_accountname(self, nick, accountname):
         """
         Remember the account a nick is logged in to, or forget the nick when it has none.
+
+        The account WHO reported for the nick, which the User Data window shows, follows it. Without
+        that the window would keep the account from the last WHOX reply after a login or logout.
         """
-        if accountname and accountname not in self.NO_ACCOUNT:
+        real = bool(accountname) and accountname not in self.NO_ACCOUNT
+        if real:
             self.account_cache[nick] = accountname
         else:
             self.account_cache.pop(nick, None)
+        who_data = self.who_user_data.get(nick)
+        if who_data is not None:
+            who_data["account"] = accountname if real else ""
 
     def _who_reply_data_handler(self, away_status, nickname):
         # Add the user to the away dictionary if they are marked as Away
@@ -2837,6 +2853,16 @@ class RudeChatClient:
         except Exception as e:
             logging.error(f"Error in parse_prefix: {e}")
 
+    @staticmethod
+    def disconnect_reason(error, timeout_seconds=None):
+        """Say why a read failed, in words fit for a QUIT reason. str(error) and strerror are often empty or None."""
+        if isinstance(error, asyncio.TimeoutError) and timeout_seconds:
+            return f"Read timeout ({timeout_seconds} seconds)"
+        reason = getattr(error, "strerror", None) or str(error)
+        if not reason or "None" in reason.split():  # str(OSError(None, None)) is "[Errno None] None".
+            reason = type(error).__name__
+        return " ".join(reason.split())[:200]  # One line, so it can't carry a second command.
+
     async def handle_incoming_message(self, config_file):
         buffer = ""
         current_users_list = []
@@ -2861,16 +2887,18 @@ class RudeChatClient:
                     logging.debug(f"Data received: {data}...")
 
             except asyncio.TimeoutError as e:
-                self.show_text(f"TimeoutError Caught In handle_incoming_message: {e}\n")
-                logging.warning(f"TimeoutError Caught In handle_incoming_message: {e}")
-                await self.send_message(f'QUIT :{e.strerror}')
+                reason = self.disconnect_reason(e, timeout_seconds)
+                self.show_text(f"Disconnected: {reason}\n")
+                logging.warning(f"TimeoutError Caught In handle_incoming_message: {reason}")
+                await self.send_message(f'QUIT :{reason}')
                 await self.reconnect(config_file)
                 continue
 
             except OSError as e:
                 logging.error(f"OS ERROR Caught In handle_incoming_message: {e.errno} - {e.strerror}")
-                self.show_text(f"Disconnected: {e}\n")
-                await self.send_message(f'QUIT :{e.strerror}')
+                reason = self.disconnect_reason(e)
+                self.show_text(f"Disconnected: {reason}\n")
+                await self.send_message(f'QUIT :{reason}')
                 await self.reconnect(config_file)
                 continue
 
@@ -3633,6 +3661,19 @@ class RudeChatClient:
         # Log the sent message using the new logging method
         self.log_message(self.server_name, user, self.nickname, chunk, is_sent=True)
 
+    # Room kept for the green-text colour codes, which are added after the text is cut.
+    GREEN_TEXT_BYTES = 4
+
+    def text_byte_limit(self, target):
+        """How many bytes of message text fit in one PRIVMSG to ``target``.
+
+        A server relays at most 512 bytes: ":nick!user@host PRIVMSG target :text" and the CRLF. The
+        user and host are our own when known, else a long guess, since they are not in the line we send.
+        """
+        userhost = self.known_userhost(self.nickname) or ("x" * 10, "x" * 63)
+        prefix = len(f":{self.nickname}!{userhost[0]}@{userhost[1]} PRIVMSG {target} :".encode("utf-8"))
+        return 512 - 2 - prefix - self.GREEN_TEXT_BYTES
+
     async def handle_user_input(self, user_input, timestamp):
         if not user_input:
             return
@@ -3649,17 +3690,14 @@ class RudeChatClient:
 
         channel = self.sendable_channel()
         if channel:
-            # Split the input into lines
-            lines = processed_input.splitlines()
-
-            # Check the length of the first line
-            first_line = lines[0]
-            if len(first_line) > 420:
-                # If the first line is longer than 420 characters, split the input into chunks
-                message_chunks = [processed_input[i:i+420] for i in range(0, len(processed_input), 420)]
-            else:
-                # Otherwise, pass the input without chunking
-                message_chunks = [processed_input]
+            # Every line is cut to fit the 512 bytes a server relays, not just the first.
+            limit = self.text_byte_limit(channel)
+            message_chunks = []
+            for line in processed_input.splitlines():
+                if line:
+                    message_chunks.extend(rude_ircutil.split_by_bytes(self.replace_emojis(line), limit))
+            if not message_chunks:
+                return
 
             # Send message chunks (green text is applied within send_message_chunks)
             await self.send_message_chunks(message_chunks, channel, timestamp)
@@ -4693,21 +4731,19 @@ class RudeChatClient:
             # Parse prefix into nick!user@host
             nick, user_host = self.parse_prefix(prefix)
 
-            if accountname == '*':
-                # User logged out, remove from account cache
+            if accountname in self.NO_ACCOUNT:
+                # User logged out. Say so only for someone who was known to be logged in.
                 if nick in self.account_cache:
                     if self.log_on:
                         logging.info(f"{nick} logged out of their account")
-                    del self.account_cache[nick]
                     if self.friends.is_friend(nick):
                         self.show_text(f"{nick} logged out of their account\n")
             else:
-                # User logged into a new account, update cache
                 if self.log_on:
                     logging.info(f"{nick} logged into account {accountname}")
-                self.account_cache[nick] = accountname
                 if self.friends.is_friend(nick):
                     self.show_text(f"{nick} logged into account {accountname}\n")
+            self.cache_accountname(nick, accountname)  # The cache and the User Data window.
         except Exception as e:
             logging.error(f"Error in handle_account_message: {e}")
 
@@ -4963,7 +4999,7 @@ class RudeChatClient:
         channels = [channel for channel, users in self.channel_users.items()
                     if any(user.lstrip(symbols) == nickname for user in users)]
         return {"nickname": nickname, "username": userhost[0], "host": userhost[1],
-                "shared-channels": ", ".join(channels)}
+                "shared-channels": ", ".join(channels), "account": self.account_cache.get(nickname, "")}
 
     def prtcl_CHGHOST(self, tokens):
         """A user's username or host changed (the chghost capability)."""
@@ -5101,22 +5137,17 @@ class RudeChatClient:
             try:
                 self.sasl_read_cap_list(tokens.params[-1])
                 self.cap_read_list(tokens.params[-1])
+                # The names come in the last parameter, one string such as "away-notify account-notify".
+                # A server that adds a capability later is asked for it like the one that listed it at the start.
+                # Registration is over by now, so there is no CAP END to send.
+                announced = {item.partition('=')[0].lower() for item in tokens.params[-1].split()}
+                already_on = {"away-notify": self.away_notify, "account-notify": self.account_notify,
+                              "extended-join": self.extended_join}
+                for cap, enabled in already_on.items():
+                    if cap in announced and not enabled:
+                        await self.send_message(f'CAP REQ :{cap}')
                 for cap in self.cap_extras_wanted():
                     await self.send_message(f'CAP REQ :{cap}')
-                if self.znc_connection:
-                    # The names come in the last parameter, one string such as "away-notify account-notify".
-                    announced = {item.partition('=')[0].lower() for item in tokens.params[-1].split()}
-                    if "away-notify" in announced and not self.away_notify:
-                        await self.send_message('CAP REQ :away-notify')
-                        await asyncio.sleep(1)
-                    if "account-notify" in announced and not self.account_notify:
-                        await self.send_message('CAP REQ :account-notify')
-                        await asyncio.sleep(1)
-                    if "extended-join" in announced and not self.extended_join:
-                        await self.send_message('CAP REQ :extended-join')
-                        await asyncio.sleep(1)
-                    await self.send_message("CAP END")
-                    self.gui.scroll_on_channel_click()
 
             except Exception as e:
                 logging.error(f"Error3 in handle_cap NEW block: {e}")
@@ -5395,6 +5426,9 @@ class RudeChatClient:
             if who_data is not None:
                 who_data['nickname'] = new_nick
                 self.who_user_data[new_nick] = who_data
+            account = self.account_cache.pop(old_nick, None)  # A new nick doesn't change who is logged in.
+            if account:
+                self.account_cache[new_nick] = account
             self.update_nickname_colors(nick_data, NICK=True)
             message = f"\x0307(⟳)\x0F {old_nick} has changed their nickname to {new_nick}\n"
 
@@ -5692,6 +5726,7 @@ class RudeChatClient:
             user_mask = tokens.hostmask
             self.user_hostmasks.pop(user_info, None)
             self.who_user_data.pop(user_info, None)  # So the next user of this nick is looked up afresh.
+            self.account_cache.pop(user_info, None)
             reason = tokens.params[0] if tokens.params else "No reason"
             colored_sender = self.ansi_color_nickname(user_info)
             if self.show_full_hostmask == True:

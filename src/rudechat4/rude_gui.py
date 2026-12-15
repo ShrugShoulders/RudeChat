@@ -13,6 +13,7 @@ from rudechat4.Components.rude_server_list_widget import RudeServerListWidget
 from rudechat4.Components.rude_server_selector import RudeServerSelector
 from rudechat4.Components.rude_text_browser import RudeTextBrowser
 from rudechat4.Util.config_values import checked_color, checked_font_size
+from rudechat4.Util.atomic_write import write_text_atomically_sync
 from rudechat4.Components.rude_user_list_widget import RudeUserListWidget
 from rudechat4.Components.rude_topic_label import RudeTopicLabel
 from rudechat4.Components.rude_input_filters import TabEventFilter, ArrowKeyEventFilter
@@ -147,12 +148,24 @@ class RudeGui(QWidget):
 
         config = configparser.ConfigParser(interpolation=None)
         if os.path.exists(config_file):
-            config.read(config_file)
+            try:
+                config.read(config_file, encoding="utf-8")
+            except (configparser.Error, UnicodeDecodeError, OSError) as e:
+                # A half-read file would give a mix of its values and the defaults. Use the defaults.
+                logging.error(f"Could not read {config_file}: {e}. Using the default settings.")
+                config = configparser.ConfigParser(interpolation=None)
 
         # A missing file, section or key gives the default. A colour or font size
         # Qt can't use is logged and replaced by its default.
         def color(section, option, default):
             return checked_color(config.get(section, option, fallback=default), default, option)
+
+        def flag(section, option, default):
+            try:
+                return config.getboolean(section, option, fallback=default)
+            except ValueError:
+                logging.warning(f"Invalid yes/no value for '{option}': {config.get(section, option, fallback='')!r}. Using {default}.")
+                return default
 
         def size(section, option, default=12):
             return checked_font_size(config.get(section, option, fallback=default), default, option)
@@ -170,7 +183,7 @@ class RudeGui(QWidget):
         self.entry_selected_bg = color('Entry', 'entry_selected_bg', '#C0FFEE')
         self.entry_font_family = config.get('Entry', 'entry_font_family', fallback='Courier')
         self.entry_font_size = size('Entry', 'entry_font_size')
-        self.spellcheck_enabled = config.getboolean('Entry', 'spellcheck', fallback=True)
+        self.spellcheck_enabled = flag('Entry', 'spellcheck', True)
         self.spellcheck_language = config.get('Entry', 'spellcheck_language', fallback='en').strip().lower() or 'en'
         self.list_bg = color('Lists', 'list_bg', '#1b1e20')
         self.list_server_fg = color('Lists', 'list_server_fg', '#C0FFEE')
@@ -183,9 +196,9 @@ class RudeGui(QWidget):
         self.list_user_fg = color('Lists', 'list_user_fg', '#C0FFEE')
         self.list_user_away_fg = color('Lists', 'list_user_away_fg', '#4c6c3b')
         self.main_nickname_color = color('Utility', 'main_nickname_color', '#39ff14')
-        self.generate_nickname_colors = config.getboolean('Utility', 'generate_nickname_colors', fallback=True)
-        self.minimize_to_tray = config.getboolean('Utility', 'minimize_to_tray', fallback=True)
-        self.log_on = config.getboolean('Utility', 'turn_logging_on', fallback=False)
+        self.generate_nickname_colors = flag('Utility', 'generate_nickname_colors', True)
+        self.minimize_to_tray = flag('Utility', 'minimize_to_tray', True)
+        self.log_on = flag('Utility', 'turn_logging_on', False)
         if self.log_on:
             enable_debug_logging()
         self.tab_complete_terminator = config.get('Utility', 'tab_complete_terminator', fallback=':')
@@ -1910,8 +1923,7 @@ class RudeGui(QWidget):
 
             # Only write to disk if we actually added something new
             if new_keys_found:
-                with open(nickname_colors_path_bak, 'w') as file:
-                    json.dump(bak_data, file, indent=2)
+                write_text_atomically_sync(nickname_colors_path_bak, json.dumps(bak_data, indent=2))
                 #logging.info(f"Updated {nickname_colors_path_bak} with new nicknames.")
 
         except Exception as e:
@@ -1921,8 +1933,7 @@ class RudeGui(QWidget):
         clean_nicks = clean_nicknames(self.nickname_colors)
         nickname_colors_path_bak = os.path.join(G_CONFIG_DIR, 'nickname_colours_bak.json')
         try:
-            with open(nickname_colors_path_bak, 'w') as file:
-                json.dump(clean_nicks, file, indent=2)
+            write_text_atomically_sync(nickname_colors_path_bak, json.dumps(clean_nicks, indent=2))
         except Exception as e:
             logging.error(f"An unexpected error occurred while saving nickname colors bak: {e}. Unable to save nickname colors.")
 
@@ -1931,8 +1942,7 @@ class RudeGui(QWidget):
         nickname_colors_path = os.path.join(G_CONFIG_DIR, 'nickname_colours.json')
         
         try:
-            with open(nickname_colors_path, 'w') as file:
-                json.dump(clean_nicks, file, indent=2)
+            write_text_atomically_sync(nickname_colors_path, json.dumps(clean_nicks, indent=2))
         except Exception as e:
             logging.error(f"An unexpected error occurred while saving nickname colors: {e}. Unable to save nickname colors.")
 

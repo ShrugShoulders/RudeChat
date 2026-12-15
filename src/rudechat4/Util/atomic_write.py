@@ -20,6 +20,24 @@ import aiofiles
 _locks = weakref.WeakKeyDictionary()
 
 
+def write_text_atomically_sync(path, text):
+    """Replace the file at ``path`` with ``text``, as one complete version, from code that is not async.
+
+    The text goes to a temporary file in the same folder, which is then swapped in with
+    ``os.replace``. A crash or a full disk leaves the old file whole instead of cut short.
+    """
+    path = os.fspath(path)
+    temp_path = f"{path}.{uuid.uuid4().hex}.tmp"
+    try:
+        with open(temp_path, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(temp_path, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.remove(temp_path)
+        raise
+
+
 async def write_text_atomically(path, text):
     """Replace the file at ``path`` with ``text``, as one complete version.
 
