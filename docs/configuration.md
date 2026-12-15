@@ -180,6 +180,22 @@ A key that is missing from the file uses its default. A key that is present and 
 
 The shipped `gui_config.ini` has no `[Shortcuts]` section. The editor adds it with the defaults when you open it, and the file gets it when you press Apply.
 
+### `[DCC]`
+
+Read by `DccSettings.from_config` in [`Util/dcc.py`](../src/rudechat4/Util/dcc.py). A missing or invalid value is logged and the default is used. The settings window shows them under **Dcc**. See [dcc.md](dcc.md) for what each one protects.
+
+| Key | Type | Default | What it does |
+| --- | --- | --- | --- |
+| `dcc_enabled` | bool | `true` | Turns DCC off completely when `false`. Offers are ignored and `/dcc send` refuses. |
+| `dcc_download_folder` | path | empty | Where downloads go. Empty means `~/Downloads/RudeChat`. |
+| `dcc_max_file_mb` | int | `2048` | Largest file you will accept, 1 to 1000000. An offer over it is refused, and a download that grows past it stops. |
+| `dcc_allow_private` | bool | `false` | Allow offers from private addresses (`192.168.x.x`, `10.x.x.x`) for transfers inside one network. This machine's own address is always refused. |
+| `dcc_auto_resume` | bool | `true` | Continue a partial `.part` download from the same sender when the same file is offered again. |
+| `dcc_max_transfers` | int | `5` | Most transfers and chats running or waiting for a connection at once, 1 to 50. |
+| `dcc_external_ip` | address | empty | The address you tell the other side to connect to. Empty uses the address of your IRC connection. Set it when you are behind NAT and have forwarded a port. |
+| `dcc_port_range` | `low-high` | empty | Ports to listen on, such as `50000-50100`, both 1024 or above. Empty lets the system choose. |
+| `dcc_offer_timeout` | seconds | `300` | How long an offer waits for an answer, either way, 10 to 3600. |
+
 ### Other readers of `gui_config.ini`
 
 | Reader | Keys | Notes |

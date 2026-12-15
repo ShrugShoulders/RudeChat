@@ -9,6 +9,9 @@ from rudechat4.rude_client import RudeChatClient
 from rudechat4.Components.rude_channel_list_widget import RudeChannelListWidget
 from rudechat4.Components.rude_message_entry import RudeMessageEntry
 from rudechat4.Util.shortcuts import read_shortcuts
+from PyQt6.QtWidgets import QInputDialog
+from rudechat4.Util.dcc import DccSettings
+from rudechat4.GUI.dcc_window import DccWindow
 from rudechat4.Components.rude_server_list_widget import RudeServerListWidget
 from rudechat4.Components.rude_server_selector import RudeServerSelector
 from rudechat4.Components.rude_text_browser import RudeTextBrowser
@@ -120,6 +123,8 @@ class RudeGui(QWidget):
         self.init_client()
 
         self.master.chat_upload_file_action.triggered.connect(self.start_upload)
+        self.master.dcc_transfers_action.triggered.connect(self.show_dcc_window)
+        self.master.dcc_send_file_action.triggered.connect(lambda _checked=False: self.start_dcc_send())
         self.master.chat_clear_chat_action.triggered.connect(self.clear_chat_window)
         self.master.chat_reload_macros_action.triggered.connect(self.reload_macros)
         self.master.colors_color_selector_action.triggered.connect(self.open_color_selector)
@@ -205,6 +210,7 @@ class RudeGui(QWidget):
         self.scrollbar_bg = color('Utility', 'scrollbar_bg', '#2a2e32')
         self.url_color = color('Utility', 'url_color', '#3d85c6')
         self.shortcut_keys = read_shortcuts(config)
+        self.dcc_settings = DccSettings.from_config(config)
 
     def spellcheck_nicknames(self):
         """Return the nicknames in the user list, without mode prefixes, so spell check skips them."""
@@ -1189,6 +1195,36 @@ class RudeGui(QWidget):
         filename, _ = QFileDialog.getOpenFileName(self, 'Open File')
         if filename:
             self.irc_client.loop.create_task(self.irc_client.handle_upload(filename), name="handle_upload")
+
+    def show_dcc_window(self):
+        """Open the DCC transfers window, or bring it forward."""
+        if getattr(self, "dcc_window", None) is None:
+            self.dcc_window = DccWindow(self)
+        self.dcc_window.show()
+        self.dcc_window.raise_()
+
+    def dcc_changed(self, client):
+        """A transfer changed. The window refreshes itself, but a new offer should be seen."""
+        offers = sum(1 for c in self.clients.values() if getattr(c, "dcc", None) is not None for _ in c.dcc.waiting_offers())
+        if offers > getattr(self, "dcc_offers_seen", 0) and getattr(self, "dcc_window", None) is None:
+            self.show_dcc_window()
+        self.dcc_offers_seen = offers
+
+    def start_dcc_send(self, nickname=None, client=None):
+        """Pick a user and a file, here in a Qt slot, so no dialog opens while the asyncio loop is running."""
+        client = client or self.irc_client
+        if client is None or client.dcc is None:
+            return
+        if not nickname:
+            current = client.current_channel or ""
+            suggestion = current if current and not current.startswith(tuple(client.chantypes)) and not current.startswith(("!", "=")) else ""
+            nickname, ok = QInputDialog.getText(self, "DCC Send", "Send a file to which user?", text=suggestion)
+            nickname = nickname.strip()
+            if not ok or not nickname:
+                return
+        filename, _ = QFileDialog.getOpenFileName(self, f"Send a file to {nickname}")
+        if filename:
+            client.loop.create_task(client.dcc_send(nickname, filename), name="dcc_send")
 
     def open_color_selector(self):
         self.flush_nickname_colors()  # The editor reads the file, so it must be current.

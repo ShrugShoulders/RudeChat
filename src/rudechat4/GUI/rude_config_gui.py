@@ -46,7 +46,10 @@ class RudeConfigGui(QScrollArea):
     # Options added after the first release, as {section: {option: default}}. A gui_config.ini
     # written by an older version lacks them, so they are added here and the window can show them.
     NEW_GUI_OPTIONS = {'Entry': {'spellcheck': 'true', 'spellcheck_language': 'en'},
-                       shortcuts.SECTION: shortcuts.default_shortcuts()}
+                       shortcuts.SECTION: shortcuts.default_shortcuts(),
+                       'DCC': {'dcc_enabled': 'true', 'dcc_download_folder': '', 'dcc_max_file_mb': '2048',
+                               'dcc_allow_private': 'false', 'dcc_auto_resume': 'true', 'dcc_max_transfers': '5',
+                               'dcc_external_ip': '', 'dcc_port_range': '', 'dcc_offer_timeout': '300'}}
 
     def add_new_options(self):
         """Fill gui_config.ini with the newer options it doesn't have yet. Other files are left alone."""
@@ -95,7 +98,17 @@ class RudeConfigGui(QScrollArea):
             'tab_complete_terminator' : ['Tab Autocomplete Terminator', 'string'],
             'turn_logging_on' : ['Turn On Logging', 'bool'],
             'scrollbar_bg' : ['Scrollbar Background', 'color'],
-            'url_color' : ['URL Highlight Color', 'color']
+            'url_color' : ['URL Highlight Color', 'color'],
+
+            'dcc_enabled' : ['Allow DCC (direct file transfers and chats)', 'bool'],
+            'dcc_download_folder' : ['Download Folder (blank: Downloads/RudeChat)', 'string'],
+            'dcc_max_file_mb' : ['Largest File to Accept (MB)', 'string'],
+            'dcc_allow_private' : ['Allow Private Network Addresses', 'bool'],
+            'dcc_auto_resume' : ['Continue Partial Downloads', 'bool'],
+            'dcc_max_transfers' : ['Most Transfers at Once', 'string'],
+            'dcc_external_ip' : ['Your Public IP (blank: use the connection)', 'string'],
+            'dcc_port_range' : ['Listening Ports, e.g. 50000-50100 (blank: any)', 'string'],
+            'dcc_offer_timeout' : ['Seconds to Wait for an Answer', 'string']
         }
         for option, label in shortcuts.LABELS.items():
             self.label_map[option] = [label, 'shortcut']

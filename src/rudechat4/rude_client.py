@@ -12,6 +12,7 @@ from rudechat4.Client.rude_mock import RudeMock
 from rudechat4.Client.rude_pronouns import replace_pronouns
 from rudechat4.Client import rude_sasl
 from rudechat4.Client import rude_ircutil
+from rudechat4.Client.rude_dcc_client import DccClientMixin
 from rudechat4.Util.event_loop import current_loop
 from rudechat4.Util import shortcuts
 from rudechat4.Util.proxy import connect_through_proxy, check_proxy_settings, PROXY_NONE
@@ -61,7 +62,7 @@ class UploadError(Exception):
     """An upload failed. The message is shown to the user."""
 
 
-class RudeChatClient:
+class RudeChatClient(DccClientMixin):
     def __init__(self, server_text_widget, entry_widget, master, gui):
         self.master = master
         self.entry_widget = entry_widget
@@ -259,6 +260,7 @@ class RudeChatClient:
             setattr(self, attribute, value)
         if self.log_on:
             enable_debug_logging()
+        self.init_dcc()
         await self.load_channel_messages()
         self.load_away_users_from_file()
         self.friends.use_server(self.list_file_key())
@@ -420,6 +422,12 @@ class RudeChatClient:
 
                 # Update existing data with new channel messages
                 existing_messages.update(self.channel_messages)
+
+                # A DCC chat (a tab named =nick) can't be reopened, so its lines are not kept in the history file.
+                for server_chats in existing_messages.values():
+                    if isinstance(server_chats, dict):
+                        for name in [name for name in server_chats if name.startswith("=")]:
+                            del server_chats[name]
 
                 # Write to a temp file, then swap it in, so a failed or cancelled save leaves the old file intact
                 async with aiofiles.open(temp_path, 'w') as file:
@@ -1192,8 +1200,11 @@ class RudeChatClient:
         """True for the client's own tabs (``!HELP!``, ``!SEARCH!``, ``!WHOIS!``, ``!MENTIONS!``), which aren't places to send to."""
         return bool(name) and len(name) > 1 and name.startswith('!') and name.endswith('!')
 
-    def sendable_channel(self):
+    def sendable_channel(self, dcc_chat=False):
         """The channel or private chat a typed message or ``/me`` goes to, or None after saying why it can't.
+
+            A DCC chat tab (``=nick``) takes typed text and ``/me`` only, which pass ``dcc_chat=True``.
+            Other commands would send to ``=nick`` as if it were a nickname on the server.
 
             Uses ``command_channel``, so a pop-out sends to its own channel. The client's own tabs are
             refused here, so ``PRIVMSG !SEARCH! ...`` never reaches the server.
@@ -1204,6 +1215,9 @@ class RudeChatClient:
             return None
         if self.is_info_tab(channel):
             self.show_text(f"{channel} is a read-only tab. Select a channel or a private chat to send a message.\n", store=False)
+            return None
+        if channel.startswith("=") and not dcc_chat:
+            self.show_text(f"{channel} is a DCC chat. Only typed lines and /me go there.\n", store=False)
             return None
         return channel
 
@@ -1340,6 +1354,8 @@ class RudeChatClient:
     async def shutdown_connection(self):
         """Stop this client's loops and close its socket. Safe to call more than once."""
         self.loop_running = False
+        if self.dcc is not None:
+            self.dcc.shutdown()
         await self.cancel_client_tasks()
         await self.close_connection()
 
@@ -1760,6 +1776,19 @@ class RudeChatClient:
             target = tokens.params[0]
             message = tokens.params[1]
             smessage = message.strip() # Strip any whitespaces - swee
+
+            # A DCC offer is for the user to answer, not an automatic reply, so it doesn't depend on send_ctcp_response.
+            if (tokens.command == "PRIVMSG" and smessage.startswith('\x01') and smessage.endswith('\x01')
+                    and smessage[1:4].upper() == "DCC" and smessage[4:5] in (" ", "\x01")
+                    and self.is_direct_message(target)):
+                try:
+                    age = (datetime.now().astimezone() - when.astimezone()).total_seconds()
+                except TypeError:
+                    age = 0
+                if age > 600:
+                    return  # An offer a bouncer replays from long ago can't be answered
+                await self.dcc_offer(sender, smessage[5:-1])
+                return
 
             # Detect if this is a CTCP message
             if self.send_ctcp_response:
@@ -3176,6 +3205,8 @@ class RudeChatClient:
         self.show_text(f"Opened DM with {nickname}.\n")
 
     def close_dm(self, nickname):
+        if nickname.startswith("="):
+            self.close_dcc_chat_tab(nickname)  # Closing a DCC chat tab ends the chat
         # Remove the DM from the appropriate lists & dictionaries.
         if nickname in self.joined_channels:
             self.joined_channels.remove(nickname)
@@ -3367,6 +3398,7 @@ class RudeChatClient:
                     self.gui.highlight_who_channels()
                     self.gui.update_channel_label()
             case "query": await self.cmd_query(args, timestamp)
+            case "dcc": await self.cmd_dcc(args)
             case "cq": self.cmd_cq(args)
             case "op" | "deop" | "voice" | "devoice": await self.cmd_status_mode(primary_command, args)
             case "ban" | "unban": await self.cmd_ban(primary_command, args)
@@ -3535,8 +3567,11 @@ class RudeChatClient:
                     eline = self.replace_emojis(line)
                     styled_line = self.green_texter(eline)
 
-                    # Send the styled line as a message
-                    if not await self.send_user_message(f'PRIVMSG {channel} :{styled_line}'):
+                    # Send the styled line as a message, or down the DCC chat for a chat tab
+                    if channel.startswith("="):
+                        if not await self.send_dcc_chat_line(channel, styled_line):
+                            return
+                    elif not await self.send_user_message(f'PRIVMSG {channel} :{styled_line}'):
                         return
 
                     # Get the mode symbol for the current user
@@ -3689,7 +3724,7 @@ class RudeChatClient:
         else:
             processed_input = escaped_input
 
-        channel = self.sendable_channel()
+        channel = self.sendable_channel(dcc_chat=True)
         if channel:
             # Every line is cut to fit the 512 bytes a server relays, not just the first.
             limit = self.text_byte_limit(channel)
@@ -4156,6 +4191,8 @@ class RudeChatClient:
         body = message.strip("\x01")
         command, _, rest = body.partition(" ")
         command = command.upper()
+        if command == "DCC":
+            self.dcc_notice(nick, rest)
         sent = self.ctcp_pings.get(self.casefold(nick)) if command == "PING" else None
         if sent and rest.strip() == sent[0]:
             del self.ctcp_pings[self.casefold(nick)]
@@ -4209,6 +4246,12 @@ class RudeChatClient:
                 "/query <nickname> [message] - Opens a DM with a user, and sends the message if you give one",
                 "/cq <nickname> - Closes a DM with a user",
                 "/msg <nickname> [message] - Sends a private message to a user",
+                "/dcc send <nick> <file> - Offers a file straight to a user (DCC). They must accept it",
+                "/dcc chat <nick> - Starts a direct chat in a =nick tab, or accepts one they offered",
+                "/dcc list - Shows DCC transfers and the offers waiting for you",
+                "/dcc accept [number] - Takes a file or chat offer. /dcc reject [number] declines it",
+                "/dcc cancel <number> - Stops a transfer. /dcc close <nick> ends a chat",
+                "/dcc clear - Removes finished transfers from the list. /dcc folder shows where downloads go",
                 "_________",
             ],
             "User Commands": [
@@ -6428,7 +6471,7 @@ class RudeChatClient:
             await self.append_to_channel_history(selected_channel, line, mode_symbol)
 
     async def cmd_me(self, args):
-        channel = self.sendable_channel()
+        channel = self.sendable_channel(dcc_chat=True)
         if channel is None:
             return
         colored_sender = self.ansi_color_nickname(self.nickname)
@@ -6436,7 +6479,10 @@ class RudeChatClient:
         escaped_input = self.escape_color_codes(action_message)
         formatted_message = f"* {colored_sender} {escaped_input}"
 
-        if not await self.send_user_message(f'PRIVMSG {channel} :\x01ACTION {escaped_input}\x01'):
+        if channel.startswith("="):
+            if not await self.send_dcc_chat_line(channel, escaped_input, action=True):
+                return
+        elif not await self.send_user_message(f'PRIVMSG {channel} :\x01ACTION {escaped_input}\x01'):
             return
 
         await self.register_user_activity()

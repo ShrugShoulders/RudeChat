@@ -56,6 +56,10 @@ class Window(QMainWindow):
         self.colors_save_colors_action = self.colors_menu.addAction("Save Colors")
         self.colors_reset_colors_action = self.colors_menu.addAction("Reset Colors")
 
+        self.dcc_menu = menu_bar.addMenu("DCC")
+        self.dcc_transfers_action = self.dcc_menu.addAction("Transfers...")
+        self.dcc_send_file_action = self.dcc_menu.addAction("Send File...")
+
         self.config_menu = menu_bar.addMenu("Config")
         self.config_edit_servers_action = self.config_menu.addAction("Edit Servers...")
         self.config_edit_gui_action = self.config_menu.addAction("Edit GUI")

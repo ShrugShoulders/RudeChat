@@ -25,6 +25,8 @@ Logic that belongs to an IRC connection but isn't protocol handling.
 | `rude_sasl.py` | SASL mechanisms (PLAIN, EXTERNAL, SCRAM-SHA-1/256/512), `AUTHENTICATE` chunking, SASLprep and mechanism choice. No socket or GUI code. | 11 / 26 |
 | `rude_ircutil.py` | Case folding by `CASEMAPPING`, `353` entry parsing (multi-prefix, userhost-in-names), `server-time` parsing, `STATUSMSG` stripping, text for list timestamps and standard replies, formatting removal, history search and list chunking, and line splitting for the receive loops (`split_line`, `drop_runaway`). No socket or GUI code. | 11 / 11 |
 | `rude_mock.py` | `RudeMock.generate_mock()` returns text in alternating case. Backs `/mock`. | 0 / 3 |
+| `rude_dcc.py` | `DccManager`, the DCC sockets: receiving, sending, resuming and chatting, with `Transfer` records. It knows nothing of the GUI or IRC. See [dcc.md](dcc.md). | 0 / 3 |
+| `rude_dcc_client.py` | `DccClientMixin`, added to `RudeChatClient`: the `/dcc` command, the `=nick` chat tabs and the link to `DccManager`. | 0 / 2 |
 
 ## Components/
 
@@ -52,6 +54,7 @@ Dialogs and secondary windows.
 | `rude_config_gui.py` | `RudeConfigGui`, base class for the config editors | 0 / 7 |
 | `rude_config_server.py` | `RudeConfigServer`, the `.rudeserver` editor. Extends `RudeConfigGui`. | 0 / 4 |
 | `rude_first_run.py` | `FirstRun`, first-launch detection and the setup window | 0 / 10 |
+| `dcc_window.py` | `DccWindow`, the table of every transfer and chat on every server, with Accept, Decline and Cancel | 0 / 1 |
 | `rude_colours.py` | `RudeColours`, the window for viewing, saving and resetting nickname colours | 0 / 12 |
 | `rude_shutdown.py` | `RudeShutdown`, a small window that shows a random goodbye message while the app closes | 0 / 5 |
 | `channel_expand.py` | `ChannelExp`, a window with a channel name input | 0 / 7 |
@@ -69,6 +72,7 @@ Dialogs and secondary windows.
 | `config_values.py` | `checked_color` and `checked_font_size` check colours and font sizes from `gui_config.ini` and fall back to the default with a logged warning. | 2 / 2 |
 | `shortcuts.py` | The shortcut actions and their defaults. `read_shortcuts` reads the `[Shortcuts]` section of `gui_config.ini`, and `problem_with`, `conflicts` and `problems_in` check keys for the editor. `help_lines` builds the Key Bindings part of `/help` from the keys in use. | 7 / 7 |
 | `event_loop.py` | `current_loop` returns the running loop, else the loop set for the thread, else makes and sets one. Python 3.14 no longer creates a loop on demand, so nothing calls `get_event_loop()` directly. | 1 / 1 |
+| `dcc.py` | DCC without sockets: `parse_offer` reads an offer, `safe_filename` and `address_problem` decide what is acceptable, and `DccSettings` reads the `[DCC]` section. See [dcc.md](dcc.md). | 0 / 14 |
 | `proxy.py` | `connect_through_proxy` opens a tunnel through a SOCKS5 or HTTP CONNECT proxy and returns the socket. The proxy resolves the server name. `check_proxy_settings` validates the options. | 4 / 7 |
 | `server_defaults.py` | `default_server_options`, `server_default` and `layered_server_config` read `DefaultConfig/libera.rudeserver`, the single source of `.rudeserver` defaults. | 3 / 3 |
 | `rude_formatter.py` | `RudeFormatter` decodes IRC and ANSI text into Qt format runs, caches the formats and marks URLs and channel names as links (`find_channels`, `JOIN_PREFIX`). `escape_color_codes` and the `IRC_COLORS` table live here. Used by the main window, the pop-outs and the client. | 3 / 5 |

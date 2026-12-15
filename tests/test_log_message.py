@@ -102,7 +102,7 @@ class ActionsAreLogged(unittest.TestCase):
 
     def test_my_own_action_is_logged(self):
         client = make_client()
-        client.sendable_channel = lambda: "#chan"
+        client.sendable_channel = lambda dcc_chat=False: "#chan"
         client.sent = []
 
         async def send_user_message(message):

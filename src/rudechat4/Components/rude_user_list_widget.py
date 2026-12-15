@@ -61,6 +61,8 @@ class RudeUserListWidget(QListWidget):
         unignore_action = QAction("Unignore User", self)
         kick_action = QAction("Kick User", self)
         open_user_data_action = QAction("User Data", self)
+        dcc_send_action = QAction("DCC Send File...", self)
+        dcc_chat_action = QAction("DCC Chat", self)
 
         # Connect actions to methods
         open_user_dm.triggered.connect(self.open_dm_with_user)
@@ -69,6 +71,8 @@ class RudeUserListWidget(QListWidget):
         unignore_action.triggered.connect(self.unignore_user)
         kick_action.triggered.connect(self.kick_user_from_channel)
         open_user_data_action.triggered.connect(self.open_user_data_window)
+        dcc_send_action.triggered.connect(self.dcc_send_file)
+        dcc_chat_action.triggered.connect(self.dcc_chat)
 
         # Add meu actions
         menu.addAction(open_user_dm)
@@ -76,11 +80,25 @@ class RudeUserListWidget(QListWidget):
         menu.addAction(ignore_action)
         menu.addAction(unignore_action)
         menu.addAction(kick_action)
+        menu.addAction(dcc_send_action)
+        menu.addAction(dcc_chat_action)
         if self.pinned_client is None:  # The data window shows the client on screen, so a pop-out has no entry for it
             menu.addAction(open_user_data_action)
 
         # Show menu at cursor position
         menu.exec(self.mapToGlobal(pos))
+
+    def dcc_send_file(self):
+        """Pick a file and offer it to the selected user over DCC."""
+        nickname = self.selected_nickname()
+        if nickname:
+            self.gui.start_dcc_send(nickname, self.irc_client)
+
+    def dcc_chat(self):
+        """Invite the selected user to a DCC chat."""
+        nickname = self.selected_nickname()
+        if nickname:
+            self.irc_client.loop.create_task(self.irc_client.command_parser(f"/dcc chat {nickname}"))
 
     def open_user_data_window(self):
         """Open the user data window for the selected user, once WHO data or a hostmask is known for them."""

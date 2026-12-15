@@ -12,6 +12,7 @@ These docs describe the code in `src/rudechat4`. The README in the repo root cov
 | [irc-protocol.md](irc-protocol.md) | Registration, capabilities, ISUPPORT, handled commands and numerics, WHO and WHOIS, CTCP, reconnects |
 | [message-flow.md](message-flow.md) | A message traced end to end, outgoing and incoming |
 | [state-and-persistence.md](state-and-persistence.md) | In-memory state, background tasks, history limits, what is saved and when |
+| [dcc.md](dcc.md) | DCC file transfers and chats: how to use them, what is refused and why, settings, protocol details |
 | [commands.md](commands.md) | Every slash command the input box accepts |
 | [configuration.md](configuration.md) | Every `.rudeserver` and `gui_config.ini` key, with defaults and where each is read |
 | [text-formatting.md](text-formatting.md) | IRC and ANSI colour codes, decoder, nickname colours, emoji, pronoun filter, cowsay and macros |

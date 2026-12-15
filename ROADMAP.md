@@ -40,4 +40,5 @@
 - [ ] `STARTTLS` and `WEBIRC`
 
 ## File transfer
-- [ ] DCC send, receive and chat
+- [x] DCC send, receive and chat (`/dcc`, plain TCP, active and passive, resume). See [docs/dcc.md](docs/dcc.md)
+- [ ] Secure DCC (`SSEND` and `SCHAT` over TLS)

@@ -10,6 +10,7 @@ A Python IRC client with a PyQt6 GUI, built to be fast, portable, and fun.
 - SASL (PLAIN, EXTERNAL and SCRAM), NickServ and ZNC support.
 - IRCv3 capabilities, including server-time, multi-prefix and userhost-in-names.
 - Pop-out windows, friends list, auto-away and CTCP replies.
+- DCC file transfers and chats, with resume, a transfers window and safe defaults (see [docs/dcc.md](docs/dcc.md)).
 - IRC colors, emoji, ASCII art macros and fortunes.
 - Optional pronoun filter that rewrites gendered pronouns in your messages, per channel.
 

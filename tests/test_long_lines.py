@@ -50,7 +50,7 @@ class Typing(unittest.TestCase):
     def client(self, **settings):
         client = make_client(nickname="rude", replace_pronouns=False, use_emojis=False, **settings)
         client.chunks = []
-        client.sendable_channel = lambda: "#chan"
+        client.sendable_channel = lambda dcc_chat=False: "#chan"
 
         async def register_user_activity():
             pass
