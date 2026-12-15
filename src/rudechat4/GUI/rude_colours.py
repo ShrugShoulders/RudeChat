@@ -191,10 +191,6 @@ class RudeColours(QWidget):
 
             # Update the listbox
             self.update_list()
-            # Try to re-select the edited item
-            try:
-                index = list(self.color_options.keys()).index(new_key)
-                self.nicks_list.setCurrentCell(index, 0)
-            except ValueError:
-                pass
+            # Re-select the edited item. update_list shows every option in dictionary order, and new_key was just added.
+            self.nicks_list.setCurrentCell(list(self.color_options).index(new_key), 0)
             self.reset()

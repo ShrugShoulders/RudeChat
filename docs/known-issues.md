@@ -88,10 +88,7 @@ Found by a second read of the whole of `src/rudechat4`. Rows marked confirmed we
 
 ## Swallowed errors
 
-About 160 `except Exception` blocks cover the code. Most log through `logging.error`, so a failure shows up only in `RudeChat4.log` and never in the chat window. The ones that hide the most:
+About 160 `except Exception` blocks cover the code. Most log through `logging.error`, so a failure shows up only in `RudeChat4.log` and never in the chat window. The main receive loop is the exception: a failing handler is logged with its command, the line and a traceback, and the chat says once per command and connection that it failed. No single block here is known to hide a bug.
 
 | Status | Where | What is wrong | Likely impact |
 | --- | --- | --- | --- |
-| confirmed | [GUI/rude_colours.py:198](../src/rudechat4/GUI/rude_colours.py#L198) | `except ValueError: pass` around re-selecting the edited row in the nickname colour list. | None in practice. It only means the row wasn't found. |
-| confirmed | [rude_client.py:1984](../src/rudechat4/rude_client.py#L1984), [1992](../src/rudechat4/rude_client.py#L1992) | `except (AttributeError, Exception)`. `AttributeError` is already an `Exception`. | Redundant, and a sign the real error was never found. |
-| confirmed | [rude_client.py:3039](../src/rudechat4/rude_client.py#L3039) | The main dispatch wraps every handler in one `except Exception` that logs and moves on. | One bad handler never stops the loop, but errors in a handler are easy to miss. |

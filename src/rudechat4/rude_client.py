@@ -1981,16 +1981,16 @@ class RudeChatClient(DccClientMixin):
                 # Delete identified keys
                 for key in keys_to_delete:
                     del channels[key]
-        except (AttributeError, Exception) as e:
-            logging.error(f'AttributeError or Exception in remove_bang_channels: {e}')
+        except Exception as e:
+            logging.error(f'Error in remove_bang_channels: {e}')
 
     def remove_help_info(self):
         try:
             for server, channels in self.channel_messages.items():
                 if "!HELP!" in channels:
                     del channels["!HELP!"]
-        except (AttributeError, Exception) as e:
-            logging.error(f'AttributeError or Exception in remove_help_info: {e}')
+        except Exception as e:
+            logging.error(f'Error in remove_help_info: {e}')
 
     async def notify_user_of_mention(self, server, channel, sender, message):
         notification_msg = f"<{sender}> {message}"
@@ -3096,7 +3096,18 @@ class RudeChatClient(DccClientMixin):
                                 logging.error(f"Unhandled Line in handle_incoming_message: {line}")
                             self.prtcl_unhandled(tokens, line)
                 except Exception as e:
-                    logging.error(f"Unhandled General Error in message handling: {e}")
+                    self.report_handler_failure(tokens, line, e)
+
+    def report_handler_failure(self, tokens, line, error):
+        """A handler raised. The loop goes on, but the failure is logged with its traceback and the line that caused it.
+
+        The user is told once per command and connection, so one broken handler cannot fill the chat.
+        """
+        command = getattr(tokens, "command", "?")
+        logging.error(f"Handler for {command} failed: {error!r}. Line: {self.hide_secrets(line)}", exc_info=error)
+        if command not in self.handler_failures:
+            self.handler_failures.add(command)
+            self.show_text(f"Could not handle a {command} line from the server ({type(error).__name__}). Details are in the log.\n", store=False)
 
     # SASL numerics outside 400-599 that report a failure.
     _ERROR_NUMERICS = frozenset({"902", "904", "905", "906"})
@@ -4909,6 +4920,7 @@ class RudeChatClient(DccClientMixin):
 
     def cap_reset(self):
         """Forget what the last connection negotiated. Called for every new connection."""
+        self.handler_failures = set()  # Commands whose handler failed on this connection, so the user hears of each once.
         self.server_caps = {}      # Capability name -> value, as the server listed it.
         self.enabled_caps = set()  # Capabilities the server acknowledged.
         self.isupport = {}         # Every ISUPPORT token: name -> value.
