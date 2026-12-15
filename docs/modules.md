@@ -22,7 +22,7 @@ Logic that belongs to an IRC connection but isn't protocol handling.
 | `rude_auto_away.py` | `AutoAway` tracks the last message time and reports when the `auto_away_minutes` threshold passes. | 0 / 7 |
 | `rude_friends.py` | `RudeFriends` loads and saves `friend_list.txt` and tracks which friends are online. | 6 / 8 |
 | `rude_pronouns.py` | `replace_pronouns(text, channel=None)` rewrites gendered pronouns to neutral wording. Used when `replace_pronouns` is on. | 0 / 7 |
-| `rude_sasl.py` | SASL mechanisms (PLAIN, EXTERNAL, SCRAM-SHA-1/256/512), `AUTHENTICATE` chunking, SASLprep and mechanism choice. No socket or GUI code. | 11 / 26 |
+| `rude_sasl.py` | SASL mechanisms (PLAIN, EXTERNAL, ECDSA-NIST256P-CHALLENGE, SCRAM-SHA-1/256/512) and the ECDSA key helpers, `AUTHENTICATE` chunking, SASLprep and mechanism choice. No socket or GUI code. | 11 / 26 |
 | `rude_ircutil.py` | Case folding by `CASEMAPPING`, `353` entry parsing (multi-prefix, userhost-in-names), `server-time` parsing, `STATUSMSG` stripping, text for list timestamps and standard replies, formatting removal, history search and list chunking, and line splitting for the receive loops (`split_line`, `drop_runaway`). No socket or GUI code. | 11 / 11 |
 | `rude_mock.py` | `RudeMock.generate_mock()` returns text in alternating case. Backs `/mock`. | 0 / 3 |
 | `rude_dcc.py` | `DccManager`, the DCC sockets: receiving, sending, resuming and chatting, with `Transfer` records. It knows nothing of the GUI or IRC. See [dcc.md](dcc.md). | 0 / 3 |

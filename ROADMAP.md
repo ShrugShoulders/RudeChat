@@ -37,7 +37,7 @@
 
 ## Connection
 - [x] SOCKS5 and HTTP CONNECT proxy support, for Tor, `.onion` servers and locked-down networks
-- [ ] SASL `ECDSA-NIST256P-CHALLENGE`
+- [x] SASL `ECDSA-NIST256P-CHALLENGE`
 - [ ] `STARTTLS` and `WEBIRC`
 
 ## File transfer

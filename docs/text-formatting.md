@@ -194,9 +194,9 @@ Channel names are linked the same way. `find_channels` looks for a channel prefi
 
 **What it changes.** `handle_user_input` calls `replace_pronouns(text, current_channel)` once per line you send (`rude_client.py:2853`). It leaves incoming text alone. Parts of the text that look like `http://` or `https://` links are left untouched. The rules run in this order, and each one keeps the original capitalisation (all caps, first letter capital, or lower case):
 
-1. `his` or `her` followed by a relation word (`husband`, `wife`, `son`, `daughter`, `brother`, `sister`, `boyfriend`, `girlfriend`) becomes `their` plus a neutral word (`spouse`, `child`, `sibling`, `partner`).
+1. `his` or `her` followed by a relation word (`husband`, `wife`, `son`, `daughter`, `brother`, `sister`, `boyfriend`, `girlfriend`) becomes `their` plus a neutral word (`spouse`, `child`, `sibling`, `partner`). Each word keeps its own capitalisation, so `His Wife` becomes `Their Spouse`.
 2. `he's` or `she's` before `been`, `got`, `had`, `gone`, `done`, `made`, `seen` or `never` becomes `they've`.
-3. `he` or `she` followed by a verb becomes `they` plus the plural verb. It handles irregular verbs (`is` to `are`, `has` to `have`, `does` to `do`, `goes` to `go` and the contracted negatives) and common `-s`, `-es` and `-ies` endings. A list of words that only look like verbs (`always`, `unless` and similar) is left alone, and it skips one adverb in between.
+3. `he` or `she` followed by a verb becomes `they` plus the plural verb. It handles irregular verbs (`is` to `are`, `has` to `have`, `does` to `do`, `goes` to `go` and the contracted negatives) and common `-s`, `-es` and `-ies` endings (`tries` to `try`, but `dies` to `die`, `pushes` to `push` and `sizes` to `size`). A list of words that only look like verbs (`always`, `unless` and similar) is left alone, and it skips one adverb in between.
 4. `her` is treated as an object (becomes `them`) when it's followed by punctuation, the end of the text, or a short list of linking words such as `to`, `for` and `with`. Otherwise it's a possessive and becomes `their`.
 5. Simple swaps: `he's`/`she's` to `they're`, `he'll`/`she'll` to `they'll`, `he'd`/`she'd` to `they'd`, `himself`/`herself` to `themself`, `hers` to `theirs`, `him` to `them`, `his` to `their`, `he`/`she` to `they`, and `guys`/`gals`/`lads`/`lasses` to `folks`.
 

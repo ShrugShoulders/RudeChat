@@ -34,6 +34,7 @@
             # The versions in pyproject.toml are lower bounds. nixpkgs pins its own.
             dependencies = with python; [
               aiofiles
+              cryptography
               emoji
               irctokens
               pyqt6
@@ -81,7 +82,7 @@
         default = pkgs.mkShell {
           packages = [
             (pkgs.python313.withPackages (ps: with ps; [
-              aiofiles emoji irctokens pyqt6 pyspellchecker pytz regex requests tzlocal
+              aiofiles cryptography emoji irctokens pyqt6 pyspellchecker pytz regex requests tzlocal
             ]))
           ];
           shellHook = ''

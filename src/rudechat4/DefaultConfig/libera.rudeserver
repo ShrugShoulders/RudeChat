@@ -15,6 +15,7 @@ sasl_password = password
 sasl_mechanism = auto
 sasl_cert = 
 sasl_key = 
+sasl_ecdsa_key = 
 use_irc_colors = True
 mention_note_color = #ff0000
 activity_note_color = #008000

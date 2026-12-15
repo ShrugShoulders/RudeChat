@@ -158,6 +158,7 @@ class RudeChatClient(DccClientMixin):
         ('sasl_mechanism', 'sasl_mechanism', 'str', 'auto'),
         ('sasl_cert', 'sasl_cert', 'str', ''),
         ('sasl_key', 'sasl_key', 'str', ''),
+        ('sasl_ecdsa_key', 'sasl_ecdsa_key', 'str', ''),
         ('server_name', 'server_name', 'str', None),
         ('znc_connection', 'znc_connection', 'bool', _MISSING),
         ('znc_password', 'znc_password', 'str', None),
@@ -3464,6 +3465,7 @@ class RudeChatClient(DccClientMixin):
             case "ban" | "unban": await self.cmd_ban(primary_command, args)
             case "kickban": await self.cmd_kickban(args)
             case "oper": await self.cmd_oper(user_input)
+            case "saslkey": self.cmd_saslkey(args)
             case "knock": await self.cmd_knock(user_input)
             case "motd" | "lusers" | "admin" | "info" | "version" | "stats": await self.cmd_server_query(primary_command, args)
             case "search": self.cmd_search(user_input)
@@ -4370,6 +4372,7 @@ class RudeChatClient(DccClientMixin):
                 "/lusers - Shows how many users and servers the network has",
                 "/stats <letter> [server] - Asks the server for statistics, for example /stats u for its uptime",
                 "/oper <name> <password> - Logs in as an IRC operator",
+                "/saslkey [new <file>] - Shows the public key for SASL ECDSA-NIST256P-CHALLENGE, or makes a new key file",
                 "/quote <IRC command> - Sends raw IRC message to the server",
                 "/CTCP <nickname> <command> - Sends a CTCP request",
                 "/mode [channel] [+|-]<flags> [parameters...] - Sets modes, for example /mode #channel +o nickname or /mode +ov nick1 nick2. /mode [channel] alone shows the current modes",
@@ -4987,6 +4990,7 @@ class RudeChatClient(DccClientMixin):
         self.sasl_started = False
         self.sasl_stop = False          # A local error ended the exchange. Do not try another mechanism.
         self.sasl_gave_up = False       # No mechanism could be started.
+        self.sasl_ecdsa_private = None  # The loaded ECDSA key, when sasl_ecdsa_key names one that loads.
 
     def load_sasl_client_cert(self, context):
         """Present the SASL client certificate during the TLS handshake, when one is configured."""
@@ -5003,6 +5007,18 @@ class RudeChatClient(DccClientMixin):
         except (OSError, ssl.SSLError, ValueError) as e:
             self.show_text(f"Could not load the SASL client certificate ({type(e).__name__}). It must be a PEM file without a passphrase.\n")
             logging.error(f"Could not load the SASL client certificate: {type(e).__name__}")
+
+    def load_sasl_ecdsa_key(self):
+        """Read the ECDSA key named by ``sasl_ecdsa_key``. Says why in the chat when it can't be used."""
+        self.sasl_ecdsa_private = None
+        path = (self.sasl_ecdsa_key or '').strip()
+        if not path:
+            return
+        try:
+            self.sasl_ecdsa_private = rude_sasl.load_ecdsa_key(os.path.expanduser(path))
+        except rude_sasl.SaslError as e:
+            self.show_text(f"Could not use the SASL ECDSA key: {e}\n")
+            logging.error(f"{self.server_name}: Could not use the SASL ECDSA key: {e}")
 
     def sasl_read_cap_list(self, text):
         """Remember the mechanisms a ``sasl=`` capability value lists."""
@@ -5025,10 +5041,12 @@ class RudeChatClient(DccClientMixin):
         if self.sasl_started:
             return
         self.sasl_started = True
+        self.load_sasl_ecdsa_key()
         names, reason = rude_sasl.build_candidates(
             self.sasl_mechanism, self.sasl_server_mechs,
             have_cert=self.sasl_cert_loaded,
-            have_password=bool(self.sasl_username and self.sasl_password))
+            have_password=bool(self.sasl_username and self.sasl_password),
+            have_ecdsa_key=self.sasl_ecdsa_private is not None and bool(self.sasl_username))
         if not names:
             logging.warning(f"{self.server_name}: SASL was not started: {reason}")
             await self.sasl_give_up()
@@ -5042,7 +5060,8 @@ class RudeChatClient(DccClientMixin):
         while self.sasl_candidates:
             name = self.sasl_candidates.pop(0)
             try:
-                mech = rude_sasl.create_mechanism(name, self.sasl_username or '', self.sasl_password or '')
+                mech = rude_sasl.create_mechanism(name, self.sasl_username or '', self.sasl_password or '',
+                                                  ecdsa_key=self.sasl_ecdsa_private)
             except rude_sasl.SaslError as e:
                 logging.warning(f"{self.server_name}: SASL {name} skipped: {e}")
                 continue
@@ -6566,6 +6585,42 @@ class RudeChatClient(DccClientMixin):
         self.expect_reply("oper")
         await self.send_message(f"OPER {parts[1]} {parts[2]}")
         self.show_text(f"Sent OPER request as {parts[1]}\n")
+
+    def cmd_saslkey(self, args):
+        """/saslkey shows the public key of the configured ECDSA key. /saslkey new <file> makes a key file."""
+        try:
+            if len(args) >= 2 and args[1].lower() == "new":
+                if len(args) != 3:
+                    self.show_text("Usage: /saslkey new <file>\n")
+                    return
+                path = os.path.expanduser(args[2])
+                pem = rude_sasl.new_ecdsa_key_pem()
+                try:
+                    # O_EXCL: never overwrite a key that is already there. 0600: only you can read it.
+                    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                except FileExistsError:
+                    self.show_text(f"{path} already exists. Pick another file name.\n")
+                    return
+                except OSError as e:
+                    self.show_text(f"Could not create {path}: {e.strerror or type(e).__name__}\n")
+                    return
+                with os.fdopen(descriptor, "w", encoding="ascii") as f:
+                    f.write(pem)
+                key = rude_sasl.load_ecdsa_key(path)
+                self.show_text(f"Made a new ECDSA key in {path}. Set it as the SASL ECDSA key file for {self.server_name}.\n")
+            elif len(args) == 1:
+                path = (self.sasl_ecdsa_key or "").strip()
+                if not path:
+                    self.show_text("No SASL ECDSA key file is set. Use /saslkey new <file> to make one.\n")
+                    return
+                key = rude_sasl.load_ecdsa_key(os.path.expanduser(path))
+            else:
+                self.show_text("Usage: /saslkey [new <file>]\n")
+                return
+            self.show_text("Register the key with services, while identified:\n"
+                           f"/msg NickServ SET PUBKEY {rude_sasl.ecdsa_public_key_text(key)}\n")
+        except rude_sasl.SaslError as e:
+            self.show_text(f"{e}\n")
 
     async def cmd_knock(self, user_input):
         """/knock <channel> [message]"""

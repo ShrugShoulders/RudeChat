@@ -37,6 +37,7 @@ setup(
     install_requires=[
         'pytz',
         'pyspellchecker',
+        'cryptography',
         'regex',
         'irctokens',
         'aiofiles',

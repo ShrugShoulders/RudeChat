@@ -25,7 +25,7 @@ Before tokenising, the receive loop strips `\x1b[?25h`, `\x1b[?7h`, `\x06` and `
 | --- | --- |
 | `server`, `port`, `ssl_enabled`, `ignore_cert` | Where and how the socket opens |
 | `nickname` | Sent in `NICK` and `USER` (unless ZNC is on) |
-| `sasl_enabled`, `sasl_username`, `sasl_password`, `sasl_mechanism`, `sasl_cert`, `sasl_key` | SASL login. The certificate is presented in the TLS handshake |
+| `sasl_enabled`, `sasl_username`, `sasl_password`, `sasl_mechanism`, `sasl_cert`, `sasl_key`, `sasl_ecdsa_key` | SASL login. The certificate is presented in the TLS handshake |
 | `use_nickserv_auth`, `nickserv_password` | `PRIVMSG NickServ :IDENTIFY ...` after the MOTD |
 | `server_password` | `PASS` line for a server or bouncer that needs one |
 | `znc_connection`, `znc_user`, `znc_password` | `PASS` line, ZNC login name, and ZNC playback handling |
@@ -102,7 +102,7 @@ Set `sasl_enabled` to turn it on. The sequence:
 
 If the server answers `CAP NAK` for `sasl`, the client sets `sasl_enabled` to false and sends `CAP END`.
 
-The mechanisms are PLAIN, EXTERNAL, SCRAM-SHA-1, SCRAM-SHA-256 and SCRAM-SHA-512 (no channel binding). `AUTHENTICATE` payloads, the `PASS` line and the key in a `JOIN` line are replaced with `<hidden>` in the debug log.
+The mechanisms are PLAIN, EXTERNAL, ECDSA-NIST256P-CHALLENGE, SCRAM-SHA-1, SCRAM-SHA-256 and SCRAM-SHA-512 (no channel binding). ECDSA-NIST256P-CHALLENGE sends the account name, receives a 32 byte challenge and returns the DER ECDSA signature of those bytes used as the digest. `AUTHENTICATE` payloads, the `PASS` line and the key in a `JOIN` line are replaced with `<hidden>` in the debug log.
 
 ### NickServ
 

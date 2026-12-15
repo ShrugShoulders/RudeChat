@@ -36,7 +36,10 @@ _IRREGULAR = {'is': 'are', 'was': 'were', 'has': 'have', 'does': 'do', 'goes': '
               "isn't": "aren't", "wasn't": "weren't", "hasn't": "haven't",
               "doesn't": "don't"}
 _NOT_VERBS = {'always', 'sometimes', 'perhaps', 'as', 'this', 'thus', 'us', 'yes',
-              'less', 'across', 'unless', 'towards', 'besides', 'his', 'its'}
+              'less', 'across', 'unless', 'towards', 'besides', 'his', 'its',
+              'afterwards', 'backwards', 'forwards', 'upwards', 'downwards', 'nowadays', 'anyways'}
+# Verbs whose -es is part of the stem, so only the s goes: "he aches" -> "they ache".
+_KEEP_E = {'aches', 'caches'}
 _ADV = r"(?:(?:always|never|usually|often|just|also|still|really|rarely)\s+)?"
 _SUBJ_VERB_RE = re.compile(r"\b(he|she)\s+(" + _ADV + r")([a-z]+(?:'t)?)\b", re.I)
 _HAVE_RE = re.compile(r"\b(he|she)'s(?=\s+(?:been|got|had|gone|done|made|seen|never)\b)", re.I)
@@ -54,8 +57,10 @@ def _conjugate(verb):
     if v in _NOT_VERBS or len(v) < 3 or not v.endswith('s') or v.endswith('ss'):
         return verb
     if v.endswith('ies'):
-        return verb[:-3] + 'y'
-    if re.search(r'(ss|sh|ch|x|z|o)es$', v):
+        # "dies", "lies", "ties" and "vies" lose only the s. Longer ones change: "tries" -> "try".
+        return verb[:-1] if len(v) == 4 else verb[:-3] + 'y'
+    # "pushes" -> "push", "buzzes" -> "buzz". A plain -ze verb only loses the s: "sizes" -> "size".
+    if v not in _KEEP_E and re.search(r'(ss|sh|ch|x|zz|o)es$', v):
         return verb[:-2]
     return verb[:-1]
 
@@ -82,13 +87,18 @@ def _simple(m):
     """Regex callback: swap a single pronoun using the lookup table, keeping its case."""
     return _match_case(m.group(0), _SIMPLE_MAP[m.group(0).lower()])
 
+def _possessive_noun(m):
+    """Regex callback: "His Wife" becomes "Their Spouse". Each word keeps its own capitalisation."""
+    return _match_case(m.group(1), 'their') + m.group(0)[len(m.group(1)):len(m.group(0)) - len(m.group(2))] \
+        + _match_case(m.group(2), _NOUN_SWAPS[m.group(2).lower()])
+
 def _neutralize(text):
     """Apply every pronoun rule to one piece of text, in order.
 
         Order matters: possessive-plus-noun pairs, ``he's/she's`` contractions,
         subject-verb agreement, object ``her``, then the simple word swaps.
     """
-    text = _NOUN_RE.sub(lambda m: 'their ' + _NOUN_SWAPS[m.group(2).lower()], text)
+    text = _NOUN_RE.sub(_possessive_noun, text)
     text = _HAVE_RE.sub(lambda m: _match_case(m.group(1), 'they') + "'ve", text)
     text = _SUBJ_VERB_RE.sub(_subj_verb, text)
     text = _HER_OBJ_RE.sub(lambda m: _match_case(m.group(0), 'them'), text)

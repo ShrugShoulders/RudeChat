@@ -303,7 +303,7 @@ jobs:
     steps:
       - name: Install musl/Alpine build tools & native PyQt6
         run: |
-          apk add --no-cache python3 py3-pip py3-qt6 py3-requests py3-tzlocal py3-regex py3-aiofiles binutils gcc musl-dev python3-dev zlib-dev git bash
+          apk add --no-cache python3 py3-pip py3-qt6 py3-requests py3-cryptography py3-tzlocal py3-regex py3-aiofiles binutils gcc musl-dev python3-dev zlib-dev git bash
 
       - name: Checkout repository
         uses: actions/checkout@v4

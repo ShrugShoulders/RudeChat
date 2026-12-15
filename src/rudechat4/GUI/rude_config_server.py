@@ -11,13 +11,13 @@ from rudechat4.Util.server_defaults import default_server_options
 
 class RudeConfigServer(RudeConfigGui):
     # Fields that start empty when a file has no value, instead of the template's placeholder.
-    BLANK_BY_DEFAULT = ('nickserv_password', 'sasl_username', 'sasl_password', 'sasl_cert', 'sasl_key', 'znc_password', 'znc_user', 'server_password', 'proxy_host', 'proxy_username', 'proxy_password', 'auto_join_channels', 'pronoun_channels')
+    BLANK_BY_DEFAULT = ('nickserv_password', 'sasl_username', 'sasl_password', 'sasl_cert', 'sasl_key', 'sasl_ecdsa_key', 'znc_password', 'znc_user', 'server_password', 'proxy_host', 'proxy_username', 'proxy_password', 'auto_join_channels', 'pronoun_channels')
 
     # Display order. An option in the file that isn't listed here goes in an "Other" group at the end.
     GROUPS = [
         ('Connection', ['server_name', 'server', 'port', 'ssl_enabled', 'ignore_cert', 'server_password', 'nickname', 'auto_connect_to_networks']),
         ('Authentication', ['use_nickserv_auth', 'nickserv_password', 'sasl_enabled', 'sasl_username', 'sasl_password',
-                            'sasl_mechanism', 'sasl_cert', 'sasl_key']),
+                            'sasl_mechanism', 'sasl_cert', 'sasl_key', 'sasl_ecdsa_key']),
         ('Proxy', ['proxy_type', 'proxy_host', 'proxy_port', 'proxy_username', 'proxy_password']),
         ('ZNC', ['znc_connection', 'znc_user', 'znc_password']),
         ('Channels', ['use_auto_join', 'auto_join_channels', 'auto_rejoin', 'auto_join_invite']),
@@ -36,6 +36,7 @@ class RudeConfigServer(RudeConfigGui):
         'sasl_mechanism': 'sasl_enabled',
         'sasl_cert': 'sasl_enabled',
         'sasl_key': 'sasl_enabled',
+        'sasl_ecdsa_key': 'sasl_enabled',
         'znc_user': 'znc_connection',
         'znc_password': 'znc_connection',
         'auto_join_channels': 'use_auto_join',
@@ -77,6 +78,7 @@ class RudeConfigServer(RudeConfigGui):
             'sasl_mechanism': ['SASL Mechanism', 'choice'],
             'sasl_cert': ['SASL Certificate File', 'string'],
             'sasl_key': ['SASL Key File', 'string'],
+            'sasl_ecdsa_key': ['SASL ECDSA Key File', 'string'],
             'use_time_stamp': ['Use Time Stamps?', 'bool'],
             'show_hostmask': ['Show Hostmasks?', 'bool'],
             'show_join_part_quit_nick': ['Show Join/Part/Quit Messages?', 'bool'],

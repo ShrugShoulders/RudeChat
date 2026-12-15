@@ -41,6 +41,7 @@ def make_client(**settings):
     client.sasl_mechanism = "auto"
     client.sasl_cert = ""
     client.sasl_key = ""
+    client.sasl_ecdsa_key = ""
     client.sasl_cert_loaded = False
     client.__dict__.update(settings)
     client.cap_reset()

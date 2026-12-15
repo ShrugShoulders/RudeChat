@@ -27,6 +27,7 @@ dependencies = [
     "emoji",
     "PyQt6",
     "requests",
+    "cryptography",
     "pyobjc-core; sys_platform == 'darwin'",
 ]
 

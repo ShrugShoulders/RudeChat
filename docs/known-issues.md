@@ -84,7 +84,6 @@ Found by a second read of the whole of `src/rudechat4`. Rows marked confirmed we
 
 | Status | Where | What is wrong | Likely impact |
 | --- | --- | --- | --- |
-| confirmed | [Client/rude_pronouns.py:91](../src/rudechat4/Client/rude_pronouns.py#L91), [Client/rude_pronouns.py:56](../src/rudechat4/Client/rude_pronouns.py#L56) | The noun replacement ignores the original case, and the `-ies` and `(...|o)es` rules mangle some verbs. It is applied to outgoing text (`rude_client.py:3409`). | Run against `_neutralize`: "His Wife is here" becomes "their spouse is here" (case lost), "he dies" becomes "they dy", "she lies" becomes "they ly" and "he ties it" becomes "they ty it". The wrong text is what gets sent. |
 
 ## Swallowed errors
 
