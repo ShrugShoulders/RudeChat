@@ -107,6 +107,7 @@ class RudeChatClient:
         self.ASCII_ART_MACROS = {}
         self.tasks = {}
         self.account_cache = {}
+        self.ctcp_pings = {}  # Lower-case nick -> (token we sent, time we sent it), for /ping <nick>.
         self.whois_executed = set()
         self.away_notified = set()
         self.config = ''
@@ -788,7 +789,7 @@ class RudeChatClient:
                                     self.show_text("The server says you are already authenticated.\n")
                                     sasl_authenticated = True
                                     if self.sasl_enabled:
-                                        await self.send_message("CAP END")
+                                        await self.cap_end()
                                 case "908":
                                     self.sasl_update_server_mechs(tokens)
                                 case "902" | "904" | "905" | "906":
@@ -798,7 +799,7 @@ class RudeChatClient:
                                         reason = tokens.params[-1] if len(tokens.params) > 1 else ""
                                         self.show_text(f"SASL authentication failed ({tokens.command}). {reason}\n")
                                         if self.sasl_enabled:
-                                            await self.send_message("CAP END")
+                                            await self.cap_end()
                                 case "001":
                                     self.is_connected = True
                                     # The server may have cut the nick to NICKLEN or changed it, so take the one it welcomed.
@@ -4143,10 +4144,25 @@ class RudeChatClient:
         await self.send_message(f'PING {self.server}')
 
     async def ping_user(self, user):
-        # Initialize ping_start_time to the current time
-        self.ping_start_time = time.time()
+        """CTCP PING a user. The reply is timed by ``handle_ctcp_reply``. ping_start_time belongs to the server's PING."""
+        now = time.time()
+        self.ctcp_pings = {nick: sent for nick, sent in self.ctcp_pings.items() if now - sent[1] < 120}
+        token = f"{now:.3f}"
+        self.ctcp_pings[self.casefold(user)] = (token, now)
+        await self.send_message(f"PRIVMSG {user} :\x01PING {token}\x01")
 
-        await self.send_message(f"PRIVMSG {user} :\x01PING {self.ping_start_time}\x01")
+    def handle_ctcp_reply(self, nick, message):
+        """Show a CTCP reply that came in a NOTICE, and time it if it answers our /ping. Returns the text shown."""
+        body = message.strip("\x01")
+        command, _, rest = body.partition(" ")
+        command = command.upper()
+        sent = self.ctcp_pings.get(self.casefold(nick)) if command == "PING" else None
+        if sent and rest.strip() == sent[0]:
+            del self.ctcp_pings[self.casefold(nick)]
+            text = f"Ping reply from {nick}: {(time.time() - sent[1]) * 1000:.0f}ms\n"
+        else:
+            text = f"CTCP {command} reply from {nick}: {rest}\n" if rest else f"CTCP {command} reply from {nick}\n"
+        return text
 
     def help_categories(self):
         """The /help text, by category. Every command in _run_command needs a line here, and a test checks it."""
@@ -4529,6 +4545,26 @@ class RudeChatClient:
         except Exception as e:
             logging.error(f"Error in bprtcl_topic ({tokens.command}): {e}")
 
+    NO_MODES_TEXT = "No Modes"
+
+    @classmethod
+    def merge_who_modes(cls, current, channel, modes):
+        """Update the User Data "mode" text, "#a(@), #b(+)", with what WHO just said about ``channel``.
+
+        A channel appears once, with its latest status. A user with no status there has no entry, and
+        a user with no status anywhere reads "No Modes".
+        """
+        entries = {}
+        for item in current.split(", "):
+            name, bracket, rest = item.rpartition("(")
+            if bracket and rest.endswith(")") and name:
+                entries[name] = rest[:-1]
+        if modes:
+            entries[channel] = modes
+        else:
+            entries.pop(channel, None)
+        return ", ".join(f"{name}({status})" for name, status in entries.items()) or cls.NO_MODES_TEXT
+
     async def bprtcl_who_replies(self, tokens):
         if self.log_on:
             logging.debug(f"WHO Tokens: {tokens}")
@@ -4555,26 +4591,14 @@ class RudeChatClient:
                     if key not in {"shared-channels", "mode"} and (key not in user_data or user_data[key] != value):
                         user_data[key] = value
 
-                # Update the "mode" field
+                # Update the "mode" field: one entry per channel, replaced when the user's status there changes.
                 if "mode" in new_data and "channel" in new_data:
-                    # Only proceed if the mode is not empty
-                    if new_data["mode"]:
-                        channel_mode = f"{new_data['channel']}({new_data['mode']})"
-
-                        # Initialize "mode" as an empty string if not already present or inconsistently formatted
-                        if "mode" not in user_data or user_data["mode"] == "":
-                            data = f"No Modes"
-                            user_data["mode"] = data
-                        else:
-                            existing_modes = user_data["mode"].split(", ")
-                            # Append only if this channel_mode isn't already present
-                            if channel_mode not in existing_modes:
-                                user_data["mode"] += f", {channel_mode}"
+                    user_data["mode"] = self.merge_who_modes(user_data.get("mode", ""), new_data["channel"], new_data["mode"])
 
             else:
                 # Initialize new user data with "shared-channels" and "mode" as strings
                 new_data["shared-channels"] = new_data.get("channel", "")
-                new_data["mode"] = f"{new_data['channel']}({new_data['mode']})" if "mode" in new_data else ""
+                new_data["mode"] = self.merge_who_modes("", new_data["channel"], new_data["mode"]) if "mode" in new_data else ""
                 self.who_user_data[nickname] = new_data
 
         try:
@@ -4871,7 +4895,7 @@ class RudeChatClient:
         """End negotiation without authenticating, so the server can finish registration."""
         self.sasl_gave_up = True
         self.sasl_mech = None
-        await self.send_message("CAP END")
+        await self.cap_end()
 
     async def sasl_try_next(self, tokens):
         """Handle 902, 904, 905 or 906. Returns True when another mechanism was started.
@@ -5545,6 +5569,13 @@ class RudeChatClient:
             if self.is_ignored(tokens):
                 return False
 
+            if message.startswith("\x01"):
+                # A reply to one of our CTCP requests. Its control characters are not for display.
+                text = self.handle_ctcp_reply(tokens.hostmask.nickname if tokens.hostmask else sender, message)
+                self.show_text(f"\n{text}", store=False)
+                self.add_server_message(text)
+                return False
+
             # A notice to a channel is kept in that channel's history, with any @ or + prefix dropped.
             channel = rude_ircutil.strip_statusmsg(target, self.statusmsg, self.chantypes)
             if self.is_channel(channel):
@@ -6019,7 +6050,7 @@ class RudeChatClient:
         name = f" with {self.sasl_mech.name}" if self.sasl_mech else ""
         self.sasl_mech = None
         logging.info(f"{self.server_name}: SASL authentication successful{name}.")
-        await self.send_message("CAP END")
+        await self.cap_end()
 
     async def m_prtcl_BadChannelName(self, tokens):
         # Extract the channel name and reason from the tokens

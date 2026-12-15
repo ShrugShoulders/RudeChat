@@ -89,9 +89,6 @@ Found by a second read of the whole of `src/rudechat4`. Rows marked confirmed we
 
 | Status | Where | What is wrong | Likely impact |
 | --- | --- | --- | --- |
-| confirmed | [rude_client.py:5445](../src/rudechat4/rude_client.py#L5445), [rude_client.py:4061](../src/rudechat4/rude_client.py#L4061) | A reply to our own CTCP request (`/ctcp`, `/ping <nick>`) arrives as a NOTICE wrapped in `\x01`. `prtcl_NOTICE` doesn't look for it, so the raw control characters are shown (run: `NOTICE bob!u@h rude: \x01PING 1765400000.123\x01`), and `ping_user` never gets a round trip time. The next server `PONG` clears `ping_start_time` and shows an unrelated time. | `/ping <nick>` can't report a latency, and CTCP replies look broken. |
-| suspected | [rude_client.py:783](../src/rudechat4/rude_client.py#L783), [rude_client.py:793](../src/rudechat4/rude_client.py#L793), [rude_client.py:4792](../src/rudechat4/rude_client.py#L4792), [rude_client.py:5072](../src/rudechat4/rude_client.py#L5072), [rude_client.py:5936](../src/rudechat4/rude_client.py#L5936) | The SASL paths (`907`, a failed `902`-`906`, `sasl_give_up`, `prtcl_903`) and the CAP NEW block send `CAP END` directly and never set `cap_end_sent`, so a later ACK or NAK that goes through `cap_end()` sends a second one. | An extra `CAP END` after registration. Most servers ignore it. Low. |
-| confirmed | [rude_client.py:4455](../src/rudechat4/rude_client.py#L4455) | The `mode` field in `who_user_data` only grows. A user with no modes is stored as `#a()`, and a changed status is appended, not replaced (run: WHO answers `H`, `H@`, `H+` for `bob` gave `#a(), #b(@), #a(+)`). | The User Data window shows stale and empty `()` entries. Cosmetic. |
 
 ## GUI and formatting
 

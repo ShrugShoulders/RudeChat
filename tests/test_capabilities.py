@@ -50,6 +50,7 @@ def make_client(**settings):
     client.ctcp_replies = {}
     client.ignore_list = []
     client.account_cache = {}
+    client.ctcp_pings = {}
     client.ctcp_reply_times = []
     client.use_logging = False
     client.user_modes = {}
