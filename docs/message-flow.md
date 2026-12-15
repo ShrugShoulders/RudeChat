@@ -45,7 +45,7 @@ Files and methods named here live in [`rude_gui.py`](../src/rudechat4/rude_gui.p
                                                      then: notify_user_if_mentioned
 ```
 
-The client never reads its own `PRIVMSG` back from the server, because it doesn't request `echo-message` (see [capabilities](irc-protocol.md#capabilities)). Outgoing lines are drawn and stored locally at send time.
+When the server has acknowledged `echo-message` (see [capabilities](irc-protocol.md#capabilities)), it sends our own `PRIVMSG` back, and `show_own_message` draws, stores and logs it. The sending code draws nothing then (`local_echo()` is false). Without the capability, outgoing lines are drawn and stored locally at send time.
 
 ## Outgoing: keyboard to socket
 
@@ -113,7 +113,7 @@ The channel versus DM decision is `channel.startswith(...)` against `chantypes` 
 
 ### 5. `send_message`
 
-[`send_message`](../src/rudechat4/rude_client.py#L688) is the only place the client writes to the socket. It encodes `f'{message}\r\n'` as UTF-8, writes it, and awaits `drain()` with a 10 second timeout. It returns `True` when the line was written and `False` otherwise (no writer, or a socket error, which also prints a notice). Protocol callers ignore the result. Lines the user typed go through `send_user_message`, which on failure shows "Not connected. Message not sent." when there is no writer and sets `user_send_failed`. The callers then skip the chat echo, history save and log entry, and `RudeGui.on_enter_key` puts the typed text back in the entry box. There is still no send queue and no retry. If a multi-line paste fails partway, the lines already sent stay sent and the whole text returns to the box. See [irc-protocol.md](irc-protocol.md#keep-alive-and-timeouts) for what does and doesn't trigger a reconnect.
+[`send_message`](../src/rudechat4/rude_client.py#L688) is the only place the client writes to the socket. It encodes `f'{message}\r\n'` as UTF-8, writes it, and awaits `drain()` with a 10 second timeout. It returns `True` when the line was written and `False` otherwise (no writer, or a socket error, which also prints a notice). Protocol callers ignore the result. Lines the user typed go through `send_user_message`, which on failure shows "Not connected. Message not sent." when there is no writer and sets `user_send_failed`. The callers then skip the chat echo, history save and log entry, and `RudeGui.on_enter_key` puts the typed text back in the entry box. There is still no send queue and no retry. A multi-line paste keeps its line breaks in the box (it grows up to five lines), and `on_enter_key` sends each line on its own. If one fails, the lines already sent stay sent and the failed line and those after it return to the box. See [irc-protocol.md](irc-protocol.md#keep-alive-and-timeouts) for what does and doesn't trigger a reconnect.
 
 ### Pop-out windows
 

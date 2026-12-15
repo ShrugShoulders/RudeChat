@@ -26,8 +26,9 @@
 - [x] Search the chat history
 
 ## IRCv3
-- [ ] `echo-message`, so the server confirms your own messages
-- [ ] `message-tags` and `msgid`, then replies, reactions and typing indicators
+- [x] `echo-message`, so the server confirms your own messages
+- [x] `message-tags` and `msgid` (requested, `msgid` kept per chat)
+- [ ] Replies, reactions and typing indicators, which build on `message-tags`
 - [ ] `batch`, for netsplit grouping and history playback
 - [ ] `chathistory`, for scrollback from the server
 - [x] `MONITOR`, to drive online and offline notices in the friends list

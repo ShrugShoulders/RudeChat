@@ -4,13 +4,14 @@ from rudechat4.shared_imports import *
 from rudechat4.global_variables import *
 from rudechat4.Util.rude_spellcheck import SpellBackend
 from rudechat4.Util.shortcuts import default_shortcuts
+from rudechat4.Client.rude_ircutil import split_input_lines
 
 
 class RudeMessageEntry(QPlainTextEdit):
-    """Single-line input box for chat messages and slash commands.
+    """Input box for chat messages and slash commands.
 
-        It is a ``QPlainTextEdit`` locked to one line, so misspelled words can carry a native
-        spell-check underline. It offers the ``QLineEdit`` methods the rest of the app uses
+        It is a ``QPlainTextEdit`` that shows one line, and grows up to ``MAX_LINES`` when pasted text has
+        line breaks, so misspelled words can carry a native spell-check underline. It offers the ``QLineEdit`` methods the rest of the app uses
         (``text``, ``setText``, ``cursorPosition``, ``returnPressed`` and so on).
 
         Formatting only applies to selected text. The selection is wrapped in the
@@ -18,6 +19,7 @@ class RudeMessageEntry(QPlainTextEdit):
     """
     returnPressed = pyqtSignal()
 
+    MAX_LINES = 5
     SPELL_DELAY_MS = 250
     SPELL_UNDERLINE_COLOR = "#ff4d4d"  # Pure red is dim on a dark background, so this is a lighter, brighter red.
 
@@ -46,6 +48,7 @@ class RudeMessageEntry(QPlainTextEdit):
         self._spell_timer.setInterval(self.SPELL_DELAY_MS)
         self._spell_timer.timeout.connect(self.run_spell_check)
         self.textChanged.connect(self._spell_timer.start)
+        self.textChanged.connect(self._fit_height)
 
         self._format_shortcuts = []
         self.set_format_shortcuts(format_shortcuts)
@@ -57,17 +60,21 @@ class RudeMessageEntry(QPlainTextEdit):
         return self.toPlainText()
 
     @staticmethod
-    def _one_line(text):
-        """Turn line breaks into spaces.
+    def _normal_breaks(text):
+        """Make every line break a plain ``\\n``.
 
             ``str.splitlines`` is not used here: it also splits on 0x1D and 0x1E, which are the
-            IRC italic and strike-through codes, and would turn them into spaces.
+            IRC italic and strike-through codes.
         """
-        return re.sub(r"\r\n|[\r\n\u2028\u2029]", " ", text)
+        return re.sub(r"\r\n|[\r\u2028\u2029]", "\n", text)
+
+    def lines(self):
+        """The text as separate lines to send, one per line break. Blank lines are dropped."""
+        return split_input_lines(self.text())
 
     def setText(self, text):
-        """Replace the line, put the cursor at the end and drop the undo history."""
-        self.setPlainText(self._one_line(text))
+        """Replace the text, put the cursor at the end and drop the undo history."""
+        self.setPlainText(self._normal_breaks(text))
         self.moveCursor(QTextCursor.MoveOperation.End)
 
     # Qt counts UTF-16 code units, so a character outside the BMP (most emoji) is two positions to Qt and one
@@ -99,7 +106,7 @@ class RudeMessageEntry(QPlainTextEdit):
         self.setTextCursor(cursor)
 
     def selectedText(self):
-        return self.textCursor().selectedText()
+        return self._normal_breaks(self.textCursor().selectedText())
 
     def selectionStart(self):
         return self.to_python_index(self.text(), self.textCursor().selectionStart())
@@ -112,8 +119,9 @@ class RudeMessageEntry(QPlainTextEdit):
     # One-line behaviour
 
     def _fit_height(self):
-        """Lock the height to a single line of the current font."""
-        height = (self.fontMetrics().lineSpacing() + 2 * self.document().documentMargin()
+        """Fit the height to the lines in the box, up to ``MAX_LINES``."""
+        shown = max(1, min(self.document().blockCount(), self.MAX_LINES))
+        height = (shown * self.fontMetrics().lineSpacing() + 2 * self.document().documentMargin()
                   + 2 * self.frameWidth() + 4)
         self.setFixedHeight(int(height + 0.5))
 
@@ -130,9 +138,9 @@ class RudeMessageEntry(QPlainTextEdit):
         super().keyPressEvent(event)
 
     def insertFromMimeData(self, source):
-        """Paste text with line breaks turned into spaces."""
+        """Paste text and keep its line breaks, so each line is sent on its own."""
         if source.hasText():
-            self.insertPlainText(self._one_line(source.text()))
+            self.insertPlainText(self._normal_breaks(source.text()))
 
     def wheelEvent(self, event):
         event.ignore()

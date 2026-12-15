@@ -1712,33 +1712,40 @@ class RudeGui(QWidget):
 
     async def on_enter_key(self):
         try:
-            user_input = self.text_field.text()
+            # Pasted text can hold several lines. Each one is sent on its own, like a typed line.
+            lines = self.text_field.lines() or [self.text_field.text()]
 
-            # Save the entered message to entry_history, except a login that holds a password
-            if user_input and not user_input.lower().startswith('/oper '):
-                self.entry_history.append(user_input)
+            # Save each line to entry_history, except a login that holds a password
+            for user_input in lines:
+                if user_input and not user_input.lower().startswith('/oper '):
+                    self.entry_history.append(user_input)
 
-                # Limit the entry_history to the last 10 messages
-                if len(self.entry_history) > 10:
-                    self.entry_history.pop(0)
+                    # Limit the entry_history to the last 10 messages
+                    if len(self.entry_history) > 10:
+                        self.entry_history.pop(0)
 
-                # Reset history_index to the end of entry_history
-                self.history_index = len(self.entry_history)
+                    # Reset history_index to the end of entry_history
+                    self.history_index = len(self.entry_history)
 
             self.text_field.clear()
             self.scroll_on_channel_click()
             client = self.irc_client
-            client.user_send_failed = False
-            await client.command_parser(user_input)
-
-            # A line that never reached the server goes back in the box so it can be sent again.
-            if client.user_send_failed and user_input:
+            for number, user_input in enumerate(lines):
                 client.user_send_failed = False
-                if not self.text_field.text():
-                    self.text_field.setText(user_input)
-                if self.entry_history and self.entry_history[-1] == user_input:
-                    self.entry_history.pop()
-                    self.history_index = len(self.entry_history)
+                await client.command_parser(user_input)
+
+                # A line that never reached the server goes back in the box, with the lines after it,
+                # so it can be sent again.
+                if client.user_send_failed and user_input:
+                    client.user_send_failed = False
+                    if not self.text_field.text():
+                        self.text_field.setText("\n".join(lines[number:]))
+                    if self.entry_history and self.entry_history[-1] == lines[-1]:
+                        for _ in lines[number:]:
+                            if self.entry_history:
+                                self.entry_history.pop()
+                        self.history_index = len(self.entry_history)
+                    break
         except Exception as e:
             logging.error(f"Error in on_enter_key: {e}")
 

@@ -345,9 +345,24 @@ class RudePopout(QObject):
         escaped_input = escape_color_codes(action_message)
         formatted_message = f"* {nickname} {escaped_input}"
         self.send_message(f"\x01ACTION {escaped_input}\x01")
-        self.insert_text(f"{timestamp} {formatted_message}")
+        if not self.irc_client.echo_message_active():  # With echo-message the server sends the line back.
+            self.insert_text(f"{timestamp} {formatted_message}")
 
     def insert_and_send_message(self):
+        """Send what is in the box. Pasted text with line breaks goes out one line at a time."""
+        lines = self.input.lines()
+        if len(lines) > 1:
+            self.input.clear()
+            for number, line in enumerate(lines):
+                self.input.setText(line)
+                self.send_one_line()
+                if self.input.text():  # Not sent (not connected): keep it and the lines after it.
+                    self.input.setText("\n".join(lines[number:]))
+                    break
+            return
+        self.send_one_line()
+
+    def send_one_line(self):
         try:
             text = self.input.text().strip()
             if not text:

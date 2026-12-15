@@ -1037,6 +1037,11 @@ class RudeChatClient(DccClientMixin):
             self.show_text("Not connected. Message not sent.\n", store=False)
         return False
 
+    def visible_text(self, target, text):
+        """``text`` for the screen, or ``<hidden>`` when it goes to services or a ZNC module, where a password is typed."""
+        line = f"PRIVMSG {target} :{text}"
+        return text if self.hide_secrets(line) == line else "<hidden>"
+
     def is_valid_channel(self, channel):
         return any(channel.startswith(prefix) for prefix in self.chantypes)
 
@@ -2428,6 +2433,58 @@ class RudeChatClient(DccClientMixin):
         except Exception as e:
             logging.error(f"Error in pip_to_pop_out: {e}")
 
+    async def show_own_message(self, target, text, when=None, action=False):
+        """Show, store and log a line we sent, as the server echoed it back (``echo-message``).
+
+        This is the one place that draws our own lines when the server echoes them. It does not highlight
+        the tab or count the line as a mention, since we wrote it.
+        """
+        when = when or datetime.now()
+        timestamp = when.strftime('[%H:%M:%S] ') if self.use_time_stamp else ""
+        if not self.is_channel(target):
+            target = self.dm_name(target)
+            if not self.is_info_tab(target):
+                await self.ensure_dm_tab(target)
+        colored_sender = self.ansi_color_nickname(self.nickname)
+        colored_text = self.color_message_mentions(target, text)
+        if action:
+            line = f"{timestamp}* {colored_sender} {colored_text}"
+        else:
+            user_mode = self.get_user_mode(self.nickname, target)
+            mode_symbol = self.get_mode_symbol(user_mode) if user_mode else ''
+            line = f"{timestamp}<{mode_symbol}{colored_sender}> {colored_text}"
+
+        self.history_for(target).append(line + "\n")
+        self.log_message(self.server_name, target, self.nickname, text, is_sent=True, is_action=action, when=when)
+
+        window = self.pop_out_window(target)
+        if window is not None:
+            window.insert_text(line)
+        elif target == self.current_channel and self.is_displayed():
+            self.show_text(line + "\n", store=False)
+        if not self.is_channel(target):
+            await self._away_user_helper(target)
+
+    async def handle_echoed_privmsg(self, tokens, when):
+        """Our own PRIVMSG, sent back by the server. Nothing the server echoes is treated as incoming."""
+        target = rude_ircutil.strip_statusmsg(tokens.params[0], self.statusmsg, self.chantypes)
+        message = tokens.params[1]
+        self.note_msgid(target, tokens)
+
+        # A line to services or a ZNC module may hold a password. It is never drawn, as with the debug log.
+        if self.hide_secrets(f"PRIVMSG {tokens.params[0]} :{message}") != f"PRIVMSG {tokens.params[0]} :{message}":
+            return
+
+        action = False
+        if message.startswith("\x01"):
+            if message[1:7].upper() != "ACTION":
+                return  # A CTCP request we sent, such as /ctcp bob VERSION. Its reply is shown when it comes.
+            message = message[7:].rstrip("\x01").lstrip(" ")
+            action = True
+        else:
+            message = self.green_texter(self.replace_emojis(message))
+        await self.show_own_message(target, message, when=when, action=action)
+
     async def handle_channel_message(self, sender, target, message, timestamp, mode_symbol, znc_privmsg, when=None):
         if znc_privmsg:
             try:
@@ -3043,7 +3100,7 @@ class RudeChatClient(DccClientMixin):
                         case "KILL" | "WALLOPS" | "263" | "307" | "324" | "328" | "329" | "341" | "378" | "379" | "396" | "403" | "404" | "432" | "442" | "443" | "464" | "472" | "482" | "487" | "716" | "900": await self.bprtcl_to_server(tokens)
                         case "301" | "310" | "311" | "312" | "313" | "317" | "318" | "319" | "320" | "330" | "335" | "338" | "275" | "276" | "671": await self.bprtcl_whois_replies(tokens)
                         case "FAIL" | "WARN" | "NOTE": self.prtcl_standard_reply(tokens)
-                        case "TAGMSG" | "BATCH": pass  # Only sent after message-tags or batch is enabled, which the client does not do.
+                        case "TAGMSG" | "BATCH": pass  # Tag-only messages (such as typing notices) and batches are not shown.
                         case "315" | "352" | "354": await self.bprtcl_who_replies(tokens)
                         case "ACCOUNT": self.prtcl_ACCOUNT(tokens)
                         case "AWAY": self.prtcl_AWAY(tokens)
@@ -3501,10 +3558,14 @@ class RudeChatClient(DccClientMixin):
                     message = rude_ircutil.text_after(args, 2)
                     if not await self.send_user_message(f"PRIVMSG {nickname} :{message}"):
                         return
-                    self.query_msg_handler(nickname, message, timestamp)
+                    if self.local_echo():
+                        self.query_msg_handler(nickname, message, timestamp)
                     if nickname not in self.joined_channels:
                         self.open_dm(nickname)
-                    self.show_text(f'{self.nickname} \x0312(→)\x0F {nickname}: {message}\n')
+                    if self.local_echo() or self.casefold(nickname) != self.casefold(self.current_channel or ""):
+                        # Under echo-message the private chat shows the line, and a password never goes on screen.
+                        shown = message if self.local_echo() else self.visible_text(nickname, message)
+                        self.show_text(f'{self.nickname} \x0312(→)\x0F {nickname}: {shown}\n')
             case "ctcp":
                 if len(args) < 3:
                     self.show_text(f"Error: Please provide a nickname and CTCP command.\n")
@@ -3636,25 +3697,26 @@ class RudeChatClient(DccClientMixin):
                     elif not await self.send_user_message(f'PRIVMSG {channel} :{styled_line}'):
                         return
 
-                    # Get the mode symbol for the current user
-                    user_mode = self.get_user_mode(self.nickname, channel)
-                    mode_symbol = self.get_mode_symbol(user_mode) if user_mode else ''
-                    styled_line = self.color_message_mentions(channel, styled_line)
+                    if self.local_echo() or channel.startswith("="):  # A DCC chat is not IRC, so nothing echoes it.
+                        # Get the mode symbol for the current user
+                        user_mode = self.get_user_mode(self.nickname, channel)
+                        mode_symbol = self.get_mode_symbol(user_mode) if user_mode else ''
+                        styled_line = self.color_message_mentions(channel, styled_line)
 
-                    # Insert the message into the text widget
-                    if self.use_time_stamp:
-                        if self.echoes_here(channel):
-                            self.show_text(f"{timestamp}<{mode_symbol}{colored_sender}> {styled_line}\n", store=False)
-                    else:
-                        if self.echoes_here(channel):
-                            self.show_text(f"<{mode_symbol}{colored_sender}> {styled_line}\n", store=False)
+                        # Insert the message into the text widget
+                        if self.use_time_stamp:
+                            if self.echoes_here(channel):
+                                self.show_text(f"{timestamp}<{mode_symbol}{colored_sender}> {styled_line}\n", store=False)
+                        else:
+                            if self.echoes_here(channel):
+                                self.show_text(f"<{mode_symbol}{colored_sender}> {styled_line}\n", store=False)
 
-                    # Check if it's a DM or channel
-                    if any(channel.startswith(prefix) for prefix in self.chantypes):  # It's a channel
-                        self.user_input_channel_message(styled_line, timestamp, mode_symbol, channel)
-                    else:  # It's a DM
-                        self.user_input_dm_message(styled_line, timestamp, channel)
-                        await self._away_user_helper(channel)
+                        # Check if it's a DM or channel
+                        if any(channel.startswith(prefix) for prefix in self.chantypes):  # It's a channel
+                            self.user_input_channel_message(styled_line, timestamp, mode_symbol, channel)
+                        else:  # It's a DM
+                            self.user_input_dm_message(styled_line, timestamp, channel)
+                            await self._away_user_helper(channel)
 
                     # If there's only one item in the list, don't wait
                     if len(message_chunks) == 1 and len(lines) == 1:
@@ -3791,7 +3853,7 @@ class RudeChatClient(DccClientMixin):
             # Every line is cut to fit the 512 bytes a server relays, not just the first.
             limit = self.text_byte_limit(channel)
             message_chunks = []
-            for line in processed_input.splitlines():
+            for line in rude_ircutil.split_input_lines(processed_input):
                 if line:
                     message_chunks.extend(rude_ircutil.split_by_bytes(self.replace_emojis(line), limit))
             if not message_chunks:
@@ -3824,11 +3886,12 @@ class RudeChatClient(DccClientMixin):
                     if not await self.send_user_message(f'PRIVMSG {channel} :{formatted_message}'):
                         return
                     await asyncio.sleep(0.4)
-                    if self.use_time_stamp:
-                        window.insert_text(f"{timestamp} <{mode_symbol}{self.nickname}> {formatted_message.strip("\n")}")
-                    else:
-                        window.insert_text(f"<{mode_symbol}{self.nickname}> {formatted_message.strip("\n")}")
-                    await self.append_to_channel_history(channel, line, mode_symbol)
+                    if self.local_echo():
+                        if self.use_time_stamp:
+                            window.insert_text(f"{timestamp} <{mode_symbol}{self.nickname}> {formatted_message.strip("\n")}")
+                        else:
+                            window.insert_text(f"<{mode_symbol}{self.nickname}> {formatted_message.strip("\n")}")
+                        await self.append_to_channel_history(channel, line, mode_symbol)
             else:
                 window.insert_text(f"Unknown ASCII art macro: {macro_name}. Type '/mac' to see available macros.")
 
@@ -4153,9 +4216,10 @@ class RudeChatClient(DccClientMixin):
             if not await self.send_user_message(f'PRIVMSG {selected_channel} :{line}'):
                 return
             await asyncio.sleep(0.4)
-            await self.append_to_channel_history(selected_channel, line, mode_symbol)
-            if self.echoes_here(selected_channel):
-                self.show_text(formatted_message, store=False)
+            if self.local_echo():
+                await self.append_to_channel_history(selected_channel, line, mode_symbol)
+                if self.echoes_here(selected_channel):
+                    self.show_text(formatted_message, store=False)
 
     async def cowsay_custom_message(self, message, mode_symbol):
         """Wrap a custom message using the cowsay format."""
@@ -4175,9 +4239,10 @@ class RudeChatClient(DccClientMixin):
             if not await self.send_user_message(f'PRIVMSG {selected_channel} :{line}'):
                 return
             await asyncio.sleep(0.4)
-            await self.append_to_channel_history(selected_channel, line, mode_symbol)
-            if self.echoes_here(selected_channel):
-                self.show_text(formatted_message, store=False)
+            if self.local_echo():
+                await self.append_to_channel_history(selected_channel, line, mode_symbol)
+                if self.echoes_here(selected_channel):
+                    self.show_text(formatted_message, store=False)
 
     async def send_ctcp_request(self, target_nick, ctcp_command):
         """Sends a CTCP request to a target."""
@@ -4916,7 +4981,7 @@ class RudeChatClient(DccClientMixin):
 
     # Capabilities worth asking for when the server lists them. away-notify, account-notify,
     # extended-join and sasl are requested separately.
-    CAP_EXTRAS = ('server-time', 'multi-prefix', 'userhost-in-names', 'chghost', 'setname', 'account-tag', 'invite-notify')
+    CAP_EXTRAS = ('server-time', 'multi-prefix', 'userhost-in-names', 'chghost', 'setname', 'account-tag', 'invite-notify', 'message-tags', 'echo-message')
     # Values from ISUPPORT that change how names are compared and how targets are read.
     casemapping = 'rfc1459'
     statusmsg = ''
@@ -4932,6 +4997,7 @@ class RudeChatClient(DccClientMixin):
         self.cap_end_sent = False  # CAP END is sent once per connection, whatever the replies.
         self.monitored = {}        # Nicknames we asked the server to MONITOR on this connection, by folded name.
         self.cap_requested = set() # Capabilities already asked for, so a repeated LS or NEW doesn't ask again.
+        self.last_msgid = {}       # Folded target -> the msgid tag of the last message seen there (message-tags).
         self.rx_decoder = codecs.getincrementaldecoder('utf-8')(errors='ignore')  # Bytes of a character cut by a read boundary wait here.
 
     async def cap_end(self):
@@ -4974,6 +5040,27 @@ class RudeChatClient(DccClientMixin):
 
     def casefold(self, text):
         return rude_ircutil.casefold(text, self.casemapping)
+
+    def echo_message_active(self):
+        """True when the server echoes our own messages back (``echo-message``)."""
+        return 'echo-message' in getattr(self, 'enabled_caps', ())
+
+    def local_echo(self):
+        """True when a line we send must be shown, stored and logged by the sender itself.
+
+        With ``echo-message`` the server sends the line back and ``show_own_message`` does that, so doing it
+        at the sending site as well would show every line twice.
+        """
+        return not self.echo_message_active()
+
+    def is_own_nick(self, nickname):
+        return bool(nickname) and self.casefold(nickname) == self.casefold(self.nickname)
+
+    def note_msgid(self, target, tokens):
+        """Remember the ``msgid`` tag of a message, for ``chathistory`` and replies later."""
+        msgid = tokens.tags.get('msgid') if tokens.tags else None
+        if msgid:
+            self.last_msgid[self.casefold(target)] = msgid
 
     def message_time(self, tokens):
         """When a message was sent: the server-time tag if the server gave one, else now."""
@@ -5844,6 +5931,8 @@ class RudeChatClient(DccClientMixin):
     def prtcl_NOTICE(self, tokens):
         """Handle notices between users and to channels"""
         try:
+            if self.echo_message_active() and tokens.hostmask and self.is_own_nick(tokens.hostmask.nickname):
+                return False  # Our own NOTICE sent back. /notice already said it was sent.
             sender = tokens.hostmask if tokens.hostmask else "Server"
             target = tokens.params[0]
             message = tokens.params[1]
@@ -6009,7 +6098,12 @@ class RudeChatClient(DccClientMixin):
 
     async def prtcl_PRIVMSG(self, tokens, znc_privmsg=False):
             """Handle private messages between users, and messages to channels"""
-            
+
+            # The server sends our own line back after echo-message. It goes to show_own_message.
+            if self.echo_message_active() and tokens.hostmask and self.is_own_nick(tokens.hostmask.nickname):
+                await self.handle_echoed_privmsg(tokens, self.message_time(tokens))
+                return
+
             if self.is_ignored(tokens):
                 return
 
@@ -6019,6 +6113,7 @@ class RudeChatClient(DccClientMixin):
             self.note_hostmask(sender, tokens.hostmask.username, tokens.hostmask.hostname)
             target = rude_ircutil.strip_statusmsg(tokens.params[0], self.statusmsg, self.chantypes)
             message = tokens.params[1]
+            self.note_msgid(sender if self.is_direct_message(target) else target, tokens)
 
             user_mode = self.get_user_mode(sender, target)
             mode_symbol = self.get_mode_symbol(user_mode) if user_mode else ''
@@ -6400,9 +6495,10 @@ class RudeChatClient(DccClientMixin):
                     mode_symbol = self.get_mode_symbol(user_mode) if user_mode else ''
                     if not await self.send_user_message(f"PRIVMSG {channel} :{message}"):
                         return
-                    await self.append_to_channel_history(channel, message, mode_symbol, is_action=False)
+                    if self.local_echo():
+                        await self.append_to_channel_history(channel, message, mode_symbol, is_action=False)
                     self.show_text(f"Message Sent To: {channel}\n")
-                    if channel == self.current_channel:
+                    if self.local_echo() and channel == self.current_channel:
                         self.show_text(f"{timestamp} <{mode_symbol}{colored_sender}> {message}\n", store=False)
 
                 else:
@@ -6474,9 +6570,10 @@ class RudeChatClient(DccClientMixin):
             if not await self.send_user_message(f'PRIVMSG {selected_channel} :{line}'):
                 return
             await asyncio.sleep(0.4)
-            await self.append_to_channel_history(selected_channel, line, mode_symbol)
-            if self.echoes_here(selected_channel):
-                self.show_text(formatted_message, store=False)
+            if self.local_echo():
+                await self.append_to_channel_history(selected_channel, line, mode_symbol)
+                if self.echoes_here(selected_channel):
+                    self.show_text(formatted_message, store=False)
 
     async def cmd_invite(self, args):
         if len(args) < 3:
@@ -6746,13 +6843,14 @@ class RudeChatClient(DccClientMixin):
             if not await self.send_user_message(f'PRIVMSG {selected_channel} :{formatted_message}'):
                 return
             await asyncio.sleep(0.4)
-            if self.echoes_here(selected_channel):
-                if self.use_time_stamp:
-                    self.show_text(f"{current_time}<{mode_symbol}{colored_sender}> {formatted_message}", store=False)
-                else:
-                    self.show_text(f"<{mode_symbol}{colored_sender}> {formatted_message}", store=False)
+            if self.local_echo():
+                if self.echoes_here(selected_channel):
+                    if self.use_time_stamp:
+                        self.show_text(f"{current_time}<{mode_symbol}{colored_sender}> {formatted_message}", store=False)
+                    else:
+                        self.show_text(f"<{mode_symbol}{colored_sender}> {formatted_message}", store=False)
 
-            await self.append_to_channel_history(selected_channel, line, mode_symbol)
+                await self.append_to_channel_history(selected_channel, line, mode_symbol)
 
     async def cmd_me(self, args):
         channel = self.sendable_channel(dcc_chat=True)
@@ -6770,6 +6868,8 @@ class RudeChatClient(DccClientMixin):
             return
 
         await self.register_user_activity()
+        if not self.local_echo() and not channel.startswith("="):
+            return  # The server sends the line back, and show_own_message draws it.
         self.log_message(self.server_name, channel, self.nickname, escaped_input, is_sent=True, is_action=True)
 
         timestamp = datetime.now().strftime('[%H:%M:%S] ')
@@ -6832,9 +6932,9 @@ class RudeChatClient(DccClientMixin):
 
             if not await self.send_user_message(f"PRIVMSG {channel} :{mock_em}"):
                 return
-            await self.append_to_channel_history(channel, mock_em, mode_symbol, is_action=False)
-
-            self.show_text(f"{timestamp} <{mode_symbol}{colored_sender}> {mock_em}\n")
+            if self.local_echo():
+                await self.append_to_channel_history(channel, mock_em, mode_symbol, is_action=False)
+                self.show_text(f"{timestamp} <{mode_symbol}{colored_sender}> {mock_em}\n")
 
         except Exception as e:
             logging.error(f"Error in mocker: {e}")
@@ -6871,6 +6971,8 @@ class RudeChatClient(DccClientMixin):
         # The text goes out whether or not the chat was open before.
         if message:
             if not await self.send_user_message(f"PRIVMSG {nickname} :{message}"):
+                return
+            if not self.local_echo():
                 return
             self.query_msg_handler(nickname, message, timestamp)
             if self.echoes_here(nickname):

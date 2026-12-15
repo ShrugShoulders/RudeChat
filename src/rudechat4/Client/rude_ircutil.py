@@ -173,6 +173,18 @@ def chunked(items, size):
     return [items[i:i + size] for i in range(0, len(items), size)]
 
 
+_LINE_BREAKS = re.compile(r"\r\n|[\r\n\u2028\u2029]")
+
+
+def split_input_lines(text):
+    """Split typed or pasted text at its line breaks (CRLF, CR, LF) and drop the blank lines.
+
+        ``str.splitlines`` is not used: it also splits on 0x1C to 0x1E, 0x0B, 0x0C and 0x85, and 0x1D and
+        0x1E are the IRC italic and strike-through codes.
+    """
+    return [line for line in _LINE_BREAKS.split(text) if line.strip()]
+
+
 def split_by_bytes(text, limit):
     """Cut ``text`` into pieces of at most ``limit`` UTF-8 bytes, never inside a character.
 
