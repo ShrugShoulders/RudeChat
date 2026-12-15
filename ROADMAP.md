@@ -30,9 +30,10 @@
 - [ ] `message-tags` and `msgid`, then replies, reactions and typing indicators
 - [ ] `batch`, for netsplit grouping and history playback
 - [ ] `chathistory`, for scrollback from the server
-- [ ] `MONITOR`, to drive online and offline notices in the friends list
+- [x] `MONITOR`, to drive online and offline notices in the friends list
 - [ ] `sts`, to upgrade a plain connection to TLS
-- [ ] `invite-notify`, `labeled-response` and `account-tag`
+- [x] `invite-notify` and `account-tag`
+- [ ] `labeled-response`
 
 ## Connection
 - [x] SOCKS5 and HTTP CONNECT proxy support, for Tor, `.onion` servers and locked-down networks

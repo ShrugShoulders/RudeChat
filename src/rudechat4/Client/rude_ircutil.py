@@ -150,6 +150,23 @@ def newest_matches(groups, limit=50):
     return [line for _, line in keyed[-limit:]]
 
 
+def join_within(prefix, items, limit):
+    """Lines that start with ``prefix`` and hold ``items`` joined by commas, each line at most ``limit`` bytes.
+
+    A single item longer than the limit still gets a line of its own.
+    """
+    lines, current = [], []
+    for item in items:
+        candidate = prefix + ",".join(current + [item])
+        if current and len(candidate.encode("utf-8")) > limit:
+            lines.append(prefix + ",".join(current))
+            current = []
+        current.append(item)
+    if current:
+        lines.append(prefix + ",".join(current))
+    return lines
+
+
 def chunked(items, size):
     """Split a list into pieces of at most ``size`` items."""
     size = max(1, size)

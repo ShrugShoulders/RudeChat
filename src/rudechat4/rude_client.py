@@ -700,6 +700,7 @@ class RudeChatClient(DccClientMixin):
             """Auto-join (if enabled), clear away status and reset the chat window."""
             if self.use_auto_join:
                 await self.automatic_join()
+            await self.monitor_start()
             await self.send_message("AWAY")
             self.clear_chat_if_displayed()
             self.show_art_if_displayed()
@@ -2991,6 +2992,7 @@ class RudeChatClient(DccClientMixin):
                     logging.error(f"IndexError in handle_incoming_message: {ie}. Line: '{line}'")
                     continue
                 try:
+                    self.read_account_tag(tokens)
                     match tokens.command:
                         case command if command in self._INFO_REPLIES: self.prtcl_info_reply(tokens)
                         case "ERROR" | "250" | "266" | "305" | "306" | "346" | "347" | "348" | "349" | "367" | "368" | "381" | "391" | "431" | "461" | "477" | "728" | "729": self.bprtcl_to_client(tokens)
@@ -3005,6 +3007,10 @@ class RudeChatClient(DccClientMixin):
                         case "CHGHOST": self.prtcl_CHGHOST(tokens)
                         case "SETNAME": self.prtcl_SETNAME(tokens)
                         case "INVITE": await self.prtcl_INVITE(tokens)
+                        case "730": self.prtcl_monitor_online(tokens)
+                        case "731": self.prtcl_monitor_offline(tokens)
+                        case "732" | "733": pass  # The answer to MONITOR L, which is never asked.
+                        case "734": self.prtcl_monitor_full(tokens)
                         case "JOIN": self.prtcl_JOIN(tokens)
                         case "KICK": await self.prtcl_KICK(tokens)
                         case "MODE": self.prtcl_MODE(tokens)
@@ -3546,7 +3552,7 @@ class RudeChatClient(DccClientMixin):
                     await self.detach_channel(channel)
                 else:
                     self.show_text("You're either not connected to a ZNC or haven't provided a channel.")
-            case "watch": self.cmd_watch(args)
+            case "watch": await self.cmd_watch(args)
             case "broadcast": await self.cmd_broadcast(args)
             case "logs" | "fortunes" | "macros" | "swhois" | "sounds": self.show_file_folder(primary_command)
             case "mock": await self.cmd_mock(args)
@@ -4816,7 +4822,7 @@ class RudeChatClient(DccClientMixin):
 
     # Capabilities worth asking for when the server lists them. away-notify, account-notify,
     # extended-join and sasl are requested separately.
-    CAP_EXTRAS = ('server-time', 'multi-prefix', 'userhost-in-names', 'chghost', 'setname')
+    CAP_EXTRAS = ('server-time', 'multi-prefix', 'userhost-in-names', 'chghost', 'setname', 'account-tag', 'invite-notify')
     # Values from ISUPPORT that change how names are compared and how targets are read.
     casemapping = 'rfc1459'
     statusmsg = ''
@@ -4829,6 +4835,8 @@ class RudeChatClient(DccClientMixin):
         self.casemapping = 'rfc1459'
         self.statusmsg = ''
         self.cap_end_sent = False  # CAP END is sent once per connection, whatever the replies.
+        self.monitored = {}        # Nicknames we asked the server to MONITOR on this connection, by folded name.
+        self.cap_requested = set() # Capabilities already asked for, so a repeated LS or NEW doesn't ask again.
 
     async def cap_end(self):
         """End capability negotiation. The server needs it once, however many ACKs and NAKs arrive."""
@@ -4844,8 +4852,17 @@ class RudeChatClient(DccClientMixin):
             self.server_caps[name.lower()] = value
 
     def cap_extras_wanted(self):
-        """The extra capabilities the server lists and has not acknowledged yet."""
-        return [cap for cap in self.CAP_EXTRAS if cap in self.server_caps and cap not in self.enabled_caps]
+        """The extra capabilities the server lists and we have not asked for yet."""
+        return [cap for cap in self.CAP_EXTRAS
+                if cap in self.server_caps and cap not in self.enabled_caps and cap not in self.cap_requested]
+
+    async def cap_request(self, cap):
+        """Ask for one capability, once per connection. The answer takes a moment, and in that time a
+        second LS or NEW line would otherwise ask again and get a second ACK."""
+        if cap in self.cap_requested:
+            return
+        self.cap_requested.add(cap)
+        await self.send_message(f'CAP REQ :{cap}')
 
     def casefold(self, text):
         return rude_ircutil.casefold(text, self.casemapping)
@@ -5103,11 +5120,11 @@ class RudeChatClient(DccClientMixin):
             self.cap_read_list(tokens.params[-1])
             if len(tokens.params) >= 4 and tokens.params[2] == '*':
                 return  # A multi-line list. Ask for capabilities after its last line.
-            await self.send_message('CAP REQ :away-notify')
-            await self.send_message('CAP REQ :account-notify')
-            await self.send_message('CAP REQ :extended-join')
+            await self.cap_request('away-notify')
+            await self.cap_request('account-notify')
+            await self.cap_request('extended-join')
             for cap in self.cap_extras_wanted():
-                await self.send_message(f'CAP REQ :{cap}')
+                await self.cap_request(cap)
             if self.sasl_enabled:
                 await self.send_message("CAP REQ :sasl")
 
@@ -5118,11 +5135,12 @@ class RudeChatClient(DccClientMixin):
                 for cap in acknowledged_capabilities:
                     if cap.startswith('-'):
                         self.enabled_caps.discard(cap[1:].lower())
+                        self.cap_requested.discard(cap[1:].lower())
                     else:
                         self.enabled_caps.add(cap.lower())
+                logging.info(f"{self.server_name}: Server acknowledged {' '.join(acknowledged_capabilities)}.")
                 if all(cap.lower() in self.CAP_EXTRAS for cap in acknowledged_capabilities):
                     # An extra capability only. The ACKs of the main ones end the negotiation.
-                    logging.info(f"{self.server_name}: Server acknowledged {' '.join(acknowledged_capabilities)}.")
                     return
 
                 # Handle away-notify ACK
@@ -5163,6 +5181,9 @@ class RudeChatClient(DccClientMixin):
         elif "NAK" in tokens.params:
             try:
                 rejected_capabilities = tokens.params[2].split()
+                logging.warning(f"{self.server_name}: Server refused {' '.join(rejected_capabilities)}.")
+                if all(cap.lower() in self.CAP_EXTRAS for cap in rejected_capabilities):
+                    return  # An extra we could do without. It must not end the negotiation for the main ones.
 
                 if "away-notify" in rejected_capabilities:
                     self.show_text(f"\n{self.server_name}: Server denied away-notify capability.\n", store=False)
@@ -5193,6 +5214,7 @@ class RudeChatClient(DccClientMixin):
                     cap = cap.lower()
                     self.server_caps.pop(cap, None)
                     self.enabled_caps.discard(cap)
+                    self.cap_requested.discard(cap)
                     match cap:
                         case "away-notify": self.away_notify = False
                         case "account-notify": self.account_notify = False
@@ -5212,12 +5234,36 @@ class RudeChatClient(DccClientMixin):
                               "extended-join": self.extended_join}
                 for cap, enabled in already_on.items():
                     if cap in announced and not enabled:
-                        await self.send_message(f'CAP REQ :{cap}')
+                        await self.cap_request(cap)
                 for cap in self.cap_extras_wanted():
-                    await self.send_message(f'CAP REQ :{cap}')
+                    await self.cap_request(cap)
 
             except Exception as e:
                 logging.error(f"Error3 in handle_cap NEW block: {e}")
+
+    def channel_line(self, channel, text):
+        """Keep ``text`` in the channel's history, and show it if that channel is open or popped out."""
+        history = self.channel_messages.setdefault(self.server, {}).setdefault(channel, [])
+        history.append(text)
+        popped = self.gui.popped_out_channels.get(self.server_name, ())
+        if channel in popped:
+            self.pipe_mode_to_pop_out(text, channel)
+        elif channel == self.current_channel and self.gui.irc_client == self:
+            self.show_text(text, store=False)
+
+    def read_account_tag(self, tokens):
+        """Learn the sender's account from an ``account`` tag (the account-tag capability).
+
+        A message with no tag says nothing, since servers also send untagged lines, so only a tag is used.
+        """
+        try:
+            account = tokens.tags.get('account') if tokens.tags else None
+            if account and tokens.source and '!' in tokens.source:
+                nick = tokens.source.split('!')[0]
+                if self.account_cache.get(nick) != account:
+                    self.cache_accountname(nick, account)
+        except Exception as e:
+            logging.error(f"Error in read_account_tag: {e}")
 
     async def prtcl_INVITE(self, tokens):
         """Handle inviting a user to a channel"""
@@ -5227,6 +5273,10 @@ class RudeChatClient(DccClientMixin):
             inviter = tokens.source.split('!')[0]
             invitee = tokens.params[0]
             channel = tokens.params[1]
+            if self.casefold(invitee) != self.casefold(self.nickname):
+                # invite-notify: someone invited somebody else to a channel we are in. It is not for us to join.
+                self.channel_line(channel, f"{inviter} has invited {invitee} to {channel}\n")
+                return
 
             if self.auto_join_invite:
                 message = f"{inviter} has invited you to join {channel}, Joining {channel}..."
@@ -5237,6 +5287,81 @@ class RudeChatClient(DccClientMixin):
                 self.show_text(f"{message}\n")
         except Exception as e:
             logging.error(f"Error in handle_invite: {e}")
+
+    # MONITOR: the server tells us when a watched nickname connects or leaves, even with no channel in common.
+    monitored = None
+    MONITOR_LINE = 400  # Longest list sent in one command, well inside the 512 byte line.
+
+    def monitor_supported(self):
+        """True when the server offers MONITOR. A ZNC passes ISUPPORT on but not the command."""
+        return "MONITOR" in self.isupport and not self.znc_connection
+
+    def monitor_limit(self):
+        """How many nicknames the server lets us watch, or 0 when it states no limit."""
+        value = self.isupport.get("MONITOR", "")
+        return int(value) if value.isdigit() else 0
+
+    async def monitor_add(self, nicks):
+        """Ask the server to watch ``nicks``, up to its limit. Says so when some don't fit."""
+        if not self.monitor_supported():
+            return
+        if self.monitored is None:
+            self.monitored = {}
+        limit = self.monitor_limit()
+        new, skipped = [], []
+        for nick in nicks:
+            key = self.casefold(nick)
+            if key in self.monitored or not nick or any(c in nick for c in " ,"):
+                continue
+            if limit and len(self.monitored) + len(new) >= limit:
+                skipped.append(nick)
+            else:
+                new.append(nick)
+                self.monitored[key] = nick
+        for line in rude_ircutil.join_within("MONITOR + ", new, self.MONITOR_LINE):
+            await self.send_message(line)
+        if skipped:
+            self.show_text(f"The server watches at most {limit} nicknames. Not watching: {', '.join(skipped)}\n")
+
+    async def monitor_remove(self, nick):
+        """Stop the server watching ``nick``."""
+        if self.monitor_supported() and self.monitored and self.monitored.pop(self.casefold(nick), None):
+            await self.send_message(f"MONITOR - {nick}")
+
+    async def monitor_start(self):
+        """Watch every friend. Called once registration is over, and again for each new connection."""
+        self.monitored = {}
+        if self.monitor_supported():
+            self.friends.online_friends.clear()  # What we knew about last connection is stale. The server says who is on now.
+            await self.monitor_add(self.friends.friend_list)
+
+    def prtcl_monitor_online(self, tokens):
+        """730: watched users are online. The list is ``nick!user@host`` entries."""
+        for entry in tokens.params[-1].split(','):
+            nick = entry.split('!')[0].strip()
+            if nick and self.friends.is_friend(nick) and not self.friends.is_online(nick):
+                self.friends.mark_online(nick)
+                self.show_text(f"{nick} is online\n")
+                try:
+                    self.gui.trigger_desktop_notification(sender=None, usrchan=nick, message="is Online!")
+                except Exception as e:
+                    logging.error(f"Exception Caught in prtcl_monitor_online.trigger_desktop_notification: {e}")
+
+    def prtcl_monitor_offline(self, tokens):
+        """731: watched users are offline. Said only for a friend we had as online, so a connect is quiet."""
+        for nick in tokens.params[-1].split(','):
+            nick = nick.strip()
+            if nick and self.friends.is_online(nick):
+                self.friends.mark_offline(nick)
+                self.show_text(f"{nick} is offline\n")
+
+    def prtcl_monitor_full(self, tokens):
+        """734: the list is full. The server did not add these nicknames."""
+        refused = tokens.params[2] if len(tokens.params) > 3 else ""
+        for nick in refused.split(','):
+            if self.monitored:
+                self.monitored.pop(self.casefold(nick), None)
+        self.show_text(f"The server's watch list is full ({tokens.params[1]}). Not watching: {refused}\n")
 
     def prtcl_JOIN(self, tokens):
         """Handle joining a channel"""
@@ -6594,16 +6719,19 @@ class RudeChatClient(DccClientMixin):
                 stamp = timestamp if self.use_time_stamp else ""
                 self.show_text(f"{stamp}<{colored_sender}> {message}\n", store=False)
 
-    def cmd_watch(self, args):
+    async def cmd_watch(self, args):
         if len(args) > 1:
             user = args[1]
 
             if user.startswith('+'):
                 added_friend = self.friends.add_friend(user[1:])
                 self.show_text(f"{added_friend}\n")
+                await self.monitor_add([user[1:]])
             if user.startswith('-'):
                 removed_friend = self.friends.remove_friend(user[1:])
                 self.show_text(f"{removed_friend}\n")
+                await self.monitor_remove(user[1:])
+                self.friends.mark_offline(user[1:])
         else:
             watch_list = self.friends.show_friend_list()
             self.show_text("Error: /watch [+/-]nickname, Example: /watch +Rude to add, /watch -Rude to remove.\n")

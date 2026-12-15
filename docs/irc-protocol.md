@@ -145,6 +145,16 @@ After registration, `handle_znc_status_message` ([line 1585](../src/rudechat4/ru
 | `userhost-in-names` | If listed | `enabled_caps` | A `353` entry ends in `!user@host`. `prtcl_353` keeps the nick for the user list and stores `user@host` in `user_hostmasks`. `prtcl_JOIN`, `prtcl_PRIVMSG` and `CHGHOST` fill it too, so it also works on servers without this capability. |
 | `chghost` | If listed | `enabled_caps` | `prtcl_CHGHOST` updates `username` and `host` in `who_user_data` and writes a line to the log. |
 | `setname` | If listed | `enabled_caps` | `prtcl_SETNAME` updates the real name in `who_user_data` and writes a line to the log. |
+| `account-tag` | If listed | `enabled_caps` | `read_account_tag` runs on every line and caches the `account` tag of a user's message, so the account is known without WHOX. A line with no tag changes nothing, because servers also send untagged lines. |
+| `invite-notify` | If listed | `enabled_caps` | An `INVITE` for someone else in a channel you are in is shown in that channel as `X has invited Y to #chan`. `prtcl_INVITE` only joins or reports an invite whose target is your own nickname. |
+
+### MONITOR
+
+`MONITOR` is not a capability. It is listed in ISUPPORT (`MONITOR=100`, or empty for no stated limit). When it is there, `monitor_start` (called from the end of registration, and again on each reconnect) sends `MONITOR + nick,nick` for the friends in the watch list, in lines of at most 400 bytes. `/watch +nick` and `/watch -nick` send `MONITOR + ` and `MONITOR - ` as well. Friends beyond the server's limit are named in a message, and a `734` reply does the same if the server refuses some.
+
+The server answers with `730` (online) and `731` (offline). A friend coming online is shown as `nick is online` with a desktop notification. A friend going offline is shown as `nick is offline` only if they had been online, so connecting does not list every friend who is away. Online state is cleared at the start of each connection. Before this, a friend counted as online only when seen joining a channel, so one with no channel in common was never noticed.
+
+A ZNC connection does not use MONITOR, since ZNC passes the ISUPPORT token on but not the command. The join and quit notices still work there.
 
 Notes from the code:
 
@@ -153,7 +163,7 @@ Notes from the code:
 - On `NAK`, the matching flag is set to false and a notice is printed. A `NAK` for `sasl` also turns `sasl_enabled` off.
 - On `CAP NEW` the client records the capabilities and requests any extras that are now listed. When `znc_connection` is on, it also re-requests the main ones (1 s apart) and sends `CAP END`.
 - On `CAP DEL` the client forgets the capability. It also clears the `away_notify`, `account_notify` or `extended_join` flag when that one is deleted.
-- Not requested: `message-tags`, `batch`, `echo-message`, `labeled-response`, `invite-notify` and `sts`. Each would change how the client sends or groups messages.
+- Not requested: `message-tags`, `batch`, `echo-message`, `labeled-response` and `sts`. Each would change how the client sends or groups messages.
 - The client doesn't request `server-time`, `message-tags`, `multi-prefix`, `userhost-in-names`, `echo-message`, `chghost`, `setname`, `batch` or `cap-notify`. Timestamps shown in the UI are the local receive time (`datetime.now()`), and own messages are drawn locally rather than from an echo.
 - `account_cache` is filled in three places (`ACCOUNT`, `JOIN` with extended-join, and WHOX `354`) but I found nothing that reads it besides the friend notices in `prtcl_ACCOUNT`. Under `extended-join` an account of `*` (not logged in) is cached as the string `*`.
 - The `CAP ACK` handler runs with `tokens.params[2]` as the capability list. That matches the usual `CAP <nick> ACK :<caps>` layout. A server that sends `ACK` with a different parameter count would hit the `except` branch and log "Error1".

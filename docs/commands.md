@@ -57,7 +57,7 @@ Anything that doesn't start with `/` is sent as a message to the current channel
 | `/who [channel or mask]` | List users in a channel or matching a mask |
 | `/nick <new nickname>` | Send `NICK`. Your nickname changes when the server's `NICK` message comes back, so a rejected nick (in use, erroneous, too fast, and so on) leaves the old one |
 | `/away [message]`, `/back` | Set or clear away status |
-| `/watch +nick`, `/watch -nick` | Add or remove a nickname from the watch list. Nicknames match the way the server matches them, so `Bob` and `bob` are the same friend |
+| `/watch +nick`, `/watch -nick` | Add or remove a nickname from the watch list. Nicknames match the way the server matches them, so `Bob` and `bob` are the same friend. On a server with `MONITOR`, you are told when a friend comes online or goes offline, even with no channel in common |
 | `/time` | Send `TIME` to the server |
 | `/ping [user]` | Ping the selected server, or a user if you give one |
 
