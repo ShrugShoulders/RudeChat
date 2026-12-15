@@ -334,7 +334,7 @@ class RudePopout(QObject):
             msg = f'PRIVMSG {self.channel} :{text}'
             if self.parentGui.log_on:
                 logging.info(f"Sending message: {msg}")
-            spawn(self.irc_client.send_message(msg), loop=self.irc_client.loop)
+            spawn(self.irc_client.send_user_message(msg), loop=self.irc_client.loop)  # Paced like every typed line.
             # Typing here counts as activity, same as in the main window.
             spawn(self.irc_client.register_user_activity(), loop=self.irc_client.loop)
         except Exception as e:

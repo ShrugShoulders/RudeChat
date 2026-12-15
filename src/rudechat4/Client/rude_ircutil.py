@@ -173,6 +173,44 @@ def chunked(items, size):
     return [items[i:i + size] for i in range(0, len(items), size)]
 
 
+def capability_status(name, offered, enabled, requested):
+    """Where one capability stands: enabled, waiting for an answer, offered, or not offered."""
+    name = name.lower()
+    if name in enabled:
+        return "enabled"
+    if name in requested:
+        return "requested, the server has not answered"
+    if name in offered:
+        return "offered by the server, not requested"
+    return "not offered by this server"
+
+
+def capability_report(offered, enabled, requested, name=None):
+    """The lines ``/caps`` shows. ``offered`` maps a capability to its value, the rest are sets of names.
+
+        With ``name`` it is one line about that capability. Without it, the capabilities in three groups.
+    """
+    if name:
+        value = offered.get(name.lower())
+        text = f"{name.lower()}: {capability_status(name, offered, enabled, requested)}"
+        return [text + (f" (value: {value})" if value else "")]
+    if not offered and not enabled:
+        return ["No capabilities yet. Connect to a server first. A server that does not know CAP lists none."]
+    waiting = sorted(requested - enabled)
+    unused = sorted(cap for cap in offered if cap not in enabled and cap not in requested)
+
+    def show(caps):
+        return ", ".join(f"{cap}={offered[cap]}" if offered.get(cap) else cap for cap in caps)
+
+    lines = [f"Capabilities: {len(enabled)} enabled, {len(waiting)} waiting for an answer, {len(unused)} offered but not requested."]
+    lines.append("Enabled: " + (show(sorted(enabled)) or "none"))
+    if waiting:
+        lines.append("Requested, no answer yet: " + show(waiting))
+    if unused:
+        lines.append("Offered, not requested: " + show(unused))
+    return lines
+
+
 _LINE_BREAKS = re.compile(r"\r\n|[\r\n\u2028\u2029]")
 
 

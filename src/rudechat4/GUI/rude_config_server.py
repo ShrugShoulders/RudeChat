@@ -24,7 +24,7 @@ class RudeConfigServer(RudeConfigGui):
         ('Display', ['use_time_stamp', 'show_hostmask', 'show_join_part_quit_nick', 'display_user_modes',
                      'use_irc_colors', 'green_text', 'replace_pronouns', 'pronoun_channels', 'use_emojis']),
         ('Notifications', ['use_beep_noise', 'custom_sounds', 'mention_note_color', 'activity_note_color']),
-        ('Behaviour', ['auto_whois', 'send_ctcp_response', 'use_auto_away', 'auto_away_minutes']),
+        ('Behaviour', ['auto_whois', 'send_ctcp_response', 'use_auto_away', 'auto_away_minutes', 'send_burst', 'send_interval_ms']),
         ('Logging', ['use_logging', 'log_on']),
     ]
 
@@ -108,6 +108,8 @@ class RudeConfigServer(RudeConfigGui):
             'green_text': ['Color Lines Starting With > Green', 'bool'],
             'auto_away_minutes': ['Minutes Until Auto Away', 'minutes'],
             'use_auto_away': ['Use Auto Away?', 'bool'],
+            'send_burst': ['Lines Sent At Once Before Pacing', 'lines'],
+            'send_interval_ms': ['Milliseconds Between Lines After That (0 = no pacing)', 'milliseconds'],
             'auto_join_invite': ['Auto Join On Invite?', 'bool'],
             'log_on': ['Debug Logging (RudeChat4.log)', 'bool'],
             'use_emojis': ['Turn Emoji filters on/off', 'bool'],

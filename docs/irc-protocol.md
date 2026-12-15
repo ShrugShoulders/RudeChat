@@ -149,6 +149,7 @@ After registration, `handle_znc_status_message` ([line 1585](../src/rudechat4/ru
 | `invite-notify` | If listed | `enabled_caps` | An `INVITE` for someone else in a channel you are in is shown in that channel as `X has invited Y to #chan`. `prtcl_INVITE` only joins or reports an invite whose target is your own nickname. |
 | `message-tags` | If listed | `enabled_caps` | Lets the server send tags other than the ones asked for by name, and `TAGMSG`. `note_msgid` keeps the `msgid` tag of the last message in each channel or chat in `last_msgid` (by folded name), ready for `chathistory` and replies. `TAGMSG` is ignored, so typing notices are not shown. Client tags are not sent yet. |
 | `echo-message` | If listed | `enabled_caps` | The server sends our own `PRIVMSG` back. While it is on, `local_echo()` is false and the places that send a line (`send_message_chunks`, `/me`, `/msg`, `/query`, `/mock`, `/mac`, `/broadcast`, `/cowsay`, `/fortune` and the pop-out `/me` and `/mac`) draw nothing themselves. `prtcl_PRIVMSG` sends a line from our own nick to `handle_echoed_privmsg`, and `show_own_message` shows, stores and logs it, in the pop-out if there is one. A private message goes in the tab of the other person. An echo does not highlight the tab or count as a mention. CTCP requests we sent, and any line to services or a `*` ZNC module (where a password is typed), are not drawn. An echoed `NOTICE` is ignored, because `/notice` already says it was sent. DCC chat lines are not IRC, so the sender still draws them. |
+| `batch` | If listed | `enabled_caps` | `prtcl_BATCH` keeps each open batch in `batches` (reference, type, parameters, parent, and the nicks seen per channel). The table holds at most 64 batches and drops one after 5 minutes, and `cap_reset` clears it. Lines in a batch are handled at once, as if untagged, so nothing is delayed. A `JOIN` or `QUIT` in a `netsplit` or `netjoin` batch (also when nested in another batch) still updates the user lists, but is not shown on its own. When the batch closes, each channel gets one line such as `Netsplit a.net ⇄ b.net: 12 users left #x: u0, u1, u2, u3, u4 and 7 more`. The `show_join_part_quit_nick` setting turns that line off as well. Other batch types are only tracked. |
 
 ### MONITOR
 
@@ -165,8 +166,8 @@ Notes from the code:
 - On `NAK`, the matching flag is set to false and a notice is printed. A `NAK` for `sasl` also turns `sasl_enabled` off.
 - On `CAP NEW` the client records the capabilities and requests any extras that are now listed. When `znc_connection` is on, it also re-requests the main ones (1 s apart) and sends `CAP END`.
 - On `CAP DEL` the client forgets the capability. It also clears the `away_notify`, `account_notify` or `extended_join` flag when that one is deleted.
-- Not requested: `batch`, `labeled-response` and `sts`. Each would change how the client groups or sends messages.
-- The client doesn't request `batch`, `cap-notify`, `labeled-response` or `sts`. `server-time` is requested, so the time of a line is the server's when it gives one, and the local receive time when it doesn't.
+- Not requested: `labeled-response` and `sts`.
+- The client doesn't request `cap-notify`, `labeled-response` or `sts`. `server-time` is requested, so the time of a line is the server's when it gives one, and the local receive time when it doesn't.
 - `account_cache` is filled in three places (`ACCOUNT`, `JOIN` with extended-join, and WHOX `354`) but I found nothing that reads it besides the friend notices in `prtcl_ACCOUNT`. Under `extended-join` an account of `*` (not logged in) is cached as the string `*`.
 - The `CAP ACK` handler runs with `tokens.params[2]` as the capability list. That matches the usual `CAP <nick> ACK :<caps>` layout. A server that sends `ACK` with a different parameter count would hit the `except` branch and log "Error1".
 
@@ -241,7 +242,7 @@ Display targets: the **chat view** is the current channel's text area. A client 
 | --- | --- | --- |
 | `KILL` | You were killed | Source, target and reason |
 | `WALLOPS` | Operator broadcast | Source and text |
-| `263` | Rate limited, try again | Command and message |
+| `263` | Rate limited, try again | Command and message. It also doubles the send interval (see [Send pacing](configuration.md#send-pacing)). |
 | `307` | Nick is registered | Source and params |
 | `324` | Channel modes | "Modes for #chan: ..." |
 | `328` | Channel URL | Shows the URL |
@@ -315,7 +316,7 @@ See [WHO and WHOIS](#who-and-whois) for the flow.
 
 ### Standard replies and message tags
 
-`FAIL` and `WARN` lines go to the chat and the server tab as `<server>: FAIL <command> <code> [<context>]: <text>`. `NOTE` goes to the server tab only. `TAGMSG` and `BATCH` are ignored. A server sends `TAGMSG` now that `message-tags` is requested.
+`FAIL` and `WARN` lines go to the chat and the server tab as `<server>: FAIL <command> <code> [<context>]: <text>`. `NOTE` goes to the server tab only. `TAGMSG` is ignored. A server sends it now that `message-tags` is requested. `BATCH` is handled by `prtcl_BATCH`.
 
 Not handled on purpose: the `MONITOR` numerics (`730` to `735`), because the client has no `MONITOR` feature. They reach the fallback below and show in the server tab. The same goes for server-info and stats replies such as `351`, `364`, `365`, `371`, `374` and `242`. `/invitelist`, `/exceptlist` and `/quietlist` request the invite, exception and quiet lists with `MODE <channel> +<letter>`. The letters come from `INVEX` and `EXCEPTS` in ISUPPORT (defaults `I` and `e`), and the quiet list is `q` only when `CHANMODES` lists it as a list mode.
 

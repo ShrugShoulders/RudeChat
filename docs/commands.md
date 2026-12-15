@@ -71,6 +71,8 @@ Anything that doesn't start with `/` is sent as a message to the current channel
 | `/motd [server]`, `/admin [server]`, `/info [server]`, `/version [server]` | Ask the server for its message of the day, admin details, info or version |
 | `/lusers` | Ask for user and server counts |
 | `/stats <letter> [server]` | Ask for statistics, for example `/stats u` for the uptime. Which letters work depends on the server. |
+| `/cancel` | Drop the lines still waiting to be sent, such as the rest of a large paste. See [Send pacing](configuration.md#send-pacing). |
+| `/caps [name]` | Show which IRCv3 capabilities the server offers, which are enabled, and which were asked for but not answered. `/caps echo-message` says where one stands: enabled, waiting, offered, or not offered. |
 | `/saslkey [new <file>]` | Show the line that registers your SASL ECDSA key with services (`/msg NickServ SET PUBKEY ...`), or make a new key file. See [configuration.md](configuration.md#ecdsa-nist256p-challenge). |
 | `/oper <name> <password>` | Log in as an IRC operator. The password is not shown, is hidden in the debug log, and the line is kept out of the up-arrow history. |
 | `/quote <IRC command>` | Send a raw IRC line, for example `/quote MODE #chan +m` |

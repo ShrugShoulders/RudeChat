@@ -56,7 +56,7 @@ class Capabilities(unittest.TestCase):
     def test_they_are_asked_for_when_the_server_lists_them(self):
         client = make_client()
         client.cap_read_list("echo-message message-tags batch")
-        self.assertEqual(client.cap_extras_wanted(), ["message-tags", "echo-message"])
+        self.assertEqual(sorted(client.cap_extras_wanted()), ["batch", "echo-message", "message-tags"])
 
 
 class EchoedLines(unittest.TestCase):

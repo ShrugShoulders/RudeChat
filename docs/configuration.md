@@ -89,6 +89,8 @@ Step-by-step setup is in [SASL setup](#sasl-setup), [NickServ setup](#nickserv-s
 | --- | --- | --- | --- | --- | --- |
 | `use_auto_away` | bool | `True` | Mark you away after you've been idle for `auto_away_minutes`. Sending a message or `/me` resets the timer and clears away. | `rude_client.py:96`, used at `:924`, `:2845` | Yes |
 | `auto_away_minutes` | int (1 to 1440 in the editor) | `30` | Idle minutes before auto away. Read by `AutoAway`, not by the client. A non-numeric value logs an error and uses the template's value. The check runs every 120 seconds, so the real delay can be up to two minutes longer. | `Client/rude_auto_away.py:34`, `rude_client.py:119` | Yes |
+| `send_burst` | int (1 to 50) | `4` | How many lines you type or paste go out at once before pacing starts. See [Send pacing](#send-pacing). Reloads with `/reload`. | `rude_client.py` |
+| `send_interval_ms` | int (0 to 60000) | `1000` | Milliseconds between lines after the burst. `0` turns pacing off. Reloads with `/reload`. | `rude_client.py` |
 | `use_beep_noise` | bool | `True` | Play a sound and show a tray notification when you're mentioned. | `rude_client.py:103`, used at `:1284` | Yes |
 | `custom_sounds` | bool | `False` | Use `Resources/Sounds/Notification4.wav` instead of the system sound. macOS uses `afplay` and Linux uses `paplay`. The README says "Linux Only", but the macOS branch exists too. Windows always uses `winsound.Beep`. | `rude_client.py:105`, used at `:1391`, `:1399` | Yes |
 | `use_logging` | bool | `True` | Write plain text chat logs to `Logs/irc_log_<server>.<channel>.txt`. | `rude_client.py:106`, used at `:2284` | Yes |
@@ -290,3 +292,16 @@ Both windows call a close callback after saving. The callback waits 100 ms, relo
 **Needs a restart of RudeChat:** `server`, `port`, `ssl_enabled`, `ignore_cert`, `nickname`, `server_name`, `use_nickserv_auth`, `nickserv_password`, `sasl_*`, `znc_*`, `use_auto_join`, `auto_rejoin` and `auto_connect_to_networks`. `reload_config` doesn't touch them, and `/disconnect` followed by `/connect` doesn't re-read the file either. The client reads it once, when RudeChat starts.
 
 If you edit a file by hand in a text editor, nothing watches the file. Open the server editor and press Apply (even without changes) to trigger the reload, or restart the app. Applying rewrites the file, so it also strips your comments.
+
+## Send pacing
+
+A server can't tell the client how fast it will take lines. Some let a burst through and queue the rest, and some close the connection for flooding. So the client paces the lines you type or paste with a limit of its own, a token bucket in [`Util/send_limiter.py`](../src/rudechat4/Util/send_limiter.py).
+
+- The bucket holds `send_burst` lines (4) and gains one every `send_interval_ms` (1000 ms). A line takes one. A 10 line paste sends 4 lines at once, then about one a second.
+- It covers everything you type: messages, `/me`, `/msg`, `/notice`, `/mac`, `/cowsay` and the rest. It does not cover what the client sends for itself (`PONG`, `CAP`, `JOIN`, `WHO`, CTCP replies), which is never held back.
+- Lines go out in the order they were typed, including a second paste while the first is still going.
+- A paste that will take two seconds or more says so: `Sending 20 lines, about 16 seconds. /cancel stops the rest.` `/cancel` drops the lines still waiting. The line being sent right then is dropped too, and nothing is put back in the entry box.
+- If the server answers with `263` (try again later), the interval doubles, up to 8 times as long, and the chat says so. It goes back to normal after two minutes without another `263`.
+- `send_interval_ms = 0` turns pacing off. The old fixed pauses between the lines of one `/mac`, `/cowsay` or multi-line send are used then.
+- Each connection starts with a full bucket. Changes to the two options apply from the next line after `/reload`.
+- Libera's own limits aren't published. The defaults are a guess that stays under common server limits. Raise `send_interval_ms` if you are disconnected for flooding, or raise `send_burst` if you want larger pastes to start faster.

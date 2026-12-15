@@ -29,10 +29,11 @@
 - [x] `echo-message`, so the server confirms your own messages
 - [x] `message-tags` and `msgid` (requested, `msgid` kept per chat)
 - [ ] Replies, reactions and typing indicators, which build on `message-tags`
-- [ ] `batch`, for netsplit grouping and history playback
-- [ ] `chathistory`, for scrollback from the server
+- [x] `batch`, with `netsplit` and `netjoin` shown as one line per channel
+- [ ] History playback through batches, which comes with `chathistory`
+- [ ] `chathistory`, for scrollback from the server (blocked: Libera does not offer it, and ZNC plays history back its own way)
 - [x] `MONITOR`, to drive online and offline notices in the friends list
-- [ ] `sts`, to upgrade a plain connection to TLS
+- [ ] `sts`, to upgrade a plain connection to TLS (blocked: Libera does not offer it)
 - [x] `invite-notify` and `account-tag`
 - [ ] `labeled-response`
 

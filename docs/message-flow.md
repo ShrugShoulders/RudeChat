@@ -105,7 +105,7 @@ Chunking is simple. If the first line is longer than 420 characters, the whole s
 3. Looks up your mode symbol for the channel with `get_user_mode` and `get_mode_symbol`, and colors any known nicknames in the line with `color_message_mentions`.
 4. If the target is the current channel, inserts the line into the chat view through `gui.insert_text_widget`. It does not go through `display_message`.
 5. Stores and logs the line. For a channel target, `user_input_channel_message` appends to `channel_messages[server][channel]` and calls `log_message(..., is_sent=True)`. For a DM, `user_input_dm_message` does the same and then `_away_user_helper` warns you if the other person is away.
-6. Sleeps 0.7 s before the next line, unless this was the only chunk with the only line. This is the client's flood control.
+6. Waits before the next line only when send pacing is off (`send_interval_ms = 0`): 0.7 s, unless this was the only chunk with the only line. With pacing on, `send_user_message` does the waiting in step 2, through the send limiter (see [Send pacing](configuration.md#send-pacing)).
 
 The channel versus DM decision is `channel.startswith(...)` against `chantypes` from ISUPPORT.
 
@@ -113,7 +113,7 @@ The channel versus DM decision is `channel.startswith(...)` against `chantypes` 
 
 ### 5. `send_message`
 
-[`send_message`](../src/rudechat4/rude_client.py#L688) is the only place the client writes to the socket. It encodes `f'{message}\r\n'` as UTF-8, writes it, and awaits `drain()` with a 10 second timeout. It returns `True` when the line was written and `False` otherwise (no writer, or a socket error, which also prints a notice). Protocol callers ignore the result. Lines the user typed go through `send_user_message`, which on failure shows "Not connected. Message not sent." when there is no writer and sets `user_send_failed`. The callers then skip the chat echo, history save and log entry, and `RudeGui.on_enter_key` puts the typed text back in the entry box. There is still no send queue and no retry. A multi-line paste keeps its line breaks in the box (it grows up to five lines), and `on_enter_key` sends each line on its own. If one fails, the lines already sent stay sent and the failed line and those after it return to the box. See [irc-protocol.md](irc-protocol.md#keep-alive-and-timeouts) for what does and doesn't trigger a reconnect.
+[`send_message`](../src/rudechat4/rude_client.py#L688) is the only place the client writes to the socket. It encodes `f'{message}\r\n'` as UTF-8, writes it, and awaits `drain()` with a 10 second timeout. It returns `True` when the line was written and `False` otherwise (no writer, or a socket error, which also prints a notice). Protocol callers ignore the result. Lines the user typed go through `send_user_message`, which first waits for its turn from the send limiter and, on failure, shows "Not connected. Message not sent." when there is no writer and sets `user_send_failed`. The callers then skip the chat echo, history save and log entry, and `RudeGui.on_enter_key` puts the typed text back in the entry box. There is still no send queue and no retry. A multi-line paste keeps its line breaks in the box (it grows up to five lines), and `on_enter_key` sends each line on its own. If one fails, the lines already sent stay sent and the failed line and those after it return to the box. See [irc-protocol.md](irc-protocol.md#keep-alive-and-timeouts) for what does and doesn't trigger a reconnect.
 
 ### Pop-out windows
 

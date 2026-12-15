@@ -3,6 +3,7 @@ import codecs
 import contextvars
 from rudechat4.shared_imports import *
 from rudechat4.Util.background import spawn
+from rudechat4.Util.send_limiter import SendLimiter
 from rudechat4.Util.atomic_write import write_text_atomically, write_text_atomically_sync
 from rudechat4.Util.rude_formatter import escape_color_codes
 from rudechat4.Util.rude_log_writer import write_line as write_log_line, log_file_path
@@ -191,6 +192,8 @@ class RudeChatClient(DccClientMixin):
         ('green_text', 'green_text', 'bool', _MISSING),
         ('auto_join_invite', 'auto_join_invite', 'bool', _MISSING),
         ('log_on', 'log_on', 'bool', _MISSING),
+        ('send_burst', 'send_burst', 'int', 4),
+        ('send_interval_ms', 'send_interval_ms', 'int', 1000),
     )
 
     @staticmethod
@@ -233,6 +236,10 @@ class RudeChatClient(DccClientMixin):
     def _reloadable_settings(cls, config):
         """Parse the options that can change while connected. Nothing is applied until all parse."""
         values = cls._read_settings(config, cls._RELOADABLE_SETTINGS)
+        if not 1 <= values['send_burst'] <= 50:
+            raise ValueError(f"The option 'send_burst' must be from 1 to 50, not {values['send_burst']}.")
+        if not 0 <= values['send_interval_ms'] <= 60000:
+            raise ValueError(f"The option 'send_interval_ms' must be from 0 to 60000, not {values['send_interval_ms']}.")
         values['auto_join_channels'] = cls._parse_channel_list(config.get('IRC', 'auto_join_channels', fallback=''))
         values['pronoun_channels'] = cls._parse_channel_list(config.get('IRC', 'pronoun_channels', fallback=''))
         values['mention_note_color'] = normalize_note_color(config.get('IRC', 'mention_note_color'), server_default('mention_note_color'))
@@ -935,6 +942,7 @@ class RudeChatClient(DccClientMixin):
                                 case "900":
                                     logged_in = True
                                 case "396": pass
+                                case "BATCH": self.prtcl_BATCH(tokens)  # ZNC wraps its playback in batches
                                 case _:
                                     if self.log_on:
                                         logging.error(f"Unhandled Token command in _await_welcome_message: {tokens.command}. Token: {tokens}")
@@ -1030,6 +1038,9 @@ class RudeChatClient(DccClientMixin):
                 True if the line was sent. False if not; the caller must then skip any
                 chat echo, history save and log entry for the line.
         """
+        self.send_limiter.configure(*self.limiter_settings())
+        if not await self.send_limiter.acquire():
+            return False  # Cancelled with /cancel while it waited. The line is dropped, and the text is not put back.
         if await self.send_message(message):
             return True
         self.user_send_failed = True
@@ -3100,7 +3111,8 @@ class RudeChatClient(DccClientMixin):
                         case "KILL" | "WALLOPS" | "263" | "307" | "324" | "328" | "329" | "341" | "378" | "379" | "396" | "403" | "404" | "432" | "442" | "443" | "464" | "472" | "482" | "487" | "716" | "900": await self.bprtcl_to_server(tokens)
                         case "301" | "310" | "311" | "312" | "313" | "317" | "318" | "319" | "320" | "330" | "335" | "338" | "275" | "276" | "671": await self.bprtcl_whois_replies(tokens)
                         case "FAIL" | "WARN" | "NOTE": self.prtcl_standard_reply(tokens)
-                        case "TAGMSG" | "BATCH": pass  # Tag-only messages (such as typing notices) and batches are not shown.
+                        case "BATCH": self.prtcl_BATCH(tokens)
+                        case "TAGMSG": pass  # Tag-only messages, such as typing notices, are not shown.
                         case "315" | "352" | "354": await self.bprtcl_who_replies(tokens)
                         case "ACCOUNT": self.prtcl_ACCOUNT(tokens)
                         case "AWAY": self.prtcl_AWAY(tokens)
@@ -3523,6 +3535,8 @@ class RudeChatClient(DccClientMixin):
             case "kickban": await self.cmd_kickban(args)
             case "oper": await self.cmd_oper(user_input)
             case "saslkey": self.cmd_saslkey(args)
+            case "caps": self.cmd_caps(args)
+            case "cancel": self.cmd_cancel()
             case "knock": await self.cmd_knock(user_input)
             case "motd" | "lusers" | "admin" | "info" | "version" | "stats": await self.cmd_server_query(primary_command, args)
             case "search": self.cmd_search(user_input)
@@ -3722,7 +3736,7 @@ class RudeChatClient(DccClientMixin):
                     if len(message_chunks) == 1 and len(lines) == 1:
                         return
                     else:
-                        await asyncio.sleep(0.7)
+                        await self.pace(0.7)
 
     async def _away_user_helper(self, channel):
         try:
@@ -3885,7 +3899,7 @@ class RudeChatClient(DccClientMixin):
                     formatted_message = self.format_message(line, timestamp)
                     if not await self.send_user_message(f'PRIVMSG {channel} :{formatted_message}'):
                         return
-                    await asyncio.sleep(0.4)
+                    await self.pace(0.4)
                     if self.local_echo():
                         if self.use_time_stamp:
                             window.insert_text(f"{timestamp} <{mode_symbol}{self.nickname}> {formatted_message.strip("\n")}")
@@ -4215,7 +4229,7 @@ class RudeChatClient(DccClientMixin):
                 formatted_message = f"<{mode_symbol}{colored_sender}> {line}\n"
             if not await self.send_user_message(f'PRIVMSG {selected_channel} :{line}'):
                 return
-            await asyncio.sleep(0.4)
+            await self.pace(0.4)
             if self.local_echo():
                 await self.append_to_channel_history(selected_channel, line, mode_symbol)
                 if self.echoes_here(selected_channel):
@@ -4238,7 +4252,7 @@ class RudeChatClient(DccClientMixin):
                 formatted_message = f"<{mode_symbol}{colored_sender}> {line}\n"
             if not await self.send_user_message(f'PRIVMSG {selected_channel} :{line}'):
                 return
-            await asyncio.sleep(0.4)
+            await self.pace(0.4)
             if self.local_echo():
                 await self.append_to_channel_history(selected_channel, line, mode_symbol)
                 if self.echoes_here(selected_channel):
@@ -4437,6 +4451,8 @@ class RudeChatClient(DccClientMixin):
                 "/lusers - Shows how many users and servers the network has",
                 "/stats <letter> [server] - Asks the server for statistics, for example /stats u for its uptime",
                 "/oper <name> <password> - Logs in as an IRC operator",
+                "/cancel - Stops the lines that are still waiting to be sent, such as the rest of a large paste",
+                "/caps [name] - Shows which IRCv3 capabilities the server offers and which are enabled, or the state of one, for example /caps echo-message",
                 "/saslkey [new <file>] - Shows the public key for SASL ECDSA-NIST256P-CHALLENGE, or makes a new key file",
                 "/quote <IRC command> - Sends raw IRC message to the server",
                 "/CTCP <nickname> <command> - Sends a CTCP request",
@@ -4652,6 +4668,8 @@ class RudeChatClient(DccClientMixin):
                 case "KILL": data = f"{tokens.source} {tokens.params[0]}: {tokens.params[1]}\n"
                 case "WALLOPS": data = f"{tokens.source}: {tokens.params[0]}\n"
                 case "263":
+                    if self.send_limiter.slow_down():
+                        self.show_text(f"The server asked us to slow down, so lines go out more slowly for a while.\n")
                     source = tokens.source
                     param_len = len(tokens.params)
 
@@ -4981,7 +4999,7 @@ class RudeChatClient(DccClientMixin):
 
     # Capabilities worth asking for when the server lists them. away-notify, account-notify,
     # extended-join and sasl are requested separately.
-    CAP_EXTRAS = ('server-time', 'multi-prefix', 'userhost-in-names', 'chghost', 'setname', 'account-tag', 'invite-notify', 'message-tags', 'echo-message')
+    CAP_EXTRAS = ('server-time', 'multi-prefix', 'userhost-in-names', 'chghost', 'setname', 'account-tag', 'invite-notify', 'message-tags', 'echo-message', 'batch')
     # Values from ISUPPORT that change how names are compared and how targets are read.
     casemapping = 'rfc1459'
     statusmsg = ''
@@ -4997,6 +5015,8 @@ class RudeChatClient(DccClientMixin):
         self.cap_end_sent = False  # CAP END is sent once per connection, whatever the replies.
         self.monitored = {}        # Nicknames we asked the server to MONITOR on this connection, by folded name.
         self.cap_requested = set() # Capabilities already asked for, so a repeated LS or NEW doesn't ask again.
+        self.send_limiter = SendLimiter(*self.limiter_settings())  # Paces what the user types. A new bucket per connection.
+        self.batches = {}          # Open IRCv3 batches: reference -> {type, params, parent, opened, channels}.
         self.last_msgid = {}       # Folded target -> the msgid tag of the last message seen there (message-tags).
         self.rx_decoder = codecs.getincrementaldecoder('utf-8')(errors='ignore')  # Bytes of a character cut by a read boundary wait here.
 
@@ -5041,6 +5061,15 @@ class RudeChatClient(DccClientMixin):
     def casefold(self, text):
         return rude_ircutil.casefold(text, self.casemapping)
 
+    def limiter_settings(self):
+        """``(burst, interval in seconds)`` from the config. A client without the settings is not limited."""
+        return getattr(self, 'send_burst', 4), getattr(self, 'send_interval_ms', 0) / 1000
+
+    async def pace(self, seconds):
+        """The pause between lines of a multi-line send. The send limiter does this when it is on."""
+        if not self.send_limiter.active:
+            await asyncio.sleep(seconds)
+
     def echo_message_active(self):
         """True when the server echoes our own messages back (``echo-message``)."""
         return 'echo-message' in getattr(self, 'enabled_caps', ())
@@ -5055,6 +5084,77 @@ class RudeChatClient(DccClientMixin):
 
     def is_own_nick(self, nickname):
         return bool(nickname) and self.casefold(nickname) == self.casefold(self.nickname)
+
+    # A server that never closes a batch must not make the table grow, so there is a limit on how many are
+    # kept and on how long one is kept.
+    MAX_OPEN_BATCHES = 64
+    BATCH_LIFETIME_SECONDS = 300
+    # Batch types whose joins and quits are shown as one line per channel.
+    GROUPED_BATCHES = ('netsplit', 'netjoin')
+
+    def prtcl_BATCH(self, tokens):
+        """``BATCH +ref type [params]`` opens a batch and ``BATCH -ref`` closes it."""
+        if not tokens.params or len(tokens.params[0]) < 2:
+            return
+        sign, reference = tokens.params[0][0], tokens.params[0][1:]
+        if sign == '+' and len(tokens.params) >= 2:
+            now = time.monotonic()
+            for old in [ref for ref, batch in self.batches.items() if now - batch['opened'] > self.BATCH_LIFETIME_SECONDS]:
+                del self.batches[old]
+            if len(self.batches) >= self.MAX_OPEN_BATCHES:
+                del self.batches[next(iter(self.batches))]  # The oldest one.
+            self.batches[reference] = {
+                'type': tokens.params[1].lower(), 'params': tokens.params[2:], 'opened': now,
+                'parent': tokens.tags.get('batch') if tokens.tags else None, 'channels': {}}
+        elif sign == '-':
+            batch = self.batches.pop(reference, None)
+            if batch and batch['type'] in self.GROUPED_BATCHES:
+                self.show_batch_summary(batch)
+
+    def batch_for(self, tokens):
+        """The open netsplit or netjoin batch a line belongs to, or None. A nested batch counts through its parent."""
+        batches = getattr(self, 'batches', None)
+        reference = tokens.tags.get('batch') if (batches and tokens.tags) else None
+        for _ in range(8):  # Nesting is shallow. The limit only guards against a loop in the table.
+            batch = batches.get(reference) if reference else None
+            if batch is None or batch['type'] in self.GROUPED_BATCHES:
+                return batch
+            reference = batch['parent']
+        return None
+
+    def group_in_batch(self, tokens, channel, nickname):
+        """Count a join or quit that is part of a netsplit or netjoin batch. True when it is, so the caller
+        does not show it on its own. Nothing but the display changes: the user lists are updated as usual."""
+        batch = self.batch_for(tokens)
+        if batch is None:
+            return False
+        nicks = batch['channels'].setdefault(channel, [])
+        if nickname not in nicks:
+            nicks.append(nickname)
+        return True
+
+    SUMMARY_NAMES = 5
+
+    def show_batch_summary(self, batch):
+        """One line in each channel for the users of a netsplit or netjoin that has ended."""
+        if not self.show_join_part_quit_nick:
+            return
+        split = batch['type'] == 'netsplit'
+        servers = " ⇄ ".join(batch['params'][:2]) if batch['params'] else "the network"
+        for channel, nicks in batch['channels'].items():
+            names = ", ".join(self.ansi_color_nickname(nick) for nick in nicks[:self.SUMMARY_NAMES])
+            more = len(nicks) - self.SUMMARY_NAMES
+            names += f" and {more} more" if more > 0 else ""
+            count = f"{len(nicks)} user{'s' if len(nicks) != 1 else ''}"
+            if split:
+                text = f"\x0304(←)\x0F Netsplit {servers}: {count} left {channel}: {names}\n"
+            else:
+                text = f"\x0312(→)\x0F Netjoin {servers}: {count} came back to {channel}: {names}\n"
+            self.history_for(channel).append(text)
+            if channel in self.gui.popped_out_channels.get(self.server_name, []):
+                self.pipe_mode_to_pop_out(text, channel)
+            elif channel == self.current_channel and self.is_displayed():
+                self.show_text(text, store=False)
 
     def note_msgid(self, target, tokens):
         """Remember the ``msgid`` tag of a message, for ``chathistory`` and replies later."""
@@ -5618,15 +5718,16 @@ class RudeChatClient(DccClientMixin):
             if channel not in self.channel_messages[self.server]:
                 self.channel_messages[self.server][channel] = []
 
-            if self.show_join_part_quit_nick:
+            show_event = self.show_join_part_quit_nick and not self.group_in_batch(tokens, channel, user_info)
+            if show_event:
                 self.channel_messages[self.server][channel].append(join_message)
 
             # Display the message in the text_widget only if the channel matches the current channel
             if channel == self.current_channel and self.gui.irc_client == self and self.server_name in self.gui.popped_out_channels and channel not in self.gui.popped_out_channels[self.server_name]:
-                if self.show_join_part_quit_nick:
+                if show_event:
                     self.show_text(join_message, store=False)
             if self.server_name in self.gui.popped_out_channels and channel in self.gui.popped_out_channels[self.server_name]:
-                if self.show_join_part_quit_nick:
+                if show_event:
                     self.pipe_mode_to_pop_out(join_message, channel)
 
             # Check if the user is not already in the channel_users list for the channel
@@ -6161,22 +6262,23 @@ class RudeChatClient(DccClientMixin):
                     if user_with_symbol.lstrip(modes_to_strip) == user_info:
                         user_found = True
                         del self.channel_users[channel][idx]
+                        show_event = self.show_join_part_quit_nick and not self.group_in_batch(tokens, channel, user_info)
 
                         # Update the message history for the channel
                         if self.server not in self.channel_messages:
                             self.channel_messages[self.server] = {}
                         if channel not in self.channel_messages[self.server]:
                             self.channel_messages[self.server][channel] = []
-                        if self.show_join_part_quit_nick:
+                        if show_event:
                             self.channel_messages[self.server][channel].append(quit_message)
 
                         # Display the message in the text_widget only if the channel matches the current channel
                         if channel == self.current_channel and self.gui.irc_client == self and self.server_name in self.gui.popped_out_channels and channel not in self.gui.popped_out_channels[self.server_name]:
-                            if self.show_join_part_quit_nick:
+                            if show_event:
                                 self.show_text(quit_message, store=False)
                                 
                         if self.server_name in self.gui.popped_out_channels and channel in self.gui.popped_out_channels[self.server_name]:
-                            if self.show_join_part_quit_nick:
+                            if show_event:
                                 self.pipe_mode_to_pop_out(quit_message, channel)
 
                         break
@@ -6569,7 +6671,7 @@ class RudeChatClient(DccClientMixin):
                 formatted_message = f"<{mode_symbol}{colored_sender}> {line}\n"
             if not await self.send_user_message(f'PRIVMSG {selected_channel} :{line}'):
                 return
-            await asyncio.sleep(0.4)
+            await self.pace(0.4)
             if self.local_echo():
                 await self.append_to_channel_history(selected_channel, line, mode_symbol)
                 if self.echoes_here(selected_channel):
@@ -6682,6 +6784,23 @@ class RudeChatClient(DccClientMixin):
         self.expect_reply("oper")
         await self.send_message(f"OPER {parts[1]} {parts[2]}")
         self.show_text(f"Sent OPER request as {parts[1]}\n")
+
+    def cmd_cancel(self):
+        """/cancel drops the lines that are still waiting for their turn."""
+        count = self.send_limiter.cancel()
+        if count:
+            self.show_text(f"Stopped. {count} line{'s' if count != 1 else ''} will not be sent.\n")
+        else:
+            self.show_text("Nothing is waiting to be sent.\n")
+
+    def cmd_caps(self, args):
+        """/caps lists the capabilities of this connection. /caps <name> says where one stands."""
+        enabled = set(getattr(self, 'enabled_caps', ()))
+        requested = set(getattr(self, 'cap_requested', ()))
+        offered = dict(getattr(self, 'server_caps', {}))
+        name = args[1] if len(args) > 1 else None
+        for line in rude_ircutil.capability_report(offered, enabled, requested, name):
+            self.show_text(line + "\n")
 
     def cmd_saslkey(self, args):
         """/saslkey shows the public key of the configured ECDSA key. /saslkey new <file> makes a key file."""
@@ -6842,7 +6961,7 @@ class RudeChatClient(DccClientMixin):
             formatted_message = self.format_message(line, current_time)
             if not await self.send_user_message(f'PRIVMSG {selected_channel} :{formatted_message}'):
                 return
-            await asyncio.sleep(0.4)
+            await self.pace(0.4)
             if self.local_echo():
                 if self.echoes_here(selected_channel):
                     if self.use_time_stamp:

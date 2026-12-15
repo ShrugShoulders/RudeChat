@@ -1730,22 +1730,38 @@ class RudeGui(QWidget):
             self.text_field.clear()
             self.scroll_on_channel_click()
             client = self.irc_client
-            for number, user_input in enumerate(lines):
-                client.user_send_failed = False
-                await client.command_parser(user_input)
-
-                # A line that never reached the server goes back in the box, with the lines after it,
-                # so it can be sent again.
-                if client.user_send_failed and user_input:
+            limiter = client.send_limiter
+            generation = limiter.generation
+            if len(lines) > 1:
+                limiter.queue_lines(len(lines))
+                seconds = limiter.estimate(len(lines))
+                if seconds >= 2:
+                    client.show_text(f"Sending {len(lines)} lines, about {round(seconds)} seconds. /cancel stops the rest.\n", store=False)
+            processed = 0
+            try:
+                for number, user_input in enumerate(lines):
+                    if limiter.generation != generation:
+                        break  # /cancel
                     client.user_send_failed = False
-                    if not self.text_field.text():
-                        self.text_field.setText("\n".join(lines[number:]))
-                    if self.entry_history and self.entry_history[-1] == lines[-1]:
-                        for _ in lines[number:]:
-                            if self.entry_history:
-                                self.entry_history.pop()
-                        self.history_index = len(self.entry_history)
-                    break
+                    await client.command_parser(user_input)
+                    if len(lines) > 1:
+                        limiter.line_done()
+                    processed += 1
+
+                    # A line that never reached the server goes back in the box, with the lines after it,
+                    # so it can be sent again.
+                    if client.user_send_failed and user_input:
+                        client.user_send_failed = False
+                        if not self.text_field.text():
+                            self.text_field.setText("\n".join(lines[number:]))
+                        if self.entry_history and self.entry_history[-1] == lines[-1]:
+                            for _ in lines[number:]:
+                                if self.entry_history:
+                                    self.entry_history.pop()
+                            self.history_index = len(self.entry_history)
+                        break
+            finally:
+                limiter.line_done(len(lines) - processed if len(lines) > 1 else 0)
         except Exception as e:
             logging.error(f"Error in on_enter_key: {e}")
 

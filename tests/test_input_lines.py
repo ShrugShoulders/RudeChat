@@ -9,6 +9,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from rudechat4.Client import rude_ircutil as u
+from rudechat4.Util.send_limiter import SendLimiter
 
 try:
     from PyQt6.QtCore import QMimeData
@@ -91,7 +92,8 @@ class Enter(unittest.TestCase):
             sent.append(line)
             client.user_send_failed = line == fail_on
 
-        client = SimpleNamespace(command_parser=command_parser, user_send_failed=False)
+        client = SimpleNamespace(command_parser=command_parser, user_send_failed=False,
+                                 send_limiter=SendLimiter(burst=4, interval=0), show_text=lambda *a, **k: None)
         gui = RudeGui.__new__(RudeGui)
         gui.irc_client = client
         gui.entry_history = []
@@ -116,6 +118,41 @@ class Enter(unittest.TestCase):
         self.assertEqual(sent, ["one", "two"])
         self.assertEqual(gui.text_field.lines(), ["two", "three"])
         self.assertEqual(gui.entry_history, ["one"])
+
+    def test_cancel_stops_the_rest_of_a_paste(self):
+        gui, sent = self.gui()
+        client = gui.irc_client
+
+        async def command_parser(line):
+            sent.append(line)
+            if line == "two":
+                client.send_limiter.cancel()
+
+        client.command_parser = command_parser
+        gui.text_field.setText("one\ntwo\nthree\nfour")
+        asyncio.run(gui.on_enter_key())
+        self.assertEqual(sent, ["one", "two"])
+        self.assertEqual(client.send_limiter.queued, 0)
+
+    def test_a_paste_is_paced_by_the_send_limiter(self):
+        from test_send_limiter import limiter
+        from test_capabilities import make_client
+        gui, _ = self.gui()
+        client = make_client(send_burst=2, send_interval_ms=1000)
+        client.send_limiter, clock = limiter(burst=2, interval=1.0)
+        client.show_text = lambda *a, **k: None
+
+        async def command_parser(line):
+            await client.send_user_message(f"PRIVMSG #x :{line}")
+
+        client.command_parser = command_parser
+        client.user_send_failed = False
+        gui.irc_client = client
+        gui.text_field.setText("\n".join(f"line{n}" for n in range(5)))
+        asyncio.run(gui.on_enter_key())
+        self.assertEqual(client.sent, [f"PRIVMSG #x :line{n}" for n in range(5)])
+        self.assertEqual(clock.slept, [1.0, 1.0, 1.0])
+        self.assertEqual(client.send_limiter.queued, 0)
 
 
 if __name__ == "__main__":
