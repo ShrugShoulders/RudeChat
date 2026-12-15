@@ -48,6 +48,7 @@ def make_client(**settings):
     client.channel_users = {}
     client.names_pending = set()
     client.ctcp_replies = {}
+    client.ignore_list = []
     client.ctcp_reply_times = []
     client.use_logging = False
     client.user_modes = {}

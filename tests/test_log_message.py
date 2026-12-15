@@ -4,6 +4,7 @@ No network, no GUI window and no files: the writer is replaced.
 Run from the repo root: PYTHONPATH=src python -m unittest discover tests
 """
 import asyncio
+from datetime import datetime
 import re
 import types
 import unittest
@@ -120,3 +121,93 @@ class ActionsAreLogged(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipIf(RudeChatClient is None, "RudeChatClient could not be imported")
+class SentDmHistory(unittest.TestCase):
+    def client(self):
+        client = make_client()
+        client.server = "irc.example.net"
+        client.channel_messages = {}
+        client.use_time_stamp = False
+        client.ansi_color_nickname = lambda nick: nick
+        client.log_message = lambda *args, **kwargs: None
+        return client
+
+    def test_a_sent_line_is_kept_when_the_chat_is_not_the_selected_one(self):
+        client = self.client()
+        client.current_channel = "#other"
+        client.user_input_dm_message("hi", "[10:00:00] ", "bob")
+        self.assertEqual(client.channel_messages["irc.example.net"]["bob"], ["<rude> hi\n"])
+
+    def test_a_sent_line_is_kept_when_nothing_is_selected(self):
+        client = self.client()
+        client.current_channel = ""
+        client.user_input_dm_message("hi", "[10:00:00] ", "bob")
+        self.assertEqual(client.channel_messages["irc.example.net"]["bob"], ["<rude> hi\n"])
+
+
+@unittest.skipIf(RudeChatClient is None, "RudeChatClient could not be imported")
+class LogTime(unittest.TestCase):
+    """A replayed line must be logged with the time it was sent, not the time it was replayed."""
+    def client(self):
+        import irctokens
+        client = make_client()
+        client.ignore_list = []
+        client.nickname = "rude"
+        client.chantypes = ["#"]
+        client.mode_to_symbol = {}
+        client.user_modes = {}
+        client.display_user_modes = False
+        client.use_time_stamp = True
+        client.send_ctcp_response = True
+        client.note_hostmask = lambda *args: None
+        client.replace_emojis = lambda text: text
+        client.green_texter = lambda text: text
+        client.notify_user_if_mentioned = lambda *args: asyncio.sleep(0)
+        client.is_it_a_mention = lambda text: False
+        client.highlight_channel_if_not_current = lambda *args: None
+        client.display_message = lambda *args, **kwargs: None
+        client.save_message = lambda *args, **kwargs: None
+        client.auto_whois = False
+        client.cap_who_for_chan = []
+        client.dm_list = ["bob"]
+        client.joined_channels = ["bob", "#chan"]
+        client.update_gui_channel_list = lambda: None
+        client.add_server_message = lambda text: None
+        self.irctokens = irctokens
+        return client
+
+    def stamps(self, client, line):
+        tokens = self.irctokens.tokenise(line)
+        writes = logged(client, lambda: asyncio.run(client.prtcl_PRIVMSG(tokens)))
+        return [text.split("]", 1)[0] for _, text in writes]
+
+    def test_a_replayed_channel_line_keeps_its_time(self):
+        line = "@time=2020-03-04T12:00:00.000Z :bob!u@h PRIVMSG #chan :hello"
+        written = self.stamps(self.client(), line)
+        expected = self.irctokens.tokenise(line).tags["time"]
+        from rudechat4.Client.rude_ircutil import parse_server_time
+        want = "[" + parse_server_time(expected).strftime("%Y-%m-%d %H:%M:%S")
+        self.assertEqual(written, [want])
+        self.assertIn("2020-03-04", written[0])
+
+    def test_a_replayed_private_line_keeps_its_time(self):
+        written = self.stamps(self.client(), "@time=2020-03-04T12:00:00.000Z :bob!u@h PRIVMSG rude :psst")
+        self.assertEqual(len(written), 1)
+        self.assertIn("2020-03-04", written[0])
+
+    def test_a_replayed_action_keeps_its_time(self):
+        written = self.stamps(self.client(), "@time=2020-03-04T12:00:00.000Z :bob!u@h PRIVMSG #chan :\x01ACTION waves\x01")
+        self.assertEqual(len(written), 1)
+        self.assertIn("2020-03-04", written[0])
+
+    def test_a_live_line_gets_the_time_now(self):
+        written = self.stamps(self.client(), ":bob!u@h PRIVMSG #chan :hello")
+        self.assertEqual(len(written), 1)
+        self.assertEqual(written[0][1:5], str(datetime.now().year))
+
+    def test_log_message_without_a_time_uses_now(self):
+        client = make_client()
+        writes = logged(client, lambda: client.log_message("Ex", "#chan", "bob", "hi"))
+        self.assertEqual(writes[0][1][1:5], str(datetime.now().year))

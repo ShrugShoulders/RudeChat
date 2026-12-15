@@ -208,3 +208,81 @@ class SlowDrain(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipIf(RudeChatClient is None, "RudeChatClient could not be imported")
+class JoinCommandWho(unittest.TestCase):
+    """/join asks for the channel's WHO only after a JOIN was really sent."""
+    def client(self):
+        client = make_client()
+        client.cap_who_for_chan = []
+        client.gui.highlight_who_channels = lambda: None
+        client.gui.update_channel_label = lambda: None
+
+        async def send_who(target):
+            client.sent.append(f"WHO {target}")
+        client.send_who = send_who
+        return client
+
+    def join(self, client, command="/join #x"):
+        asyncio.run(client._run_command(command))
+
+    def test_a_real_join_asks_for_who(self):
+        client = self.client()
+        self.join(client)
+        self.assertEqual(client.sent, ["JOIN #x", "WHO #x"])
+        self.assertEqual(client.cap_who_for_chan, ["#x"])
+
+    def test_a_join_with_a_key_asks_for_who(self):
+        client = self.client()
+        self.join(client, "/join #x hunter2")
+        self.assertEqual(client.sent, ["JOIN #x hunter2", "WHO #x"])
+
+    def test_already_in_the_channel(self):
+        client = self.client()
+        client.joined_channels = ["#x"]
+        self.join(client)
+        self.assertEqual(client.sent, [])
+        self.assertEqual(client.cap_who_for_chan, [])
+
+    def test_already_in_the_channel_in_another_case(self):
+        client = self.client()
+        client.joined_channels = ["#X"]
+        self.join(client)
+        self.assertEqual(client.sent, [])
+
+    def test_an_invalid_name(self):
+        client = self.client()
+        client.is_valid_channel = lambda channel: False
+        self.join(client, "/join nochannel")
+        self.assertEqual(client.sent, [])
+        self.assertEqual(client.cap_who_for_chan, [])
+
+    def test_the_channel_limit(self):
+        client = self.client()
+        client.chan_limit = 1
+        client.joined_channels = ["#a"]
+        self.join(client)
+        self.assertEqual(client.sent, [])
+        self.assertEqual(client.cap_who_for_chan, [])
+
+    def test_a_failed_write(self):
+        client = self.client()
+
+        async def failing(message):
+            return False
+        client.send_message = failing
+        self.join(client)
+        self.assertEqual(client.sent, [])
+        self.assertEqual(client.cap_who_for_chan, [])
+
+    def test_not_connected(self):
+        client = self.client()
+        client.is_connected = False
+        self.join(client)
+        self.assertEqual(client.sent, [])
+
+    def test_join_channel_says_whether_it_sent(self):
+        client = self.client()
+        self.assertTrue(asyncio.run(client.join_channel("#x")))
+        self.assertFalse(asyncio.run(client.join_channel("#x")))  # Now already in it.

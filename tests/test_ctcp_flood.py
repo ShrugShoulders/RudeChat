@@ -87,7 +87,7 @@ class CtcpFlood(unittest.TestCase):
         client.handle_action_ctcp = None
         calls = []
 
-        async def action(timestamp, sender, target, content):
+        async def action(timestamp, sender, target, content, when=None):
             calls.append(content)
         client.handle_action_ctcp = action
         for _ in range(30):

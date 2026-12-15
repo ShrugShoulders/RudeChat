@@ -77,7 +77,7 @@ class DmNames(test_commands.CommandTest):
         self.assertEqual(client.joined_channels, ["#x", "nickserv"])
         seen = []
 
-        async def prepare_direct_message(sender, target, message, timestamp, mode_symbol, znc_privmsg):
+        async def prepare_direct_message(sender, target, message, timestamp, mode_symbol, znc_privmsg, when=None):
             seen.append((sender, target))
 
         async def notify_user_if_mentioned(*args):

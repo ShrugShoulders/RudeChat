@@ -177,3 +177,35 @@ def drop_runaway(buffer):
     if len(buffer) > MAX_UNTERMINATED_CHARS and "\n" not in buffer:
         return ""
     return buffer
+
+
+_WORD = re.compile(r"\s*\S+")
+
+
+class CommandWords(list):
+    """The words of a typed command, which also remembers the text they came from.
+
+    It is a list of the words, so ``args[1]`` and ``len(args)`` work as usual. ``text_from(n)`` gives
+    the text after the first ``n`` words exactly as it was typed, so a message sent through a command
+    keeps its runs of spaces and tabs.
+    """
+
+    def __init__(self, text):
+        super().__init__(text.split())
+        self.text = text
+
+    def text_from(self, count):
+        position = 0
+        for _ in range(count):
+            found = _WORD.match(self.text, position)
+            if not found:
+                return ""
+            position = found.end()
+        return self.text[position:].strip()
+
+
+def text_after(args, count):
+    """The text of ``args`` after its first ``count`` words. Spacing is kept when ``args`` came from a typed command."""
+    if isinstance(args, CommandWords):
+        return args.text_from(count)
+    return " ".join(args[count:])

@@ -129,3 +129,58 @@ class ConnectionPassword(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipIf(RudeChatClient is None, "GUI dependencies are missing")
+class SecretsStayOutOfTheLog(unittest.TestCase):
+    hide = staticmethod(lambda line: RudeChatClient.hide_secrets(line))
+
+    def test_nickserv_password(self):
+        self.assertEqual(self.hide("PRIVMSG NickServ :IDENTIFY hunter2"), "PRIVMSG NickServ :<hidden>")
+
+    def test_services_in_any_case_and_form(self):
+        for line in ("PRIVMSG nickserv :id hunter2", "NOTICE NICKSERV :identify bob hunter2",
+                     "PRIVMSG NickServ@services.example.net :IDENTIFY hunter2",
+                     "PRIVMSG ChanServ :REGISTER #c hunter2", "PRIVMSG AuthServ :AUTH bob hunter2"):
+            self.assertNotIn("hunter2", self.hide(line), line)
+
+    def test_znc_module_password(self):
+        self.assertEqual(self.hide("PRIVMSG *controlpanel :Set Password bob hunter2"),
+                         "PRIVMSG *controlpanel :<hidden>")
+
+    def test_service_commands_sent_as_raw_commands(self):
+        for line in ("NS IDENTIFY hunter2", "NICKSERV IDENTIFY hunter2", "CS OP #c", "IDENTIFY hunter2"):
+            self.assertNotIn("hunter2", self.hide(line), line)
+
+    def test_channel_key_set_by_mode(self):
+        self.assertEqual(self.hide("MODE #c +k hunter2"), "MODE #c +k <hidden>")
+        self.assertEqual(self.hide("MODE #c +ntk hunter2"), "MODE #c +ntk <hidden>")
+        self.assertEqual(self.hide("MODE #c -k hunter2"), "MODE #c -k <hidden>")
+        self.assertEqual(self.hide("MODE #c +kl hunter2 50"), "MODE #c +kl <hidden>")
+
+    def test_the_older_cases_still_hold(self):
+        self.assertEqual(self.hide("PASS hunter2"), "PASS <hidden>")
+        self.assertEqual(self.hide("OPER bob hunter2"), "OPER <hidden>")
+        self.assertEqual(self.hide("oper bob hunter2"), "oper <hidden>")
+        self.assertEqual(self.hide("JOIN #secret hunter2"), "JOIN #secret <hidden>")
+        self.assertEqual(self.hide("AUTHENTICATE c2VjcmV0"), "AUTHENTICATE <hidden>")
+        self.assertEqual(self.hide("AUTHENTICATE PLAIN"), "AUTHENTICATE PLAIN")
+
+    def test_ordinary_lines_are_logged_whole(self):
+        for line in ("PRIVMSG #chat :identify yourself", "PRIVMSG bob :hello", "NOTICE bob :hi there",
+                     "MODE #c +o bob", "MODE #c +l 50", "MODE rude +iw", "MODE #c +b *!*@host",
+                     "JOIN #open", "WHO #c", "NICK bob", "PING srv", "PRIVMSG NickServ"):
+            self.assertEqual(self.hide(line), line)
+
+    def test_a_chat_with_a_nick_that_looks_like_a_service_name_is_not_hidden(self):
+        self.assertEqual(self.hide("PRIVMSG nickserver :hi"), "PRIVMSG nickserver :hi")
+
+    def test_send_message_logs_the_hidden_form(self):
+        import logging
+        client = make_client()
+        client.log_on = True
+        client.writer = None
+        with self.assertLogs(level="DEBUG") as logs:
+            asyncio.run(RudeChatClient.send_message(client, "PRIVMSG NickServ :IDENTIFY hunter2"))
+        self.assertNotIn("hunter2", "\n".join(logs.output))
+        self.assertIn("PRIVMSG NickServ :<hidden>", "\n".join(logs.output))
