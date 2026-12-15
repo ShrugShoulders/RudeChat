@@ -128,7 +128,7 @@ A pop-out has its own input box. Empty input is ignored. Plain text and `/me` ar
 [`handle_incoming_message`](../src/rudechat4/rude_client.py#L2143) is a task started by `create_tasks`. Each pass:
 
 1. `await asyncio.wait_for(reader.read(4096), 256)`. A timeout, an `OSError` or an empty read triggers `reconnect` (details in [irc-protocol.md](irc-protocol.md#reconnect)). `CancelledError` ends the loop.
-2. `data.decode('UTF-8', errors='ignore')`. Characters split across two reads are lost.
+2. `decode_received(data)`, an incremental UTF-8 decoder that lasts for the connection. A character split across two reads is kept until the rest arrives. Bytes that are not UTF-8 are skipped.
 3. Removes a few terminal control sequences, and IRC color codes if `use_irc_colors` is off.
 4. Appends to `buffer` and peels off lines at each `\n` (`rude_ircutil.split_line`, which also drops a `\r` before it, so CRLF and a bare LF both work). A partial last line stays in the buffer for the next read. A buffer of over 65536 characters with no line break in it is dropped with a message (`drop_runaway`).
 5. `irctokens.tokenise(line)`. A `ValueError` or `IndexError` prints a notice in the chat view and skips the line.

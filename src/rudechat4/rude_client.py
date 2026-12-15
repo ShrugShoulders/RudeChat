@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import codecs
 import contextvars
 from rudechat4.shared_imports import *
 from rudechat4.Util.atomic_write import write_text_atomically, write_text_atomically_sync
@@ -745,7 +746,7 @@ class RudeChatClient(DccClientMixin):
                     if not data:
                         raise ConnectionError("Connection lost while waiting for the welcome message.")
 
-                    buffer += data.decode('UTF-8', errors='ignore')
+                    buffer += self.decode_received(data)
                     if rude_ircutil.drop_runaway(buffer) != buffer:
                         logging.error("Dropped a run of data with no line break while waiting for the welcome message.")
                         buffer = ""
@@ -2906,8 +2907,9 @@ class RudeChatClient(DccClientMixin):
                     logging.debug("Waiting for data...")
                 # Bytes the welcome loop read but didn't process (it returns early) are handled first.
                 pending, self._rx_leftover = self._rx_leftover, ""
+                from_welcome = bool(pending)
                 if pending:
-                    data = pending.encode('UTF-8')
+                    data = pending.encode('UTF-8')  # Already decoded text. It skips the decoder, which may hold half a character of what comes next.
                 else:
                     if self.reader is None:
                         if self.disconnect_requested or not self.loop_running:
@@ -2923,6 +2925,7 @@ class RudeChatClient(DccClientMixin):
                 logging.warning(f"TimeoutError Caught In handle_incoming_message: {reason}")
                 await self.send_message(f'QUIT :{reason}')
                 await self.reconnect(config_file)
+                buffer = ""  # Half a line from the old socket has no end on the new one.
                 continue
 
             except OSError as e:
@@ -2931,6 +2934,7 @@ class RudeChatClient(DccClientMixin):
                 self.show_text(f"Disconnected: {reason}\n")
                 await self.send_message(f'QUIT :{reason}')
                 await self.reconnect(config_file)
+                buffer = ""  # Half a line from the old socket has no end on the new one.
                 continue
 
             except asyncio.CancelledError:
@@ -2942,10 +2946,11 @@ class RudeChatClient(DccClientMixin):
                 logging.info("No data received")
                 await self.send_message(f'QUIT :No Data')
                 await self.reconnect(config_file)
+                buffer = ""  # Half a line from the old socket has no end on the new one.
                 continue
 
             try:
-                decoded_data = data.decode('UTF-8', errors='ignore')
+                decoded_data = data.decode('UTF-8', errors='ignore') if from_welcome else self.decode_received(data)
                 if self.log_on:
                     logging.debug(f"Decoded data: {decoded_data}...")
                 cleaned_data = decoded_data.replace("\x1b[?25h", "").replace("\x1b[?7h", "").replace("\x06", "").replace("\a", "") #Strip unrequired ANSI controls.
@@ -4028,26 +4033,61 @@ class RudeChatClient(DccClientMixin):
         """Dont spam that channel"""
         return textwrap.fill(text, width)
 
+    FORTUNE_DIRECTORY = os.path.join(G_SOURCE_DIR, "Resources", "Fortunes")
+
+    def fortune_lists(self):
+        """The names of the fortune lists, which are the .txt files in the Fortunes folder, without the extension."""
+        try:
+            return sorted(f[:-4] for f in os.listdir(self.FORTUNE_DIRECTORY) if f.endswith('.txt'))
+        except OSError:
+            return []
+
+    def fortune_match(self, name):
+        """The fortune list a typed name means, or None.
+
+        The name is compared with the files that exist, so it can never point anywhere else: ``../x``
+        or an absolute path matches nothing. The case of the name doesn't matter.
+        """
+        wanted = (name or "").lower()
+        return next((listed for listed in self.fortune_lists() if listed.lower() == wanted), None)
+
     def get_fortune_file(self, file_name=None):
-        fortune_directory = os.path.join(G_SOURCE_DIR, "Resources", "Fortunes")
-
+        """The path of the named fortune list, or of a random one when no name is given. None if there is none."""
         if file_name:
-            return os.path.join(fortune_directory, file_name + ".txt")
+            listed = self.fortune_match(file_name)
+            return os.path.join(self.FORTUNE_DIRECTORY, listed + ".txt") if listed else None
+        lists = self.fortune_lists()
+        return os.path.join(self.FORTUNE_DIRECTORY, random.choice(lists) + ".txt") if lists else None
 
-        fortune_files = [os.path.join(fortune_directory, f) for f in os.listdir(fortune_directory) if f.endswith('.txt')]
-        return random.choice(fortune_files)
+    def pick_fortune(self, file_name=None):
+        """One random entry of a fortune list, as ``(text, None)``, or ``(None, reason)`` when there isn't one."""
+        path = self.get_fortune_file(file_name)
+        if path is None:
+            lists = self.fortune_lists()
+            if file_name:
+                shown = file_name if len(file_name) <= 40 else file_name[:40] + "..."
+                return None, f"There is no fortune list named '{shown}'. Lists: {', '.join(lists) or 'none'}"
+            return None, "There are no fortune lists."
+        try:
+            with open(path, 'r', encoding='utf-8') as f:
+                entries = [entry.strip() for entry in f.read().split('%') if entry.strip()]
+        except (OSError, UnicodeDecodeError) as e:
+            return None, f"Could not read the fortune list {os.path.basename(path)}: {e}"
+        if not entries:
+            return None, f"The fortune list {os.path.basename(path)} is empty."
+        return random.choice(entries), None
 
     async def fortune_cowsay(self, mode_symbol, file_name=None):
         colored_sender = self.ansi_color_nickname(self.nickname)
         timestamp = datetime.now().strftime('[%H:%M:%S] ')
-        file_name = self.get_fortune_file(file_name)
         selected_channel = self.sendable_channel()
         if selected_channel is None:
             return
 
-        with open(file_name, 'r', encoding='utf-8') as f:
-            fortunes = f.read().strip().split('%')
-            chosen_fortune = random.choice(fortunes).strip()
+        chosen_fortune, problem = self.pick_fortune(file_name)
+        if problem:
+            self.show_text(f"{problem}\n")
+            return
 
         wrapped_fortune_text = self.wrap_text(chosen_fortune)
         cowsay_fortune = self.cowsay(wrapped_fortune_text)
@@ -4837,6 +4877,7 @@ class RudeChatClient(DccClientMixin):
         self.cap_end_sent = False  # CAP END is sent once per connection, whatever the replies.
         self.monitored = {}        # Nicknames we asked the server to MONITOR on this connection, by folded name.
         self.cap_requested = set() # Capabilities already asked for, so a repeated LS or NEW doesn't ask again.
+        self.rx_decoder = codecs.getincrementaldecoder('utf-8')(errors='ignore')  # Bytes of a character cut by a read boundary wait here.
 
     async def cap_end(self):
         """End capability negotiation. The server needs it once, however many ACKs and NAKs arrive."""
@@ -4850,6 +4891,18 @@ class RudeChatClient(DccClientMixin):
         for item in text.split():
             name, _, value = item.partition('=')
             self.server_caps[name.lower()] = value
+
+    def decode_received(self, data):
+        """Text of the bytes just read from the server.
+
+        A read can end in the middle of a character. Decoding each read alone dropped that character,
+        so the decoder keeps the first part of it until the rest arrives. Bytes that are not UTF-8 are
+        skipped, as before. One decoder serves a whole connection and starts over with the next one.
+        """
+        decoder = getattr(self, 'rx_decoder', None)
+        if decoder is None:
+            decoder = self.rx_decoder = codecs.getincrementaldecoder('utf-8')(errors='ignore')
+        return decoder.decode(data)
 
     def cap_extras_wanted(self):
         """The extra capabilities the server lists and we have not asked for yet."""
@@ -5673,46 +5726,46 @@ class RudeChatClient(DccClientMixin):
 
     def prtcl_NICK_dm_helper(self, new_nick, old_nick):
         """
-        Handles updating the internal DM list, the QListWidget, and the message history 
-        when a user in a Direct Message (DM) changes their nickname (NICK).
+        A user we have a private chat with changed nickname: move the tab, its history, its pop-out and
+        the saved open-DMs entry to the new name. Only this server's own state is touched, and the
+        channel list on screen is redrawn only when this server is the one shown.
         """
         try:
-            # Check if the old nickname exists in the DM list
-            if old_nick in self.dm_list:
-                # Update tracking lists
-                self.dm_list.remove(old_nick)
-                self.joined_channels.remove(old_nick)
-                
-                self.dm_list.append(new_nick)
-                self.joined_channels.append(new_nick)
-                server_key = self.server
-                
-                # Check if the old nickname conversation history exists and update it
-                if old_nick in self.channel_messages.get(server_key, {}):
-                    history = self.channel_messages[server_key].pop(old_nick)
-                    self.channel_messages[server_key][new_nick] = history
-                
-                item_to_remove = None
-                
-                # Find and remove the old nickname item
-                for i in range(self.gui.channel_selector_list.count()):
-                    item = self.gui.channel_selector_list.item(i)
-                    
-                    if item and item.text() == old_nick:
-                        item_to_remove = item
-                        break
-                
-                if item_to_remove:
-                    # Remove the old item
-                    row = self.gui.channel_selector_list.row(item_to_remove)
-                    self.gui.channel_selector_list.takeItem(row) 
-                    
-                    # Add the new nickname item.
-                    self.gui.channel_selector_list.insertItem(0, new_nick)
-                else:
-                     logging.warning(f"Nickname {old_nick} found in self.dm_list but not in QListWidget.")
-            else:
+            old_name = self.dm_name(old_nick)
+            if old_name not in self.dm_list:
                 return
+            same_person = self.casefold(old_name) == self.casefold(new_nick)
+            new_name = new_nick if same_person else self.dm_name(new_nick)
+            merge = not same_person and new_name in self.dm_list  # A chat with the new nick is already open.
+
+            def renamed(names):
+                """``names`` with the old tab swapped for the new one, never listed twice."""
+                names[:] = [new_name if name == old_name else name for name in names]
+                seen = set()
+                names[:] = [name for name in names if not (name in seen or seen.add(name))]
+
+            renamed(self.dm_list)
+            if old_name in self.joined_channels:
+                renamed(self.joined_channels)
+            elif new_name not in self.joined_channels:
+                self.joined_channels.append(new_name)
+            if old_name in self.cap_who_for_chan:
+                renamed(self.cap_who_for_chan)
+
+            server_messages = self.channel_messages.get(self.server, {})
+            if old_name in server_messages:
+                history = server_messages.pop(old_name)
+                server_messages[new_name] = history + server_messages.get(new_name, []) if merge else history
+            marks = self.highlighted_channels.get(self.server_name, {})
+            if old_name in marks:
+                marks[new_name] = marks.pop(old_name)
+            if self.current_channel == old_name:
+                self.current_channel = new_name
+
+            if hasattr(self.gui, "rename_pop_out"):
+                self.gui.rename_pop_out(self.server_name, old_name, new_name)
+            self.loop.create_task(self.save_dm_list())
+            self.update_gui_channel_list()  # Does nothing unless this server is the one on screen.
         except Exception as e:
             logging.error(f"Error updating DM nickname in prtcl_NICK_dm_helper: {e}")
 
@@ -6297,11 +6350,9 @@ class RudeChatClient(DccClientMixin):
 
             if len(args) > 1:
                 file_name_arg = args[1]
-                # Construct the potential file path using the absolute path
-                potential_path = os.path.join(G_SOURCE_DIR, "Resources", "Fortunes", f"{file_name_arg}.txt")
 
-                # Check if the provided argument corresponds to a valid fortune file
-                if os.path.exists(potential_path):
+                # An argument that names a fortune list sends from it. Anything else is text for the cow.
+                if self.fortune_match(file_name_arg):
                     await self.fortune_cowsay(mode_symbol, file_name_arg)
                 else:
                     # If not a valid file name, consider the rest of the arguments as a custom message
@@ -6337,11 +6388,10 @@ class RudeChatClient(DccClientMixin):
         user_mode = self.get_user_mode(self.nickname, selected_channel)
         mode_symbol = self.get_mode_symbol(user_mode) if user_mode else ''
         timestamp = datetime.now().strftime('[%H:%M:%S] ')
-        file_name = self.get_fortune_file(file_name)
-
-        with open(file_name, 'r', encoding='utf-8') as f:  # Notice the encoding parameter
-            fortunes = f.read().strip().split('%')
-            chosen_fortune = random.choice(fortunes).strip()
+        chosen_fortune, problem = self.pick_fortune(file_name)
+        if problem:
+            self.show_text(f"{problem}\n")
+            return
 
         for line in chosen_fortune.split('\n'):
             if self.use_time_stamp == True:

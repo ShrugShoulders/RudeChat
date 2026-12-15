@@ -47,7 +47,7 @@ Packaging: `pyproject.toml` ships `Resources/Macros/*`, and `RudeChat.spec` and 
 2. Separate entries with a line that holds only `%`. The code does `f.read().strip().split('%')` and picks one entry at random with `random.choice`. A `%` inside an entry splits it, so avoid that character in the text. Look at `dadjoke.txt` for the layout: each entry starts after a `%` line.
 3. Use it. `/fortune <name>` sends one entry, one `PRIVMSG` per line. `/cowsay <name>` sends it inside a cow bubble. `/fortune` and `/cowsay` with no name pick a random file from the folder. `get_fortune_file` in `rude_client.py` does the file choice.
 4. Beware of name clashes. In `cmd_cowsay`, an argument that matches a fortune file name is treated as a fortune list. Anything else becomes the text for the cow. A list named `hello` would make `/cowsay hello` print a fortune.
-5. `cmd_fortune` doesn't appear to check that the file exists, so a mistyped name looks like it would raise `FileNotFoundError` there. I didn't confirm what the user sees.
+5. The name you type is compared with the `.txt` files that exist in the folder (`fortune_match`), ignoring case, so `/fortune ../x` or a full path matches nothing. A name with no list, an empty list or an unreadable file is reported in the chat and nothing is sent.
 6. Add the list to the "Fun" help text in `display_help` if you want users to find it. The help text names the shipped lists by hand.
 
 ## A splash

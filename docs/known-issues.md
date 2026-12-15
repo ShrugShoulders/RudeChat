@@ -29,7 +29,6 @@ Links use `file:line` and open the line in the file. Line numbers match the comm
 
 | Status | Where | What is wrong | Likely impact |
 | --- | --- | --- | --- |
-| confirmed | [rude_client.py:2316](../src/rudechat4/rude_client.py#L2316), [rude_client.py:2339](../src/rudechat4/rude_client.py#L2339) | The receive `buffer` is local to `handle_incoming_message` and isn't cleared after `reconnect`, so a partial line from the old socket joins the first line of the new one. The timeout branch sends `QUIT :None`, because `TimeoutError.strerror` is `None`. | Low. A garbled first line after a reconnect and a meaningless quit message. |
 
 ## Configuration
 
@@ -40,7 +39,6 @@ Links use `file:line` and open the line in the file. Line numbers match the comm
 
 | Status | Where | What is wrong | Likely impact |
 | --- | --- | --- | --- |
-| suspected | [rude_client.py:4407](../src/rudechat4/rude_client.py#L4407) | `prtcl_NICK_dm_helper` edits the shared channel list with no displayed-client check, never calls `save_dm_list`, and doesn't rename the pop-out key. `joined_channels.remove(old_nick)` raises if the nickname is only in `dm_list`. | The open DMs file keeps the old nickname, a pop-out for that DM stops receiving, and another server's list can be edited. |
 | confirmed | [rude_client.py:1659](../src/rudechat4/rude_client.py#L1659) | `self.mentions` is cleared only by `/mentions clear`. `notify_user_if_mentioned` doesn't skip ZNC playback, so replayed old mentions also beep, highlight and call `auto_attach`. | Unbounded growth on busy channels, and noise after a ZNC reconnect. |
 | accepted | [rude_client.py:2996](../src/rudechat4/rude_client.py#L2996) | `dm_name` keeps the capitalisation of the tab that was opened first, so a DM opened as `nickserv` shows the other user's lines as `nickserv`, not `NickServ`. | Cosmetic. Taking the server's capitalisation means renaming the tab on the first reply, which moves the history and splits the log file. Left as is. |
 
@@ -48,7 +46,6 @@ Links use `file:line` and open the line in the file. Line numbers match the comm
 
 | Status | Where | What is wrong | Likely impact |
 | --- | --- | --- | --- |
-| suspected | [GUI/rude_popout.py:803](../src/rudechat4/GUI/rude_popout.py#L803) | The pop-out passes the already ANSI-coloured nickname to `save_message` as `sender`. `save_message` colours the sender again and looks the coloured string up in `nickname_colors`. | Saved pop-out lines may show the nickname in the fallback colour, with escape codes nested. |
 | confirmed | [rude_client.py:2589](../src/rudechat4/rude_client.py#L2589) | `sort_users` orders the names inside each status group with the plain string as the key, so it is case sensitive (run: `Alice, Zoe, apple, bob, zed`). | Capitalised nicknames come before every lowercase one in the user list. Cosmetic. |
 | suspected | [rude_client.py:1035](../src/rudechat4/rude_client.py#L1035), [rude_client.py:5095](../src/rudechat4/rude_client.py#L5095), [rude_client.py:5794](../src/rudechat4/rude_client.py#L5794) | `join_channel` stores the channel as typed, but JOIN, NAMES, MODE and TOPIC key their data by the spelling the server sends. A server that answers `/join #foo` with `#Foo` leaves the history, user list and topic under `#Foo` while the channel list holds `#foo`. Not run against a live server. | An empty user list or topic for a channel typed in another case. |
 
@@ -73,9 +70,6 @@ Sound playback runs in a `threading.Thread` and calls `subprocess.run` (plus `os
 
 | Status | Where | What is wrong | Likely impact |
 | --- | --- | --- | --- |
-| confirmed | [rude_client.py:576](../src/rudechat4/rude_client.py#L576), [rude_client.py:2339](../src/rudechat4/rude_client.py#L2339) | Each 4096 byte read is decoded on its own with `errors='ignore'`. A UTF-8 character split across two reads is dropped (run: 2049 `é` came back as 2048). | A character is occasionally lost. An incremental decoder fixes it. |
-| suspected | [rude_client.py:5026](../src/rudechat4/rude_client.py#L5026), [rude_client.py:3361](../src/rudechat4/rude_client.py#L3361) | `/fortune ../../something` joins the typed argument into a path, reads any `.txt` file it finds and posts it, and a missing file raises uncaught. | Local input only. A mistyped name raises and a crafted one reads outside the fortune folder. |
-| confirmed | [GUI/rude_config_gui.py:256](../src/rudechat4/GUI/rude_config_gui.py#L256) | `save_config` opens the target with `O_TRUNC` and then writes, so a failed write can leave a truncated config. | Low. Writing to a temp file and calling `os.replace` fixes it. |
 
 ## Crashes and lost data
 

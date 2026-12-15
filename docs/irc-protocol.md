@@ -11,7 +11,7 @@ The client reads bytes, splits them into lines, and hands each line to `irctoken
 Two details are easy to miss:
 
 - Lines end at `\n`, and a `\r` before it is dropped, so a server, bridge or bouncer that sends a bare `\n` works as well as CRLF. A buffer of over 65536 characters with no line break is dropped, in both the welcome loop and the main loop.
-- Each `read(4096)` chunk is decoded on its own with `data.decode('UTF-8', errors='ignore')`. A multi-byte character that straddles two reads is silently dropped. See [`handle_incoming_message`](../src/rudechat4/rude_client.py#L2143) and [`_await_welcome_message`](../src/rudechat4/rude_client.py#L398).
+- Each `read(4096)` chunk goes through one incremental UTF-8 decoder per connection (`decode_received`, reset by `cap_reset`), so a character cut by the end of a read is completed by the next one. Bytes that are not UTF-8 are skipped. Both [`handle_incoming_message`](../src/rudechat4/rude_client.py) and [`_await_welcome_message`](../src/rudechat4/rude_client.py) use it.
 
 Outgoing lines are built as f-strings in [`send_message`](../src/rudechat4/rude_client.py#L688).
 

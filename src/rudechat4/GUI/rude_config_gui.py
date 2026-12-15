@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+import io
+
 from PyQt6.QtGui import QIntValidator, QKeySequence
 from PyQt6.QtWidgets import QKeySequenceEdit
 
@@ -12,6 +14,7 @@ from rudechat4.GUI.channel_expand import ChannelExp
 from rudechat4.Util.rude_logger import configure_logging
 from rudechat4.Util.config_values import FONT_SIZE_RANGE
 from rudechat4.Util import shortcuts
+from rudechat4.Util.atomic_write import write_text_atomically_sync
 from rudechat4.Client import rude_ircutil
 
 class RudeConfigGui(QScrollArea):
@@ -378,14 +381,11 @@ class RudeConfigGui(QScrollArea):
 
             # A file with password fields is created readable by the owner only.
             has_secrets = any(self.option_info(option)[1] == 'password' for (_, option) in self.entries)
-            file_descriptor = os.open(target_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600 if has_secrets else 0o666)
-            with os.fdopen(file_descriptor, 'w') as configfile:
-                new_config.write(configfile)
-            if has_secrets:
-                try:
-                    os.chmod(target_file, 0o600)
-                except OSError as e:
-                    logging.warning(f"Could not restrict permissions on {target_file}: {e}")
+            # The whole text is written to a temporary file first and swapped in, so a failed write
+            # (a full disk, a crash) leaves the old config as it was. The encoding is the one the readers use.
+            text = io.StringIO()
+            new_config.write(text)
+            write_text_atomically_sync(target_file, text.getvalue(), private=has_secrets, encoding=None)
 
             self.config_file = target_file
             self.close_callback()

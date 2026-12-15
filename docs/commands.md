@@ -80,7 +80,7 @@ Anything that doesn't start with `/` is sent as a message to the current channel
 | --- | --- |
 | `/mac` | Send an ASCII art macro from `Resources/Macros` |
 | `/cowsay` | Send text in a cow speech bubble |
-| `/fortune` | Send a fortune, optionally through cowsay |
+| `/fortune [list]` | Send a random entry from a fortune list, or from a random list. The name must be one of the lists in the Fortunes folder. Anything else is reported with the names that exist |
 | `/mock` | Send text in alternating case |
 | `/logs`, `/macros`, `/fortunes`, `/swhois`, `/sounds` | Open the matching folder in your file manager |
 | `/help` | Print the command list |

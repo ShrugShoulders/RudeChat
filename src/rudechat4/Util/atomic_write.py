@@ -11,6 +11,7 @@ file and swaps it in with ``os.replace``, so the file is always one complete ver
 import asyncio
 import contextlib
 import os
+import stat
 import uuid
 import weakref
 
@@ -20,21 +21,38 @@ import aiofiles
 _locks = weakref.WeakKeyDictionary()
 
 
-def write_text_atomically_sync(path, text):
+def write_text_atomically_sync(path, text, private=False, encoding="utf-8"):
     """Replace the file at ``path`` with ``text``, as one complete version, from code that is not async.
 
-    The text goes to a temporary file in the same folder, which is then swapped in with
-    ``os.replace``. A crash or a full disk leaves the old file whole instead of cut short.
+    The text goes to a temporary file in the same folder, which is flushed to disk and then swapped
+    in with ``os.replace``. A crash or a full disk leaves the old file whole instead of cut short.
+
+    ``private`` makes the temporary file, and so the result, readable by its owner only, from the
+    moment it exists. Otherwise an existing file keeps its permissions. ``encoding`` should match the
+    way the file is read.
     """
     path = os.fspath(path)
     temp_path = f"{path}.{uuid.uuid4().hex}.tmp"
+    created = False
     try:
-        with open(temp_path, "w", encoding="utf-8") as f:
+        # O_EXCL: never write through a file or link that is already there, and never delete one we didn't make.
+        mode = 0o600 if private else 0o666
+        file_descriptor = os.open(temp_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
+        created = True
+        with os.fdopen(file_descriptor, "w", encoding=encoding) as f:
             f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        if private:
+            os.chmod(temp_path, 0o600)  # Not at the mercy of the umask.
+        else:
+            with contextlib.suppress(OSError):
+                os.chmod(temp_path, stat.S_IMODE(os.stat(path).st_mode))
         os.replace(temp_path, path)
     except BaseException:
-        with contextlib.suppress(OSError):
-            os.remove(temp_path)
+        if created:
+            with contextlib.suppress(OSError):
+                os.remove(temp_path)
         raise
 
 

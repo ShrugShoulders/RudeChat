@@ -1249,6 +1249,20 @@ class RudeGui(QWidget):
                 self.popped_out_channels[server_name].remove(user_or_chan)
         self.pop_out_windows.pop((server_name, user_or_chan), None)
 
+    def rename_pop_out(self, server_name, old, new):
+        """A user whose chat is popped out changed nickname. The window keeps receiving under the new name."""
+        if old == new or (server_name, new) in self.pop_out_windows:
+            return  # With a window for the new name open already, both are left as they are.
+        window = self.pop_out_windows.pop((server_name, old), None)
+        if window is None:
+            return
+        self.pop_out_windows[(server_name, new)] = window
+        widget, ui = window
+        ui.channel = new
+        widget.setWindowTitle(str(new))
+        names = self.popped_out_channels.get(server_name, [])
+        names[:] = [new if name == old else name for name in names]
+
     def open_pop_out_window(self, usrchannel):
         # pop_out_windows is keyed by (server_name, channel_or_nick) so two servers can both have #general.
         server_name = self.irc_client.server_name
