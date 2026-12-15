@@ -21,7 +21,7 @@ All keys live in the `[IRC]` section. `RudeChatClient.read_config` (`rude_client
 
 | Key | Type | Default | What it does | Read at | Reload |
 | --- | --- | --- | --- | --- | --- |
-| `server_name` | string | none (falls back to `Server_<n>`) | Display name of the server. It is the key in `RudeGui.clients`. The config editor also uses it, lower-cased, as the file name. A file whose name is empty after trimming is read as no name. A name with a space, a path separator, a control character, any of `: * ? " < > |`, or a leading dot is refused when the file loads, and the editor refuses it too. Avoid dots. | `rude_client.py:89`, `rude_gui.py:766` | No |
+| `server_name` | string | none (falls back to `Server_<n>`) | Display name of the server. It is the key in `RudeGui.clients`. The config editor also uses it, lower-cased, as the file name. A file whose name is empty after trimming is read as no name. A name with a space, a path separator, a control character, any of `: * ? " < > |`, a leading or trailing dot, more than 64 characters, or a Windows device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1` to `COM9`, `LPT1` to `LPT9`, with or without an extension) is refused when the file loads, and the editor refuses it too. Avoid dots. | `rude_client.py:89`, `rude_gui.py:766` | No |
 | `server` | string | required | Host name passed to `asyncio.open_connection`. | `rude_client.py:77` | No |
 | `port` | int | required | TCP port. | `rude_client.py:78` | No |
 | `ssl_enabled` | bool | required | Wraps the connection in TLS. | `rude_client.py:79`, used at `:297` | No |
@@ -35,7 +35,7 @@ All keys live in the `[IRC]` section. `RudeChatClient.read_config` (`rude_client
 | --- | --- | --- | --- | --- | --- |
 | `auto_join_channels` | comma-separated list | empty | Channels to join after connecting. The value is split on `,` and each entry is trimmed, so `#a,#b` and `#a, #b` both work. For a channel with a key, add a space and the key: `#secret hunter2,#open`. The key is sent with `JOIN`. A missing key means no channels. | `rude_client.py:83`, `:130` | Yes. New channels are joined. Removed ones aren't left. |
 | `use_auto_join` | bool | `True` | `True`: the client sends `JOIN` for each auto-join channel. `False`: the client waits for the server or bouncer to say which channels you are in. This is the mode for ZNC. See [ZNC setup](#znc-setup). | `rude_client.py:84` | No |
-| `auto_rejoin` | bool | `True` | Rejoin a channel after you're kicked. If `False`, the kicked channel is removed from your list. | `rude_client.py:85`, used at `:4090` | No |
+| `auto_rejoin` | bool | `True` | Rejoin a channel after you're kicked, after 1 s, then 5 s, then 15 s. A fourth kick within two minutes is not followed by a rejoin, and the chat says so (`/join` tries again). If `False`, the kicked channel is removed from your list. | `rude_client.py:85`, used at `:4090` | No |
 | `auto_join_invite` | bool | `True` | Join a channel when someone invites you. If `False`, the invite is only shown. | `rude_client.py:110`, used at `:3970` | Yes |
 
 ### Authentication

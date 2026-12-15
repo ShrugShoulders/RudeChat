@@ -276,7 +276,7 @@ See [WHO and WHOIS](#who-and-whois) for the flow.
 | `CAP` | Capability negotiation | `prtcl_CAP` (above) |
 | `INVITE` | You were invited | `prtcl_INVITE`: runs `/join` through `command_parser` if `auto_join_invite` is on, otherwise prints a notice |
 | `JOIN` | User joined | `prtcl_JOIN`: caches the account if `extended_join` is on, checks the friends list, records the join message, adds the nick to `channel_users`, refreshes the user list. For your own nick it first moves the channel to the server's spelling (`adopt_channel_spelling`, for when `/join #foo` comes back as `JOIN #Foo`: the list, history, users, mentions, highlight and topic follow), then handles the key and ZNC and returns. |
-| `KICK` | User kicked | `prtcl_KICK`: records the kick, removes the user, and if it was you, rejoins after 1 s (`auto_rejoin`) or removes the channel from the list |
+| `KICK` | User kicked | `prtcl_KICK`: records the kick, removes the user, and if it was you, rejoins after 1 s, 5 s, then 15 s (`auto_rejoin`, at most three times in two minutes, nicknames compared without regard to case) or removes the channel from the list |
 | `MODE` | Mode change | `prtcl_MODE`: uses `chanmodes` to decide which letters consume a parameter. Prefix modes update `user_modes` and the user list. |
 | `NICK` | Nick change | `prtcl_NICK`: updates every channel list the nick is in, DM tabs (`prtcl_NICK_dm_helper`) and colours. Updates `self.nickname` if it was you. |
 | `PART` | User left | `prtcl_PART`: records the part message and removes the user |

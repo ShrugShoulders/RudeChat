@@ -27,6 +27,10 @@ def mask_matches(mask, hostmask, mapping="rfc1459"):
 
 
 _BAD_SERVER_NAME = re.compile(r'[\\/:*?"<>|\s\x00-\x1f]')
+MAX_SERVER_NAME = 64  # The name is part of file names such as channel_messages_<name>.json, which have a limit.
+# Windows keeps these for devices, with or without an extension, so a file of that name can't be made there.
+_WINDOWS_DEVICES = frozenset({'con', 'prn', 'aux', 'nul', 'conin$', 'conout$'}
+                             | {f'com{n}' for n in range(1, 10)} | {f'lpt{n}' for n in range(1, 10)})
 
 
 def server_name_problem(name):
@@ -41,6 +45,12 @@ def server_name_problem(name):
         return "The server name can't start with a dot."
     if _BAD_SERVER_NAME.search(name):
         return 'The server name can\'t contain spaces or any of \\ / : * ? " < > |'
+    if len(name) > MAX_SERVER_NAME:
+        return f"The server name can't be longer than {MAX_SERVER_NAME} characters."
+    if name.endswith('.'):
+        return "The server name can't end with a dot."
+    if name.split('.', 1)[0].lower() in _WINDOWS_DEVICES:
+        return "The server name can't be a name Windows keeps for devices, such as CON, NUL or COM1."
     return None
 
 

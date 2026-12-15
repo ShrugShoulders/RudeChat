@@ -46,7 +46,7 @@ Attributes below are created in `RudeChatClient.__init__` ([`rude_client.py`](..
 | `is_connected` | The GUI thinks this client is connected | `create_tasks` sets it before `connect()` runs. `disconnect` clears it. | `client_connect`, `join_channel`, `disconnect` |
 | `connecting` | A connect attempt is in progress for this client | `create_tasks` sets it for the whole attempt and clears it in a `finally` | `create_tasks`, which refuses a second `/connect` with "Already connecting to this server" instead of opening a second socket |
 | `disconnect_requested` | The user asked to disconnect | `disconnect` sets it. `client_connect` clears it. | `reconnect` |
-| `loop_running` | Shared on/off switch for every background loop | `disconnect`, `shutdown_clients`, each task's `CancelledError` handler, `reconnect`, `client_connect` | Every `while self.loop_running` loop |
+| `loop_running` | Shared on/off switch for every background loop | `disconnect`, `shutdown_clients`, the receive loop's `CancelledError` handler, `reconnect`, `client_connect` | Every `while self.loop_running` loop |
 | `isupport_flag` | A `005` line was seen during registration | `_await_welcome_message` | The same function |
 | `away_notify`, `extended_join`, `account_notify` | Capability acknowledged by the server | `prtcl_CAP`, `handle_znc_status_message` (clears all three when a `*status` message contains "disconnected") | `prtcl_JOIN`, `send_who`, `prtcl_CAP` |
 | `who_for_chan_complete` | Every joined channel has had its WHO (set again after each reconnect) | `request_who_for_all_channels` | `the_worker` |
@@ -194,7 +194,7 @@ Each client holds its own copy of `ignore_list` and its own `RudeFriends`, loade
 
 `RudeGui.create_tasks` ([`rude_gui.py`](../src/rudechat4/rude_gui.py#L781)) starts these for a client. It runs once at startup when `auto_connect_to_networks` is on, and again from `client_connect` for `/connect` and the server list menu. It first awaits `connect()`, so the tasks start only after the welcome sequence ends. If `auto_connect_to_networks` is off, the client is created and configured but no tasks run.
 
-All loops share `loop_running`. Each loop's `CancelledError` handler sets `loop_running = False`, so cancelling one task makes its siblings stop at their next check.
+All loops share `loop_running`. Cancelling one helper loop only ends that task: its `CancelledError` handler logs and re-raises, and leaves `loop_running` alone. The receive loop (`handle_incoming_message`) is the exception. When it is cancelled it sets `loop_running = False`, which stops its siblings at their next check.
 
 | `tasks` key | Coroutine | What it does | Interval | Stops when |
 | --- | --- | --- | --- | --- |

@@ -9,7 +9,7 @@ Anything that doesn't start with `/` is sent as a message to the current channel
 | Command | Purpose |
 | --- | --- |
 | `/join <channel> [key]` | Join a channel and request its user list. The key is remembered for a rejoin after a kick, and forgotten if the server refuses it (`475`). |
-| `/part <channel> [reason]` | Leave a channel |
+| `/part <channel> [reason]` | Leave a channel. The name can be in any capitals. When you are not connected, the channel is only closed here and nothing is sent. Its topic, mentions and WHO mark are dropped, and the chat history stays. |
 | `/detach <channel>` | Detach from a channel |
 | `/list` | Send `LIST` and open the channel list window |
 | `/sw <channel>` | Return a popped-out channel to the main window. It reports an error if you aren't in the channel or it isn't popped out |

@@ -23,6 +23,7 @@ def make_client():
     client.chanmodes = {'list': ['e', 'I', 'b', 'q'], 'parameter': ['k'], 'setting': ['f', 'l', 'j'],
                         'no_parameter': ['i', 'm', 'n', 't']}
     client.mode_to_symbol = {"o": "@", "v": "+"}
+    client.mode_values = ["@", "+"]
     client.user_modes = {}
     client.channel_users = {"#c": ["bob", "carol"]}
     client.current_channel = "#other"

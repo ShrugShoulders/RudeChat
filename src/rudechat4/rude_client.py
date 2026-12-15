@@ -1588,10 +1588,9 @@ class RudeChatClient(DccClientMixin):
                 await self.send_message(f'PING {self.server}')
 
             except asyncio.CancelledError:
-                # If the event loop is stopped, break out of the loop
-                self.loop_running = False
+                # Only this task ends. The others go on, so loop_running is left alone.
                 logging.info("Exiting keep_alive loop.")
-                break
+                raise
 
             except (ConnectionResetError, OSError) as e:
                 logging.error(f"Connection Exception caught in keep_alive: {e}")
@@ -1615,9 +1614,9 @@ class RudeChatClient(DccClientMixin):
                 await asyncio.sleep(90)
                 self.wait_for_threads()
             except asyncio.CancelledError:
-                self.loop_running = False
+                # Only this task ends. The others go on, so loop_running is left alone.
                 logging.info("Exiting thread_killer loop.")
-                break
+                raise
             except Exception as e:
                 logging.error(f"Error in thread_killer: {e}")
 
@@ -1630,9 +1629,9 @@ class RudeChatClient(DccClientMixin):
                     break
 
             except asyncio.CancelledError:
-                self.loop_running = False
+                # Only this task ends. The others go on, so loop_running is left alone.
                 logging.info("Exiting auto_save loop.")
-                break
+                raise
 
             except AttributeError as e:  # Catch AttributeError
                 logging.error(f"AttributeError caught in auto_save: {e}")
@@ -1651,9 +1650,9 @@ class RudeChatClient(DccClientMixin):
                     break
 
             except asyncio.CancelledError:
-                self.loop_running = False
+                # Only this task ends. The others go on, so loop_running is left alone.
                 logging.info("Exiting auto_trim loop.")
-                break
+                raise
 
             except AttributeError as e:  # Catch AttributeError
                 logging.error(f"AttributeError caught in auto_trim: {e}")
@@ -1669,9 +1668,9 @@ class RudeChatClient(DccClientMixin):
                 await asyncio.sleep(1200)
                 self.away_notified.clear()
             except asyncio.CancelledError:
-                self.loop_running = False
+                # Only this task ends. The others go on, so loop_running is left alone.
                 logging.info("Exiting the_cleaner loop.")
-                break
+                raise
             except Exception as e:
                 logging.error(f"Cleaner Error: {e}")
 
@@ -1685,9 +1684,9 @@ class RudeChatClient(DccClientMixin):
                     await asyncio.sleep(60)
 
             except asyncio.CancelledError:
-                self.loop_running = False
+                # Only this task ends. The others go on, so loop_running is left alone.
                 logging.info("Exiting away_updater loop.")
-                break
+                raise
             except Exception as e:
                 logging.error(f"away_updater Error: {e}")
 
@@ -1703,9 +1702,9 @@ class RudeChatClient(DccClientMixin):
                     await asyncio.sleep(60)
 
             except asyncio.CancelledError:
-                self.loop_running = False
+                # Only this task ends. The others go on, so loop_running is left alone.
                 logging.info("Exiting the_worker loop.")
-                break
+                raise
             except Exception as e:
                 logging.error(f"the_worker Error: {e}")
 
@@ -1774,9 +1773,9 @@ class RudeChatClient(DccClientMixin):
                                 await asyncio.sleep(10)
                                 await self.send_who(cleaned_user)
             except asyncio.CancelledError:
-                self.loop_running = False
+                # Only this task ends. The others go on, so loop_running is left alone.
                 logging.info("Exiting request_who_for_missing_users loop.")
-                break
+                raise
             except Exception as e:
                 logging.error(f"Error in request_who_for_missing_users: {e}")
 
@@ -2956,6 +2955,19 @@ class RudeChatClient(DccClientMixin):
             ignore_suggestion = f"*!{record.get('Username', '*')}@{record.get('Hostname', '*')}"
             file.write(f"\nSuggested /ignore mask: {ignore_suggestion}\n")
 
+    def channel_nick(self, channel, nickname):
+        """The nickname as the channel's user list holds it, whatever capitals the line used.
+
+        A MODE or KICK names the nick as the server sends it, and servers differ: some send the spelling the
+        operator typed. The user list, the modes and the symbols are kept under the spelling from NAMES.
+        """
+        folded = self.casefold(nickname)
+        for entry in self.channel_users.get(channel, []):
+            bare = entry.lstrip(''.join(self.mode_values))
+            if self.casefold(bare) == folded:
+                return bare
+        return nickname
+
     def forget_channel_users(self, channel):
         """Drop who is in a channel and what status they hold, once we are no longer in it.
 
@@ -2977,9 +2989,26 @@ class RudeChatClient(DccClientMixin):
 
             self.update_gui_channel_list()
 
+    # Seconds to wait before each rejoin after a kick, and how long kicks are counted. A channel that kicks us
+    # again and again is left alone after the last delay, instead of being rejoined for ever.
+    REJOIN_DELAYS = (1, 5, 15)
+    REJOIN_WINDOW_SECONDS = 120
+
     async def auto_rejoin_channel(self, channel):
         await self.remove_kicked_channel(channel)
-        await asyncio.sleep(1)
+        key = self.casefold(channel)
+        now = time.monotonic()
+        recent = [stamp for stamp in self.rejoin_times.get(key, []) if now - stamp < self.REJOIN_WINDOW_SECONDS]
+        if len(recent) >= len(self.REJOIN_DELAYS):
+            self.rejoin_times[key] = recent
+            self.show_text(f"Kicked from {channel} again and again. Not rejoining. Type /join {channel} to try again.\n")
+            return
+        delay = self.REJOIN_DELAYS[len(recent)]
+        recent.append(now)
+        self.rejoin_times[key] = recent
+        await asyncio.sleep(delay)
+        if self.writer is None or any(self.casefold(name) == key for name in self.joined_channels):
+            return  # Disconnected meanwhile, or the user has already joined again.
         await self.join_channel(channel)
 
     def parse_prefix(self, prefix):
@@ -3356,15 +3385,33 @@ class RudeChatClient(DccClientMixin):
         # Display a message indicating the DM was closed
         self.show_text(f"Private message with {nickname} closed.\n")
 
+    def forget_channel_state(self, channel):
+        """Drop what is kept about a channel we have left: the topic, the WHO mark and the mentions.
+
+        The chat history stays, so reading it or joining again shows it.
+        """
+        key = self.casefold(channel)
+        self.cap_who_for_chan[:] = [name for name in self.cap_who_for_chan if self.casefold(name) != key]
+        topics = getattr(self.gui, "channel_topics", {}).get(self.server_name, {})
+        for name in [name for name in topics if self.casefold(name) == key]:
+            del topics[name]
+        for name in [name for name in self.mentions if self.casefold(name) == key]:
+            del self.mentions[name]
+
     async def leave_channel(self, channel, reason):
-        # Send PART message to the server to leave the channel
-        if reason is not None:
-            await self.send_message(f'PART {channel} :{reason}')
-        else:
-            await self.send_message(f'PART {channel}')
+        # The channel as we hold it. The user may have typed another spelling of the name.
+        channel = next((name for name in self.joined_channels if self.casefold(name) == self.casefold(channel)), channel)
+
+        # Tell the server, if there is one to tell.
+        if self.writer is not None:
+            if reason is not None:
+                await self.send_message(f'PART {channel} :{reason}')
+            else:
+                await self.send_message(f'PART {channel}')
 
         # The user list and the status flags are only valid while we are in the channel.
         self.forget_channel_users(channel)
+        self.forget_channel_state(channel)
 
         # Remove the channel from joined_channels if it exists
         if channel in self.joined_channels:
@@ -3393,11 +3440,13 @@ class RudeChatClient(DccClientMixin):
         # If config_file is found, pass its path to init_client_with_config
         if check_server:
             return
-        elif not check_server:
-            if os.path.exists(config_path):
-                await self.gui.init_client_with_config(config_path, server_name)
+        problem = rude_ircutil.server_name_problem(server_name)
+        if problem:
+            self.show_text(f"Can't connect to '{server_name}'. {problem}\n")
+        elif os.path.exists(config_path):
+            await self.gui.init_client_with_config(config_path, server_name)
         else:
-            self.add_server_message(data)
+            self.show_text(f"{data}\n")
 
     async def disconnect(self, server_name=None):
         if server_name:
@@ -5016,6 +5065,7 @@ class RudeChatClient(DccClientMixin):
         self.monitored = {}        # Nicknames we asked the server to MONITOR on this connection, by folded name.
         self.cap_requested = set() # Capabilities already asked for, so a repeated LS or NEW doesn't ask again.
         self.send_limiter = SendLimiter(*self.limiter_settings())  # Paces what the user types. A new bucket per connection.
+        self.rejoin_times = {}     # Folded channel -> when we were kicked and rejoined, for the rejoin limit.
         self.batches = {}          # Open IRCv3 batches: reference -> {type, params, parent, opened, channels}.
         self.last_msgid = {}       # Folded target -> the msgid tag of the last message seen there (message-tags).
         self.rx_decoder = codecs.getincrementaldecoder('utf-8')(errors='ignore')  # Bytes of a character cut by a read boundary wait here.
@@ -5752,7 +5802,7 @@ class RudeChatClient(DccClientMixin):
         try:
             modes_to_strip = ''.join(self.mode_values)
             channel = tokens.params[0]
-            kicked_nickname = tokens.params[1]
+            kicked_nickname = self.channel_nick(channel, tokens.params[1])
             reason = tokens.params[2] if len(tokens.params) > 2 else 'No reason provided'
             colored_sender = self.ansi_color_nickname(kicked_nickname)
 
@@ -5789,7 +5839,7 @@ class RudeChatClient(DccClientMixin):
         except Exception as e:
             logging.error(f"Error1 in handle_kick_event: {e}")
 
-        if kicked_nickname == self.nickname:
+        if self.is_own_nick(kicked_nickname):
             try:
                 if self.auto_rejoin:
                     await self.auto_rejoin_channel(channel)
@@ -5869,9 +5919,9 @@ class RudeChatClient(DccClientMixin):
                     continue
                 
                 # A user parameter is required for user modes
-                user_nick = user_or_param
-                if not user_nick:
+                if not user_or_param:
                     continue
+                user_nick = self.channel_nick(channel, user_or_param)
 
                 if is_adding:
                     # Add mode
@@ -5886,8 +5936,9 @@ class RudeChatClient(DccClientMixin):
                     if mode in self.mode_to_symbol:
                         # Update channel_users list by removing the symbol
                         symbol_to_remove = self.mode_to_symbol[mode]
+                        strip = ''.join(self.mode_values)
                         self.channel_users[channel] = [
-                            u.replace(symbol_to_remove, '') if u.endswith(user_nick) else u
+                            u.replace(symbol_to_remove, '') if u.lstrip(strip) == user_nick else u
                             for u in self.channel_users.get(channel, [])
                         ]
 

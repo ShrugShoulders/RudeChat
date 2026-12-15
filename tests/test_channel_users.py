@@ -91,6 +91,8 @@ class LeavingForgetsTheChannel(unittest.TestCase):
         client = self.joined()
         client.server_name = "Example"
         client.gui.force_click = lambda: None
+        client.writer = object()  # Connected.
+        client.cap_who_for_chan, client.mentions = [], {}
 
         async def send_message(message):
             return True
