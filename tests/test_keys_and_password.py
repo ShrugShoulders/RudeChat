@@ -31,6 +31,7 @@ class ChannelKeys(unittest.TestCase):
         client.channellen = 0
         client.chan_limit = 0
         client.channel_keys = {}
+        client.pending_join_keys = {}
         client.update_gui_channel_list = lambda: None
         return client
 
@@ -47,6 +48,8 @@ class ChannelKeys(unittest.TestCase):
     def test_key_is_remembered_for_a_rejoin(self):
         client = self.client()
         asyncio.run(client.join_channel("#Secret", "hunter2"))
+        self.assertEqual(client.channel_keys, {})  # Not until the server lets us in.
+        client.confirm_join_key("#Secret")  # What our own JOIN does.
         client.joined_channels.clear()
         asyncio.run(client.join_channel("#secret"))
         self.assertEqual(client.sent, ["JOIN #Secret hunter2", "JOIN #secret hunter2"])

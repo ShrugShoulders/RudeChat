@@ -109,7 +109,7 @@ def strip_formatting(text):
 def search_lines(lines, needle, limit=50):
     """Find lines that contain ``needle``, ignoring case and formatting.
 
-    Returns ``(total, matches)``. ``matches`` holds the newest ``limit`` lines, oldest first, as plain text.
+    Returns ``(total, matches)``. ``matches`` holds the newest ``limit`` lines (all of them when ``limit`` is None), oldest first, as plain text.
     """
     needle = needle.lower()
     found = []
@@ -117,7 +117,37 @@ def search_lines(lines, needle, limit=50):
         plain = strip_formatting(line).strip()
         if needle in plain.lower():
             found.append(plain)
-    return len(found), found[-limit:]
+    return len(found), found if limit is None else found[-limit:]
+
+
+_STAMP = re.compile(r"\[(\d{1,2}):(\d{2})(?::(\d{2}))?\]")
+
+
+def newest_matches(groups, limit=50):
+    """Merge matches from several chats and keep the newest ``limit`` of them, oldest first.
+
+    ``groups`` is a list of ``(label, lines)``, each ``lines`` oldest first. A result is its label, ``: ``
+    and the line. Stored lines carry only a time of day, so a
+    time that goes backwards inside one chat marks midnight, and each line is placed by how many
+    midnights come after it in its own chat. A line without a time follows the line before it.
+    Lines with equal times stay in the order the groups were given.
+    """
+    keyed = []
+    for label, lines in groups:
+        entries, previous, wraps = [], None, 0
+        for line in lines:
+            found = _STAMP.match(line)
+            if found:
+                hours, minutes, seconds = found.groups()
+                seconds_of_day = int(hours) * 3600 + int(minutes) * 60 + int(seconds or 0)
+                if previous is not None and seconds_of_day < previous:
+                    wraps += 1
+                previous = seconds_of_day
+            entries.append((wraps, previous or 0, line))
+        for wrap, seconds_of_day, line in entries:
+            keyed.append(((wrap - wraps, seconds_of_day), f"{label}: {line}"))  # Midnights still to come, then time.
+    keyed.sort(key=lambda item: item[0])  # Stable.
+    return [line for _, line in keyed[-limit:]]
 
 
 def chunked(items, size):

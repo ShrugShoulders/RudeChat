@@ -47,6 +47,8 @@ def make_client(**settings):
     client.mode_to_symbol = {}
     client.channel_users = {}
     client.names_pending = set()
+    client.ctcp_replies = {}
+    client.ctcp_reply_times = []
     client.use_logging = False
     client.user_modes = {}
     client.who_user_data = {}
@@ -110,6 +112,42 @@ class Capabilities(unittest.TestCase):
         client = make_client()
         run(client, ":s CAP rude NEW :setname")
         self.assertEqual(client.sent, ["CAP REQ :setname"])
+
+    def test_acks_of_the_three_main_capabilities_send_one_cap_end(self):
+        client = make_client()
+        for cap in ("away-notify", "account-notify", "extended-join"):
+            run(client, f":s CAP rude ACK :{cap}")
+        self.assertEqual(client.sent.count("CAP END"), 1)
+
+    def test_naks_of_the_three_main_capabilities_send_one_cap_end(self):
+        client = make_client()
+        for cap in ("away-notify", "account-notify", "extended-join"):
+            run(client, f":s CAP rude NAK :{cap}")
+        self.assertEqual(client.sent.count("CAP END"), 1)
+
+    def test_an_ack_then_a_nak_send_one_cap_end(self):
+        client = make_client()
+        run(client, ":s CAP rude ACK :away-notify")
+        run(client, ":s CAP rude NAK :account-notify")
+        self.assertEqual(client.sent, ["CAP END"])
+
+    def test_a_new_connection_may_send_cap_end_again(self):
+        client = make_client()
+        run(client, ":s CAP rude ACK :away-notify")
+        client.cap_reset()
+        run(client, ":s CAP rude ACK :away-notify")
+        self.assertEqual(client.sent.count("CAP END"), 2)
+
+    def test_with_sasl_on_an_ack_of_another_capability_sends_no_cap_end(self):
+        client = make_client(sasl_enabled=True)
+        run(client, ":s CAP rude ACK :away-notify")
+        self.assertEqual(client.sent, [])
+
+    def test_refusing_sasl_ends_negotiation_once(self):
+        client = make_client(sasl_enabled=True)
+        run(client, ":s CAP rude NAK :sasl")
+        run(client, ":s CAP rude NAK :away-notify")
+        self.assertEqual(client.sent.count("CAP END"), 1)
 
     def znc_new(self, line, **settings):
         client = make_client(znc_connection=True, **settings)
@@ -215,6 +253,46 @@ class Isupport(unittest.TestCase):
         self.isupport(client, ":s 005 rude MONITOR=100 :are supported")
         self.isupport(client, ":s 005 rude -MONITOR :are supported")
         self.assertNotIn("MONITOR", client.isupport)
+
+    def test_our_own_nickname_is_not_stored_as_a_token(self):
+        client = make_client()
+        self.isupport(client, ":s 005 rude CASEMAPPING=ascii WHOX :are supported")
+        self.assertEqual(sorted(client.isupport), ["CASEMAPPING", "WHOX"])
+
+    def test_the_first_token_is_read_when_the_nickname_is_skipped(self):
+        client = make_client()
+        self.isupport(client, ":s 005 rude MONITOR=100 :are supported")
+        self.assertEqual(client.isupport, {"MONITOR": "100"})
+
+    def test_prefix_sets_the_status_symbols(self):
+        client = make_client()
+        self.isupport(client, ":s 005 rude PREFIX=(qaohv)~&@%+ :are supported")
+        self.assertEqual(client.mode_to_symbol, {"q": "~", "a": "&", "o": "@", "h": "%", "v": "+"})
+
+    def test_an_empty_prefix_means_no_status_symbols(self):
+        client = make_client()
+        client.mode_to_symbol = {"o": "@", "v": "+"}
+        self.isupport(client, ":s 005 rude PREFIX= :are supported")
+        self.assertEqual(client.mode_to_symbol, {})
+
+    def test_an_empty_prefix_does_not_hide_the_tokens_after_it(self):
+        client = make_client()
+        self.isupport(client, ":s 005 rude PREFIX= CHANTYPES=#& NICKLEN=20 CHANMODES=b,k,l,imnt :are supported")
+        self.assertEqual(client.chantypes, ["#", "&"])
+        self.assertEqual(client.nicknamelen, 20)
+        self.assertEqual(client.chanmodes["list"], ["b"])
+
+    def test_an_unreadable_prefix_keeps_the_old_symbols_and_the_later_tokens(self):
+        client = make_client()
+        client.mode_to_symbol = {"o": "@"}
+        self.isupport(client, ":s 005 rude PREFIX=ov CHANTYPES=# :are supported")
+        self.assertEqual(client.mode_to_symbol, {"o": "@"})
+        self.assertEqual(client.chantypes, ["#"])
+
+    def test_a_token_with_a_bad_number_does_not_hide_the_ones_after_it(self):
+        client = make_client()
+        self.isupport(client, ":s 005 rude NICKLEN=abc CHANTYPES=#& :are supported")
+        self.assertEqual(client.chantypes, ["#", "&"])
 
     def test_direct_message_check_uses_the_casemapping(self):
         client = make_client(nickname="Rude[")

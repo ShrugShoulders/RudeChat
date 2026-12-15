@@ -893,6 +893,19 @@ class Search(CommandTest):
             "Search for 'hello' in every channel: 2 matches\n",
             "#x: [10:00] bob: Hello world\n", "#y: [10:02] cy: hello there\n"])
 
+    def test_dash_a_shows_the_newest_matches_not_the_last_channels(self):
+        client = self.client()
+        client.channel_messages["irc.example.net"] = {
+            "#new": [f"[12:{n:02d}:00] hello new{n}\n" for n in range(40)],
+            "#old": [f"[09:{n:02d}:00] hello old{n}\n" for n in range(40)],  # Listed last, but older.
+        }
+        self.run_command(client, "/search -a hello")
+        tab = self.search_tab(client)
+        self.assertEqual(tab[0], "Search for 'hello' in every channel: 80 matches, showing the last 50\n")
+        self.assertEqual(len([l for l in tab if l.startswith("#old")]), 10)
+        self.assertEqual(len([l for l in tab if l.startswith("#new")]), 40)
+        self.assertTrue(tab[1].startswith("#old: [09:30:00]"))
+
     def test_the_search_tab_is_not_searched(self):
         client = self.client()
         self.run_command(client, "/search -a hello")

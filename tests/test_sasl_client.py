@@ -218,3 +218,54 @@ class ClientSasl(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipIf(RudeChatClient is None, "GUI dependencies are missing")
+class SaslOffTheLoop(unittest.TestCase):
+    def test_a_slow_challenge_does_not_block_the_event_loop(self):
+        import threading
+        import time
+
+        client = make_client()
+        threads = []
+
+        class Slow:
+            name = "SCRAM-SHA-256"
+            password_based = True
+
+            def respond(self, challenge):
+                threads.append(threading.get_ident())
+                time.sleep(0.3)  # Stands in for a large PBKDF2.
+                return b"payload"
+
+        client.sasl_mech = Slow()
+        ticks = []
+
+        async def run():
+            async def ticker():
+                while True:
+                    ticks.append(time.monotonic())
+                    await asyncio.sleep(0.02)
+            task = asyncio.create_task(ticker())
+            await asyncio.sleep(0)
+            await client.prtcl_AUTHENTICATE(irctokens.tokenise("AUTHENTICATE +"))
+            task.cancel()
+
+        asyncio.run(run())
+        self.assertNotEqual(threads[0], threading.get_ident())
+        self.assertGreater(len(ticks), 5)  # The loop kept running during the 0.3 s of work.
+        self.assertEqual(client.sent, ["AUTHENTICATE cGF5bG9hZA=="])
+
+    def test_a_refused_challenge_still_stops_the_exchange(self):
+        client = make_client()
+        self.ack_sasl_mech(client)
+        authenticate(client, "+")
+        authenticate(client, base64.b64encode(b"r=zzz,s=c2FsdA==,i=4096").decode())
+        self.assertEqual(client.sent[-1], "AUTHENTICATE *")
+        self.assertTrue(client.sasl_stop)
+
+    @staticmethod
+    def ack_sasl_mech(client):
+        feed(client, "CAP * LS :sasl=SCRAM-SHA-256")
+        client.sent.clear()
+        feed(client, "CAP * ACK :sasl")

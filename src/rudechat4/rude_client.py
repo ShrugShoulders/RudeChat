@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import contextvars
 from rudechat4.shared_imports import *
+from rudechat4.Util.atomic_write import write_text_atomically
 from rudechat4.Util.rude_formatter import escape_color_codes
 from rudechat4.Util.rude_log_writer import write_line as write_log_line, log_file_path
 from rudechat4.global_variables import *
@@ -88,6 +89,8 @@ class RudeChatClient:
         self.chanmodes = {'list': ['e', 'I', 'b', 'q'], 'parameter': ['k'], 'setting': ['f', 'l', 'j'], 'no_parameter': ['C', 'F', 'L', 'M', 'P', 'Q', 'R', 'S', 'T', 'c', 'g', 'i', 'm', 'n', 'p', 'r', 's', 't', 'u', 'z']}
         self.away_users_dict = {}
         self.motd_dict = {}
+        self.ctcp_replies = {}  # folded sender -> times (monotonic) of recent replies to them
+        self.ctcp_reply_times = []  # times of recent replies to anyone
         self.channel_messages = {}
         self.channel_users = {}
         self.user_modes = {}
@@ -97,6 +100,7 @@ class RudeChatClient:
         self.who_user_data = {}
         self.solicited = {}  # reply group -> time until which its replies are shown in the chat
         self.channel_keys = {}  # folded channel name -> key, so a rejoin after a kick or reconnect can use it
+        self.pending_join_keys = {}  # folded channel name -> key sent with a JOIN the server has not answered yet
         self.user_hostmasks = {}  # nickname -> (username, host), from names, JOIN, messages and NICK
         self.highlighted_channels = {}
         self.mentions = {}
@@ -960,8 +964,9 @@ class RudeChatClient:
         """Write one line to the server.
 
             Returns:
-                True once the line is written and drained, False if it could not be sent
-                (no connection, or a socket error). Protocol callers may ignore the result.
+                True once the line is written, and drained or still queued behind a slow
+                connection. False if it could not be sent (no connection, or a socket error).
+                Protocol callers may ignore the result.
                 Callers that echo the line to the chat should use ``send_user_message``.
         """
         try:
@@ -986,6 +991,12 @@ class RudeChatClient:
 
         except (ssl.SSLError, ConnectionResetError, ConnectionRefusedError,
                 BrokenPipeError, TimeoutError, OSError) as e:
+            if isinstance(e, TimeoutError) and self.writer is not None and not self.writer.is_closing():
+                # The line is already in the transport's buffer and goes out when the connection catches
+                # up. Calling it a failure would have the user send it again and the server get it twice.
+                logging.warning(f"Draining the writer timed out; the line stays queued: {e}")
+                self.show_text("The connection is slow. Your line is queued and will be sent when it catches up.\n", store=False)
+                return True
             logging.error(f"{type(e).__name__} in send_message: {e}")
             self.show_text(f"Connection Error: {e}: Cannot send message.\n")
 
@@ -1042,28 +1053,38 @@ class RudeChatClient:
                 self.show_text(f"You have reached the maximum number of channels allowed.\n")
                 return
 
-            if channel in self.joined_channels:
-                self.show_text(f"You are already in channel {channel}.\n")
+            # #Foo and #foo are one channel.
+            folded = self.casefold(channel)
+            already = next((c for c in self.joined_channels if self.casefold(c) == folded), None)
+            if already is not None:
+                self.show_text(f"You are already in channel {already}.\n")
                 return
 
-            # Ensure the server entry exists in the dictionary
-            if self.server not in self.channel_messages:
-                self.channel_messages[self.server] = {}
+            key = key or self.channel_keys.get(folded)
+            self.pending_join_keys.pop(folded, None)  # A key from an earlier try must not be taken for this one.
+            command = f'JOIN {channel} {key}' if key else f'JOIN {channel}'
+            if not await self.send_message(command):
+                self.show_text(f"Could not send the join for {channel}.\n")
+                return
 
-            # Ensure the channel entry exists in the dictionary
-            if channel not in self.channel_messages[self.server]:
-                self.channel_messages[self.server][channel] = []
-
-            key = key or self.channel_keys.get(self.casefold(channel))
+            # The key is kept for later joins only once the server lets us in (see confirm_join_key).
             if key:
-                self.channel_keys[self.casefold(channel)] = key
-                await self.send_message(f'JOIN {channel} {key}')
-            else:
-                await self.send_message(f'JOIN {channel}')
+                self.pending_join_keys[folded] = key
+
+            # Ensure the server and channel entries exist in the dictionary
+            self.channel_messages.setdefault(self.server, {}).setdefault(channel, [])
+
             self.joined_channels.append(channel)
             self.update_gui_channel_list()  # Update the channel list in GUI
         except Exception as e:
             print(f"{e}")
+
+    def confirm_join_key(self, channel):
+        """Our own JOIN arrived, so the key sent with it was right. Keep it for a rejoin."""
+        folded = self.casefold(channel)
+        key = self.pending_join_keys.pop(folded, None)
+        if key:
+            self.channel_keys[folded] = key
 
     async def detach_channel(self, channel):
         if channel in self.joined_channels:
@@ -1286,6 +1307,7 @@ class RudeChatClient:
         self.channel_users.clear()
         self.user_modes.clear()
         self.names_pending.clear()
+        self.pending_join_keys.clear()
         self.mode_to_symbol.clear()
         self.whois_data.clear()
         if self.is_displayed():
@@ -1339,14 +1361,22 @@ class RudeChatClient:
             return server[0]
 
     def replace_dms_in_gui(self):
-        listed_channels = self.gui.get_channel_selector_items()
-        replaced_dms = []
-        for dm in self.dm_list:
-            if dm not in listed_channels:
-                replaced_dms.append(dm)
+        """Put this client's saved private chats back in its channel list, ahead of its channels.
 
-        new_entries = replaced_dms + self.joined_channels
-        self.joined_channels = new_entries
+        A chat is added only when this client's own ``joined_channels`` lacks it. The list on
+        screen belongs to whichever server is displayed, so it says nothing about this client:
+        another server's open ``NickServ`` chat must not hide this one's, and after a reconnect
+        the screen still shows chats that ``reset_state`` has just emptied from the client.
+        """
+        have = {self.casefold(name) for name in self.joined_channels}
+        missing = []
+        for dm in self.dm_list:
+            folded = self.casefold(dm)
+            if folded not in have:
+                have.add(folded)
+                missing.append(dm)
+
+        self.joined_channels = missing + self.joined_channels
         self.update_gui_channel_list()
 
     async def reconnect(self, config_file):
@@ -1643,6 +1673,41 @@ class RudeChatClient:
         if target in history:
             history[target].append(message)
 
+    # At most this many CTCP replies per sender, and in all, in any CTCP_WINDOW seconds.
+    CTCP_PER_SENDER = 3
+    CTCP_IN_ALL = 10
+    CTCP_WINDOW = 10.0
+    # The server tab keeps about this many characters. The oldest text is dropped first.
+    SERVER_TAB_LIMIT = 200_000
+
+    def ctcp_reply_allowed(self, sender, now=None):
+        """Count a reply to ``sender`` and say whether it may be sent.
+
+        A flood of CTCP requests would otherwise have the client answer each one until the server
+        drops it for sending too much. Past the limit the request is ignored, and the first one
+        ignored in each window is noted in the server tab.
+        """
+        now = time.monotonic() if now is None else now
+        cutoff = now - self.CTCP_WINDOW
+        self.ctcp_reply_times = [t for t in self.ctcp_reply_times if t > cutoff]
+        key = self.casefold(sender)
+        recent = [t for t in self.ctcp_replies.get(key, []) if t > cutoff]
+        # Senders with nothing recent are dropped, so the table can't grow with every nick seen.
+        self.ctcp_replies = {k: v for k, v in self.ctcp_replies.items() if k == key or any(t > cutoff for t in v)}
+        if len(recent) >= self.CTCP_PER_SENDER or len(self.ctcp_reply_times) >= self.CTCP_IN_ALL:
+            if len(recent) == self.CTCP_PER_SENDER:
+                recent.append(now)  # One note per window, not one per ignored request.
+                self.ctcp_replies[key] = recent
+                self.add_server_message(f"CTCP: too many requests from {sender}, ignoring them for a while.\n")
+            elif len(recent) < self.CTCP_PER_SENDER and len(self.ctcp_reply_times) == self.CTCP_IN_ALL:
+                self.ctcp_reply_times.append(now)
+                self.add_server_message("CTCP: too many requests, ignoring them for a while.\n")
+            return False
+        recent.append(now)
+        self.ctcp_replies[key] = recent
+        self.ctcp_reply_times.append(now)
+        return True
+
     async def handle_ctcp(self, tokens):
         try:
             timestamp = self.message_time(tokens).strftime('[%H:%M:%S] ')
@@ -1656,6 +1721,11 @@ class RudeChatClient:
                 if smessage.startswith('\x01') and smessage.endswith('\x01'):
                     ctcp_command = smessage[1:-1].split(' ', 1)[0]  # Extract the CTCP command
                     ctcp_content = smessage[1:-1].split(' ', 1)[1] if ' ' in smessage else None  # Extract the content if present
+
+                    if (tokens.command == "PRIVMSG"
+                            and ctcp_command.upper() in ("VERSION", "MOO", "PING", "FINGER", "CLIENTINFO", "TIME")
+                            and not self.ctcp_reply_allowed(sender)):
+                        return
 
                     match ctcp_command:
                         case "VERSION" | "version":
@@ -1707,13 +1777,17 @@ class RudeChatClient:
         except Exception as e:
             logging.error(f"Error in handle_ctcp: {e}")
 
+    def add_to_server_tab(self, data):
+        """Add text to this server's tab, keeping only the newest SERVER_TAB_LIMIT characters."""
+        text = self.motd_dict.get(self.server_name, "") + data
+        if len(text) > self.SERVER_TAB_LIMIT:
+            text = text[-self.SERVER_TAB_LIMIT:]
+            text = text[text.find("\n") + 1:]  # Don't start part-way through a line.
+        self.motd_dict[self.server_name] = text
+
     def add_server_message(self, data):
-        if self.server_name in self.motd_dict:
-            self.motd_dict[self.server_name] += data
-            self.highlight_server(server_activity=True)
-        else:
-            self.motd_dict[self.server_name] = data
-            self.highlight_server(server_activity=True)
+        self.add_to_server_tab(data)
+        self.highlight_server(server_activity=True)
 
     async def handle_action_ctcp(self, timestamp, sender, target, ctcp_content):
         """Show and store a ``/me`` line, in the channel it was sent to or in the private chat with the sender."""
@@ -2625,11 +2699,18 @@ class RudeChatClient:
             logging.error(f"Error in get_mode_lists: {e}")
             return
 
+    # What a server sends for a user who is not logged in: 0 in a WHOX reply, * in an
+    # extended-join JOIN or an ACCOUNT message.
+    NO_ACCOUNT = frozenset({'0', '*'})
+
     def cache_accountname(self, nick, accountname):
         """
-        Cache accountname for the given nick.
+        Remember the account a nick is logged in to, or forget the nick when it has none.
         """
-        self.account_cache[nick] = accountname
+        if accountname and accountname not in self.NO_ACCOUNT:
+            self.account_cache[nick] = accountname
+        else:
+            self.account_cache.pop(nick, None)
 
     def _who_reply_data_handler(self, away_status, nickname):
         # Add the user to the away dictionary if they are marked as Away
@@ -3689,20 +3770,18 @@ class RudeChatClient:
     async def save_ignore_list(self):
         file_path = self.ignore_list_path()
 
-        # Write to a temp file and swap it in, so two saves can't interleave and a crash can't truncate the list.
-        tmp_path = file_path + ".tmp"
+        # Saves run one at a time and swap in a complete file, so two saves can't interleave
+        # and a crash can't truncate the list. The text is built now, from the list as it is now.
         content = "".join(f"{user}\n" for user in self.ignore_list)
-        async with aiofiles.open(tmp_path, mode="w", encoding='utf-8') as f:
-            await f.write(content)
-        os.replace(tmp_path, file_path)
+        await write_text_atomically(file_path, content)
 
     async def save_dm_list(self):
-        # Construct the full path for the ignore_list.txt
         file_path = os.path.join(G_CONFIG_DIR, f'{self.server_name}_open_dms.txt')
 
-        async with aiofiles.open(file_path, mode="w", encoding='utf-8') as f:
-            for user in self.dm_list:
-                await f.write(f"{user}\n")
+        # open_dm and close_dm start a save each without waiting. The text is built now, from the
+        # list as it is now, and the saves of this file run one at a time.
+        content = "".join(f"{user}\n" for user in self.dm_list)
+        await write_text_atomically(file_path, content)
 
     def load_ignore_list(self):
         file_path = self.ignore_list_path()
@@ -4460,6 +4539,8 @@ class RudeChatClient:
                         }
                     case "354":
                         account = tokens.params[8]
+                        if account in self.NO_ACCOUNT:
+                            account = ""  # Not logged in. Don't show 0 as an account name.
                         who_message = tokens.params[9]
 
                         user_details = {
@@ -4598,6 +4679,14 @@ class RudeChatClient:
         self.isupport = {}         # Every ISUPPORT token: name -> value.
         self.casemapping = 'rfc1459'
         self.statusmsg = ''
+        self.cap_end_sent = False  # CAP END is sent once per connection, whatever the replies.
+
+    async def cap_end(self):
+        """End capability negotiation. The server needs it once, however many ACKs and NAKs arrive."""
+        if self.cap_end_sent:
+            return
+        self.cap_end_sent = True
+        await self.send_message("CAP END")
 
     def cap_read_list(self, text):
         """Remember the capabilities of a LS or NEW list."""
@@ -4732,7 +4821,9 @@ class RudeChatClient:
             if challenge is None:
                 return  # More pieces of this challenge are coming.
             self.sasl_challenged = True
-            payload = self.sasl_mech.respond(challenge)
+            # SCRAM's key derivation can take over a second for a large iteration count, so it runs
+            # in a thread. The window and the other connections keep going meanwhile.
+            payload = await asyncio.to_thread(self.sasl_mech.respond, challenge)
             for line in rude_sasl.encode_authenticate(payload):
                 await self.send_message(f"AUTHENTICATE {line}")
         except rude_sasl.SaslError as e:
@@ -4913,7 +5004,7 @@ class RudeChatClient:
                     await self.sasl_start()
 
                 if not self.sasl_enabled:
-                    await self.send_message("CAP END")
+                    await self.cap_end()
                 self.gui.scroll_on_channel_click()
 
             except Exception as e:
@@ -4941,7 +5032,7 @@ class RudeChatClient:
                     self.sasl_enabled = False
 
                 if not self.sasl_enabled:
-                    await self.send_message("CAP END")
+                    await self.cap_end()
                 self.gui.scroll_on_channel_click()
 
             except Exception as e:
@@ -5028,6 +5119,7 @@ class RudeChatClient:
 
             # If the user joining is the client's user, return
             if user_info == self.nickname:
+                self.confirm_join_key(channel)
                 if self.znc_connection:
                     self.join_znc_channel(tokens)
                 return
@@ -5127,6 +5219,8 @@ class RudeChatClient:
         try:
             giver = tokens.source.split("!")[0]
             channel = tokens.params[0]
+            if not channel.startswith(tuple(self.chantypes)):
+                return  # A change to a user mode, such as "MODE rude +iw". It has no channel to track.
             mode_changes = tokens.params[1]
             user_params = tokens.params[2:]
 
@@ -5599,70 +5693,78 @@ class RudeChatClient:
 
     def prtcl_005(self, tokens):
         """RPL_ISUPPORT"""
-        try:
-            params = tokens.params[:-1]  # Exclude trailing "are supported by this server"
-
-            # Parse ISUPPORT parameters
-            for param in params:
-                name, _, value = param.partition("=")
-                if name.startswith("-"):
-                    self.isupport.pop(name[1:], None)  # The server withdrew this token.
-                    continue
-                self.isupport[name] = value
-                if name == "CASEMAPPING":
-                    self.casemapping = value.lower() or 'rfc1459'
-                elif name == "STATUSMSG":
-                    self.statusmsg = value
-
-                if param.startswith("PREFIX="):
-                    _, mappings = param.split("=")
-                    modes, symbols = mappings[1:].split(")")
-                    self.mode_to_symbol = dict(zip(modes, symbols))
-
-                elif param.startswith("CHANTYPES="):
-                    _, channel_types = param.split("=")
-                    if channel_types:  # An empty value would make every channel invalid.
-                        self.chantypes = list(channel_types)
-
-                elif param.startswith("NICKLEN="):
-                    _, nick_len = param.split("=")
-                    self.nicknamelen = int(nick_len)
-
-                elif param.startswith("CHANLIMIT="):
-                    _, chan_limit = param.split("=")
-                    # Groups look like "#&:10" or "#:120,&:". An empty count means no limit.
-                    limits = []
-                    for group in chan_limit.split(","):
-                        prefixes, _, count = group.partition(":")
-                        if count.isdigit():
-                            limits.append((prefixes, int(count)))
-                    if limits:
-                        # Prefer the group that covers '#', otherwise the first group.
-                        self.chan_limit = next((n for p, n in limits if "#" in p), limits[0][1])
-
-                elif param.startswith("CHANNELLEN="):
-                    _, channel_len = param.split("=")
-                    self.channellen = int(channel_len)
-
-                elif param.startswith("TOPICLEN="):
-                    _, topic_len = param.split("=")
-                    self.topiclen = int(topic_len)
-
-                elif param.startswith("CHANMODES="):
-                    _, chan_modes = param.split("=")
-                    mode_categories = chan_modes.split(',')
-                    if len(mode_categories) == 4:
-                        self.chanmodes = {
-                            'list': list(mode_categories[0]),
-                            'parameter': list(mode_categories[1]),
-                            'setting': list(mode_categories[2]),
-                            'no_parameter': list(mode_categories[3])
-                        }
-
-        except Exception as e:
-            logging.error(f"Error in handle_isupport: {e}")
+        # The first parameter is our own nickname and the last is the "are supported by this server"
+        # text. Each token is read on its own, so one that can't be read doesn't hide the ones after it.
+        for param in tokens.params[1:-1]:
+            try:
+                self.read_isupport_token(param)
+            except Exception as e:
+                logging.error(f"Error in handle_isupport reading '{param}': {e}")
 
         self.get_mode_lists()
+
+    def read_isupport_token(self, param):
+        """Apply one ISUPPORT token, such as ``PREFIX=(ov)@+`` or ``-MONITOR``."""
+        name, _, value = param.partition("=")
+        if name.startswith("-"):
+            self.isupport.pop(name[1:], None)  # The server withdrew this token.
+            return
+        self.isupport[name] = value
+        if name == "CASEMAPPING":
+            self.casemapping = value.lower() or 'rfc1459'
+        elif name == "STATUSMSG":
+            self.statusmsg = value
+
+        if param.startswith("PREFIX="):
+            # "(ov)@+". An empty value means the server has no status prefixes.
+            layout = re.fullmatch(r"\((.*)\)(.*)", value)
+            if layout:
+                self.mode_to_symbol = dict(zip(layout.group(1), layout.group(2)))
+            elif not value:
+                self.mode_to_symbol = {}
+            else:
+                logging.warning(f"{self.server_name}: Unreadable PREFIX value in ISUPPORT: {value!r}")
+
+        elif param.startswith("CHANTYPES="):
+            _, channel_types = param.split("=")
+            if channel_types:  # An empty value would make every channel invalid.
+                self.chantypes = list(channel_types)
+
+        elif param.startswith("NICKLEN="):
+            _, nick_len = param.split("=")
+            self.nicknamelen = int(nick_len)
+
+        elif param.startswith("CHANLIMIT="):
+            _, chan_limit = param.split("=")
+            # Groups look like "#&:10" or "#:120,&:". An empty count means no limit.
+            limits = []
+            for group in chan_limit.split(","):
+                prefixes, _, count = group.partition(":")
+                if count.isdigit():
+                    limits.append((prefixes, int(count)))
+            if limits:
+                # Prefer the group that covers '#', otherwise the first group.
+                self.chan_limit = next((n for p, n in limits if "#" in p), limits[0][1])
+
+        elif param.startswith("CHANNELLEN="):
+            _, channel_len = param.split("=")
+            self.channellen = int(channel_len)
+
+        elif param.startswith("TOPICLEN="):
+            _, topic_len = param.split("=")
+            self.topiclen = int(topic_len)
+
+        elif param.startswith("CHANMODES="):
+            _, chan_modes = param.split("=")
+            mode_categories = chan_modes.split(',')
+            if len(mode_categories) == 4:
+                self.chanmodes = {
+                    'list': list(mode_categories[0]),
+                    'parameter': list(mode_categories[1]),
+                    'setting': list(mode_categories[2]),
+                    'no_parameter': list(mode_categories[3])
+                }
+
 
     async def prtcl_322(self, tokens):
         """RPL_LIST"""
@@ -5783,10 +5885,7 @@ class RudeChatClient:
         try:
             full_motd = "\n".join(self.motd_lines)
 
-            if self.server_name in self.motd_dict:
-                self.motd_dict[self.server_name] += full_motd + "\n"
-            else:
-                self.motd_dict[self.server_name] = full_motd + "\n"
+            self.add_to_server_tab(full_motd + "\n")
 
             self.show_text(f"Message of the Day:\n{full_motd}\n", store=False)
             self.motd_lines.clear()
@@ -5862,7 +5961,8 @@ class RudeChatClient:
             self.show_text(f"{message}\n", store=False)
             self.add_server_message(message)
 
-            # A key the server refused is no use on the next try.
+            # A key the server refused is no use on the next try, and a refused join confirms nothing.
+            self.pending_join_keys.pop(self.casefold(channel), None)
             if tokens.command == "475":
                 self.channel_keys.pop(self.casefold(channel), None)
 
@@ -6133,13 +6233,14 @@ class RudeChatClient:
         history = self.channel_messages.get(self.server, {})
         searched = self.command_channel
         channels = [name for name in history if name != self.SEARCH_CHANNEL] if everywhere else [searched]
-        results = []
+        groups = []
         total = 0
         for channel in channels:
-            count, lines = rude_ircutil.search_lines(history.get(channel, []), text)
+            count, lines = rude_ircutil.search_lines(history.get(channel, []), text, limit=None)
             total += count
-            results += [f"{channel}: {line}" if everywhere else line for line in lines]
-        shown = results[-50:]
+            groups.append((channel, lines))
+        # The newest matches overall, not the ones from the channels that happen to come last.
+        shown = rude_ircutil.newest_matches(groups) if everywhere else groups[0][1][-50:]
         where = "every channel" if everywhere else str(searched)
 
         if not total:

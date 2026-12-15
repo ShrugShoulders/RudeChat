@@ -18,6 +18,8 @@ except ImportError as e:  # PyQt6 or another GUI dependency is missing.
 
 def make_client():
     client = RudeChatClient.__new__(RudeChatClient)
+    client.chantypes = ["#", "&"]
+    client.nickname = "rude"
     client.chanmodes = {'list': ['e', 'I', 'b', 'q'], 'parameter': ['k'], 'setting': ['f', 'l', 'j'],
                         'no_parameter': ['i', 'm', 'n', 't']}
     client.mode_to_symbol = {"o": "@", "v": "+"}
@@ -67,6 +69,25 @@ class ModeParameters(unittest.TestCase):
         client = make_client()
         self.handle(client, ":op!u@h MODE #c +m+o bob")
         self.assertEqual(client.user_modes["#c"], {"bob": {"o"}})
+
+    def test_a_user_mode_change_creates_no_channel_entries(self):
+        client = make_client()
+        self.handle(client, ":rude!u@h MODE rude :+iw")
+        self.assertEqual(client.user_modes, {})
+        self.assertEqual(list(client.channel_users), ["#c"])
+        self.assertEqual(client.logged, [])
+
+    def test_a_user_mode_set_by_the_server_creates_no_channel_entries(self):
+        client = make_client()
+        self.handle(client, ":zinc.example.net MODE rude +i")
+        self.assertEqual(client.user_modes, {})
+        self.assertEqual(list(client.channel_users), ["#c"])
+
+    def test_a_channel_mode_on_another_channel_type_still_works(self):
+        client = make_client()
+        client.channel_users["&local"] = ["bob"]
+        self.handle(client, ":op!u@h MODE &local +o bob")
+        self.assertEqual(client.user_modes["&local"], {"bob": {"o"}})
 
 
 if __name__ == "__main__":
