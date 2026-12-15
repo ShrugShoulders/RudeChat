@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Server list widget with a right-click menu to connect or disconnect a server."""
 from rudechat4.shared_imports import *
+from rudechat4.Util.background import spawn
 from rudechat4.global_variables import *
 
 class RudeServerListWidget(QListWidget):
@@ -35,11 +36,11 @@ class RudeServerListWidget(QListWidget):
         selected_item = self.currentItem()
         if selected_item:
             server_name = selected_item.text()
-            self.gui.irc_client.loop.create_task(self.gui.client_connect(server_name))
+            spawn(self.gui.client_connect(server_name), loop=self.gui.irc_client.loop)
 
     def server_disconnect(self):
         """Disconnect the selected server by scheduling ``disconnect`` on the IRC client."""
         selected_item = self.currentItem()
         if selected_item:
             server_name = selected_item.text()
-            self.gui.irc_client.loop.create_task(self.gui.irc_client.disconnect(server_name))
+            spawn(self.gui.irc_client.disconnect(server_name), loop=self.gui.irc_client.loop)

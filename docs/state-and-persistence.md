@@ -213,9 +213,9 @@ All loops share `loop_running`. Each loop's `CancelledError` handler sets `loop_
 
 `whois_worker` is not a task of its own. It sends `WHOIS` for each away user with an empty message, 5 s apart, and only when `auto_whois` is on.
 
-### Tasks nobody tracks
+### Tasks that are not in a dictionary
 
-Several `create_task` calls keep no reference, so they appear in no dictionary: the Enter key handler (`on_enter_key`, one per keypress), `handle_upload`, `away_client_task`, `quit_client_task`, `tray_quit`, `save_dm_list`, `update_available_macros`, `connect_to_specific_server`, `leave_channel` from the channel menu, and the context-menu actions in the user list and server list. asyncio keeps only weak references to tasks, so a task with no other reference can be collected before it finishes. None of these were observed failing. `stop_async_loop` spares tasks named `on_enter_key` and `quit_client_task` and cancels the rest.
+Background work is started with `spawn` (`Util/background.py`) instead of a bare `create_task`. It keeps the task in a module-level set until it ends, because asyncio holds only a weak reference, and a done-callback logs any exception the task raised (`Background task <name> failed`) with its traceback. Cancelled tasks log nothing. This covers the Enter key handler, `handle_upload`, `away_client_task`, `tray_quit`, `save_dm_list`, `update_available_macros`, `connect_to_specific_server`, `leave_channel` from the channel menu, the user and server list actions, the pop-out entry box, and the long-running tasks in `tasks`. `stop_async_loop` spares tasks named `on_enter_key` and `quit_client_task` and cancels the rest. Three places still call `create_task` themselves: the startup connect (held in `startup_connects`), the shutdown task (stepped to its end by hand) and the DCC transfers (held by `DccManager`). A test fails if a new bare call appears elsewhere.
 
 ### Timers and threads outside asyncio
 

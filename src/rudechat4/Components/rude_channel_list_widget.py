@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Channel list widget with a right-click menu for leaving, closing or popping out a channel."""
 from rudechat4.shared_imports import *
+from rudechat4.Util.background import spawn
 from rudechat4.global_variables import *
 
 class RudeChannelListWidget(QListWidget):
@@ -52,7 +53,7 @@ class RudeChannelListWidget(QListWidget):
             return
         channel_name = item
         reason = f"Bye!"
-        self.gui.irc_client.loop.create_task(self.gui.irc_client.leave_channel(channel_name, reason))
+        spawn(self.gui.irc_client.leave_channel(channel_name, reason), loop=self.gui.irc_client.loop)
 
     def exit_dm(self, item):
         """Closes a DM from a user"""

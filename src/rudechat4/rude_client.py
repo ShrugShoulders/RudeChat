@@ -2,6 +2,7 @@
 import codecs
 import contextvars
 from rudechat4.shared_imports import *
+from rudechat4.Util.background import spawn
 from rudechat4.Util.atomic_write import write_text_atomically, write_text_atomically_sync
 from rudechat4.Util.rude_formatter import escape_color_codes
 from rudechat4.Util.rude_log_writer import write_line as write_log_line, log_file_path
@@ -299,7 +300,7 @@ class RudeChatClient(DccClientMixin):
         for entry in self.auto_join_channels:
             channel, key = rude_ircutil.split_channel_key(entry)
             if channel not in self.joined_channels:
-                self.loop.create_task(self.join_channel(channel, key))
+                spawn(self.join_channel(channel, key), loop=self.loop)
                 self.start_who_task()  # The running WHO task picks the new channel up by itself
 
     def update_away_status(self):
@@ -1132,6 +1133,43 @@ class RudeChatClient(DccClientMixin):
             logging.error(f"Error in join_channel: {e}")
             return False
 
+    def adopt_channel_spelling(self, channel):
+        """Our own JOIN arrived. Keep the channel under the spelling the server uses.
+
+        /join #foo can come back as JOIN #Foo. The server keys its NAMES, TOPIC and MODE replies by its own
+        spelling, so everything we stored under the typed one moves to it. Returns True when something moved.
+        """
+        folded = self.casefold(channel)
+        typed = next((c for c in self.joined_channels if c != channel and self.casefold(c) == folded
+                      and c.startswith(tuple(self.chantypes))), None)
+        if typed is None:
+            return False
+
+        def renamed(names):
+            names[:] = [channel if name == typed else name for name in names]
+            seen = set()
+            names[:] = [name for name in names if not (name in seen or seen.add(name))]
+
+        renamed(self.joined_channels)
+        for names in (self.detached_channels, self.cap_who_for_chan):
+            renamed(names)
+        history = self.channel_messages.get(self.server, {})
+        for table in (history, self.channel_users, self.user_modes, self.mentions,
+                      self.highlighted_channels.get(self.server_name, {}),
+                      getattr(self.gui, "channel_topics", {}).get(self.server_name, {})):
+            if typed in table:
+                moved = table.pop(typed)
+                if isinstance(moved, list) and isinstance(table.get(channel), list):
+                    moved = moved + table[channel]
+                table[channel] = moved
+        self._mention_nick_cache.pop(typed, None)
+        if self.current_channel == typed:
+            self.current_channel = channel
+        if hasattr(self.gui, "rename_pop_out"):
+            self.gui.rename_pop_out(self.server_name, typed, channel)
+        self.update_gui_channel_list()
+        return True
+
     def confirm_join_key(self, channel):
         """Our own JOIN arrived, so the key sent with it was right. Keep it for a rejoin."""
         folded = self.casefold(channel)
@@ -1398,7 +1436,7 @@ class RudeChatClient(DccClientMixin):
             if not replace:
                 return
             task.cancel()
-        self.tasks["auto_who"] = self.loop.create_task(self.request_who_for_all_channels(), name="auto_who_task")
+        self.tasks["auto_who"] = spawn(self.request_who_for_all_channels(), name="auto_who_task", loop=self.loop)
 
     def restart_who_tasks(self):
         """Start the WHO and WHOIS tasks again after a reconnect.
@@ -1410,7 +1448,7 @@ class RudeChatClient(DccClientMixin):
         self.start_who_task(replace=True)
         task = self.tasks.get("el_worker")
         if task is None or task.done():
-            self.tasks["el_worker"] = self.loop.create_task(self.the_worker(), name="la_worker")
+            self.tasks["el_worker"] = spawn(self.the_worker(), name="la_worker", loop=self.loop)
 
     def grab_server_name(self, config_file):
         if sys.platform.startswith('win'):
@@ -3209,7 +3247,7 @@ class RudeChatClient(DccClientMixin):
             self.cap_who_for_chan.append(nickname)
         if nickname not in self.dm_list:
             self.dm_list.append(nickname)
-            self.loop.create_task(self.save_dm_list())
+            spawn(self.save_dm_list(), loop=self.loop)
         self.history_for(nickname)
 
         self.update_gui_channel_list()
@@ -3227,7 +3265,7 @@ class RudeChatClient(DccClientMixin):
             self.highlighted_channels[self.server_name].pop(nickname, None)
         if nickname in self.dm_list:
             self.dm_list.remove(nickname)
-            self.loop.create_task(self.save_dm_list())
+            spawn(self.save_dm_list(), loop=self.loop)
 
         # Update the GUI's list of channels
         self.update_gui_channel_list()
@@ -3985,7 +4023,9 @@ class RudeChatClient(DccClientMixin):
         # Find the longest line in the input message to determine the maximum width.
         max_line_length = max(len(line) for line in message.split('\n'))
         # Adjust for the added spaces and border characters
-        adjusted_width = max_line_length - 4  # 2 for initial and end space + 2 for border characters
+        # 2 for initial and end space + 2 for border characters. A short message keeps a usable width,
+        # because textwrap refuses a width of 0 or less.
+        adjusted_width = max(max_line_length - 4, min(max_line_length, 10), 1)
 
         # Manually split lines to check for one-word lines.
         raw_lines = message.split('\n')
@@ -3994,7 +4034,7 @@ class RudeChatClient(DccClientMixin):
             if len(line.split()) == 1:  # Single word line
                 wrapped_lines.append(line)
             else:
-                wrapped_lines.extend(textwrap.wrap(line, adjusted_width))
+                wrapped_lines.extend(textwrap.wrap(line, adjusted_width) or [""])  # A blank line stays a blank line.
 
         # Format lines using cowsay style.
         if len(wrapped_lines) == 1:
@@ -5443,6 +5483,7 @@ class RudeChatClient(DccClientMixin):
 
             # If the user joining is the client's user, return
             if user_info == self.nickname:
+                self.adopt_channel_spelling(channel)
                 self.confirm_join_key(channel)
                 if self.znc_connection:
                     self.join_znc_channel(tokens)
@@ -5764,7 +5805,7 @@ class RudeChatClient(DccClientMixin):
 
             if hasattr(self.gui, "rename_pop_out"):
                 self.gui.rename_pop_out(self.server_name, old_name, new_name)
-            self.loop.create_task(self.save_dm_list())
+            spawn(self.save_dm_list(), loop=self.loop)
             self.update_gui_channel_list()  # Does nothing unless this server is the one on screen.
         except Exception as e:
             logging.error(f"Error updating DM nickname in prtcl_NICK_dm_helper: {e}")
@@ -6362,6 +6403,7 @@ class RudeChatClient(DccClientMixin):
                 await self.fortune_cowsay(mode_symbol)
         except Exception as e:
             logging.error(f"Error in Cowsay command: {e}")
+            self.show_text(f"The cow could not say that: {e}\n")
 
     def cmd_cq(self, args):
         if len(args) < 2:

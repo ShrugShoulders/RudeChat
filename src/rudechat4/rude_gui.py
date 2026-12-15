@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 from rudechat4.shared_imports import *
+from rudechat4.Util.background import spawn
 from rudechat4.Util.rude_log_writer import flush_and_stop as flush_log_writer
 from rudechat4.Util.event_loop import current_loop
 from rudechat4.global_variables import *
@@ -11,6 +12,7 @@ from rudechat4.Components.rude_message_entry import RudeMessageEntry
 from rudechat4.Util.shortcuts import read_shortcuts
 from PyQt6.QtWidgets import QInputDialog
 from rudechat4.Util.dcc import DccSettings
+from rudechat4.Util.upload_check import upload_question
 from rudechat4.GUI.dcc_window import DccWindow
 from rudechat4.Components.rude_server_list_widget import RudeServerListWidget
 from rudechat4.Components.rude_server_selector import RudeServerSelector
@@ -573,7 +575,7 @@ class RudeGui(QWidget):
 
     def bind_return_key(self):
         loop = current_loop()
-        self.text_field.returnPressed.connect(lambda: loop.create_task(self.on_enter_key(), name="on_enter_key"))
+        self.text_field.returnPressed.connect(lambda: spawn(self.on_enter_key(), name="on_enter_key", loop=loop))
 
     def get_channel_selector_items(self) -> list[str]:
         return [self.channel_selector_list.item(i).text() for i in range(self.channel_selector_list.count())]
@@ -616,7 +618,7 @@ class RudeGui(QWidget):
 
     def quit_from_tray(self):
         self.restore_from_tray()
-        self.irc_client.loop.create_task(self.irc_client.tray_quit())
+        spawn(self.irc_client.tray_quit(), loop=self.irc_client.loop)
 
     def restore_from_tray(self):
         self.master.show()
@@ -771,7 +773,7 @@ class RudeGui(QWidget):
             return  # Stop further execution if client initialization fails
 
         try:
-            irc_client.tasks["load_ascii_art_macros"] = asyncio.create_task(irc_client.load_ascii_art_macros(), name="load_ascii_art_macros_task")
+            irc_client.tasks["load_ascii_art_macros"] = spawn(irc_client.load_ascii_art_macros(), name="load_ascii_art_macros_task")
             if self.log_on:
                 logging.info(f"Created ASCII art task")
         except Exception as e:
@@ -852,57 +854,57 @@ class RudeGui(QWidget):
 
         try:
             # Create and store references to tasks
-            irc_client.tasks["keep_alive"] = asyncio.create_task(irc_client.keep_alive(config_file), name="keep_alive_task")
+            irc_client.tasks["keep_alive"] = spawn(irc_client.keep_alive(config_file), name="keep_alive_task")
         except Exception as e:
             logging.error(f"Error starting keep_alive task: {e}")
 
         try:
-            irc_client.tasks["auto_save"] = asyncio.create_task(irc_client.auto_save(), name="auto_save_task")
+            irc_client.tasks["auto_save"] = spawn(irc_client.auto_save(), name="auto_save_task")
         except Exception as e:
             logging.error(f"Error starting auto_save task: {e}")
 
         try:
-            irc_client.tasks["auto_trim"] = asyncio.create_task(irc_client.auto_trim(), name="auto_trim_task")
+            irc_client.tasks["auto_trim"] = spawn(irc_client.auto_trim(), name="auto_trim_task")
         except Exception as e:
             logging.error(f"Error starting auto_trim task: {e}")
 
         try:
-            irc_client.tasks["handle_incoming_message"] = asyncio.create_task(irc_client.handle_incoming_message(config_file), name="handle_incoming_message_task")
+            irc_client.tasks["handle_incoming_message"] = spawn(irc_client.handle_incoming_message(config_file), name="handle_incoming_message_task")
         except Exception as e:
             logging.error(f"Error starting handle_incoming_message task: {e}")
 
         try:
-            irc_client.tasks["auto_who"] = asyncio.create_task(irc_client.request_who_for_all_channels(), name="auto_who_task")
+            irc_client.tasks["auto_who"] = spawn(irc_client.request_who_for_all_channels(), name="auto_who_task")
         except Exception as e:
             logging.error(f"Error starting auto_who task: {e}")
 
         try:
-            irc_client.tasks["auto_away"] = asyncio.create_task(irc_client.away_watcher(), name="auto_away_task")
+            irc_client.tasks["auto_away"] = spawn(irc_client.away_watcher(), name="auto_away_task")
         except Exception as e:
             logging.error(f"Error starting auto_away task: {e}")
 
         try:
-            irc_client.tasks["auto_clean"] = asyncio.create_task(irc_client.the_cleaner(), name="auto_clean")
+            irc_client.tasks["auto_clean"] = spawn(irc_client.the_cleaner(), name="auto_clean")
         except Exception as e:
             logging.error(f"Error starting auto_clean task: {e}")
 
         try:
-            irc_client.tasks["away_update"] = asyncio.create_task(irc_client.away_updater(), name="away_update")
+            irc_client.tasks["away_update"] = spawn(irc_client.away_updater(), name="away_update")
         except Exception as e:
             logging.error(f"Error starting away_updater task: {e}")
 
         try:
-            irc_client.tasks["el_worker"] = asyncio.create_task(irc_client.the_worker(), name="la_worker")
+            irc_client.tasks["el_worker"] = spawn(irc_client.the_worker(), name="la_worker")
         except Exception as e:
             logging.error(f"Error starting the_worker task: {e}") #thread_killer
 
         try:
-            irc_client.tasks["who_missing_users"] = asyncio.create_task(irc_client.request_who_for_missing_users(), name="who_missing")
+            irc_client.tasks["who_missing_users"] = spawn(irc_client.request_who_for_missing_users(), name="who_missing")
         except Exception as e:
             logging.error(f"Error starting request_who_for_missing_users task: {e}")
 
         try:
-            irc_client.tasks["thread_killer"] = asyncio.create_task(irc_client.thread_killer(), name="thread_killer")
+            irc_client.tasks["thread_killer"] = spawn(irc_client.thread_killer(), name="thread_killer")
         except Exception as e:
             logging.error(f"Error starting thread_killer task: {e}")
 
@@ -1032,7 +1034,7 @@ class RudeGui(QWidget):
                 if self.log_on:
                     logging.info(f"Current Loop: {loop}")
 
-                loop.create_task(client.send_away_notification(away_message), name="away_client_task")
+                spawn(client.send_away_notification(away_message), name="away_client_task", loop=loop)
 
                 if self.log_on:
                     logging.info(f"Sending AWAY to client: {client}")
@@ -1183,18 +1185,25 @@ class RudeGui(QWidget):
 
     def reload_macros(self):
         loop = current_loop()
-        loop.create_task(self.irc_client.update_available_macros())
+        spawn(self.irc_client.update_available_macros(), loop=loop)
 
     def join_clicked_channel(self, channel):
         """Run /join for a channel name the user clicked in the chat view or topic."""
         client = self.irc_client
-        client.loop.create_task(client.command_parser(f"/join {channel}"), name="join_clicked_channel")
+        spawn(client.command_parser(f"/join {channel}"), name="join_clicked_channel", loop=client.loop)
 
     def start_upload(self):
         """Pick a file here, in a Qt slot, so no dialog opens while the asyncio loop is running."""
         filename, _ = QFileDialog.getOpenFileName(self, 'Open File')
-        if filename:
-            self.irc_client.loop.create_task(self.irc_client.handle_upload(filename), name="handle_upload")
+        if filename and self.confirm_upload(filename):
+            spawn(self.irc_client.handle_upload(filename), name="handle_upload", loop=self.irc_client.loop)
+
+    def confirm_upload(self, filename):
+        """Ask before the file leaves the machine. Anything but Yes cancels."""
+        box = QMessageBox(QMessageBox.Icon.Question, "Upload File", upload_question(filename, UPLOAD_URL),
+                          QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self)
+        box.setDefaultButton(QMessageBox.StandardButton.No)
+        return box.exec() == QMessageBox.StandardButton.Yes
 
     def show_dcc_window(self):
         """Open the DCC transfers window, or bring it forward."""
@@ -1224,7 +1233,7 @@ class RudeGui(QWidget):
                 return
         filename, _ = QFileDialog.getOpenFileName(self, f"Send a file to {nickname}")
         if filename:
-            client.loop.create_task(client.dcc_send(nickname, filename), name="dcc_send")
+            spawn(client.dcc_send(nickname, filename), name="dcc_send", loop=client.loop)
 
     def open_color_selector(self):
         self.flush_nickname_colors()  # The editor reads the file, so it must be current.
@@ -1348,7 +1357,7 @@ class RudeGui(QWidget):
                     continue  # this file is already loaded
                 if self.unchanged_since_skip(config_path):
                     continue  # it failed or was skipped before and hasn't been edited, so don't repeat the notice
-                self.irc_client.loop.create_task(self.irc_client.connect_to_specific_server(server_name))
+                spawn(self.irc_client.connect_to_specific_server(server_name), loop=self.irc_client.loop)
         except Exception as e:
             logging.error(f"Error in new_server_config_connect: {e}")
 

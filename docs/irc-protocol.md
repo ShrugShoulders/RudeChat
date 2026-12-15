@@ -78,7 +78,7 @@ The client does not send `CAP END` itself at this point. `CAP END` comes later f
 - It reads with `await self.reader.read(4096)` and no timeout. The 60 second `MAX_WAIT_TIME` and the 0.30 second ZNC quiet period are only checked after a read returns, so a silent server can leave it waiting.
 - If no `001` has arrived when the 60 second `MAX_WAIT_TIME` passes, it raises `ConnectionError`. `connect` fails, so `create_tasks` and `reconnect` don't set `is_connected` and don't start the loops. Once `001` has arrived, hitting the cap still joins anyway.
 - A blank or malformed line (`tokenise` raises `IndexError` or `ValueError`) is logged and skipped, as in the main receive loop. `ERROR`, `432`, `464` and `465` end registration at once with a `ConnectionError` that names the reason (erroneous nickname, wrong server password, banned, or the server's own `ERROR` text).
-- On `001` it adopts the nickname the server welcomed you with (`params[0]`), in case the server cut it to NICKLEN or changed it, then enables the Upload File menu action and sets the input placeholder to "Type here...".
+- On `001` it adopts the nickname the server welcomed you with (`params[0]`), in case the server cut it to NICKLEN or changed it, then enables the Upload File menu action (it asks for confirmation before the chosen file is sent to the paste service, naming the file, its size and the host, and warning for names like `.rudeserver` or `id_rsa`) and sets the input placeholder to "Type here...".
 - Its exit conditions depend on the login mode (next sections).
 
 When the loop decides registration is done it usually sends a bare `AWAY` (to clear any away state left by a previous session or by ZNC), clears the chat view and shows the startup art. Exceptions are noted per mode.
@@ -272,7 +272,7 @@ See [WHO and WHOIS](#who-and-whois) for the flow.
 | `AWAY` | User set or cleared away (away-notify) | `prtcl_AWAY`: updates `away_users_dict` and `who_user_data` status, then calls `gui.highlight_away_users` |
 | `CAP` | Capability negotiation | `prtcl_CAP` (above) |
 | `INVITE` | You were invited | `prtcl_INVITE`: runs `/join` through `command_parser` if `auto_join_invite` is on, otherwise prints a notice |
-| `JOIN` | User joined | `prtcl_JOIN`: caches the account if `extended_join` is on, checks the friends list, records the join message, adds the nick to `channel_users`, refreshes the user list. For your own nick it only handles ZNC and returns. |
+| `JOIN` | User joined | `prtcl_JOIN`: caches the account if `extended_join` is on, checks the friends list, records the join message, adds the nick to `channel_users`, refreshes the user list. For your own nick it first moves the channel to the server's spelling (`adopt_channel_spelling`, for when `/join #foo` comes back as `JOIN #Foo`: the list, history, users, mentions, highlight and topic follow), then handles the key and ZNC and returns. |
 | `KICK` | User kicked | `prtcl_KICK`: records the kick, removes the user, and if it was you, rejoins after 1 s (`auto_rejoin`) or removes the channel from the list |
 | `MODE` | Mode change | `prtcl_MODE`: uses `chanmodes` to decide which letters consume a parameter. Prefix modes update `user_modes` and the user list. |
 | `NICK` | Nick change | `prtcl_NICK`: updates every channel list the nick is in, DM tabs (`prtcl_NICK_dm_helper`) and colours. Updates `self.nickname` if it was you. |

@@ -2,7 +2,7 @@
 """The main chat view: a text browser that opens clicked links in the system browser."""
 from rudechat4.shared_imports import *
 from rudechat4.global_variables import *
-from rudechat4.Util.rude_formatter import JOIN_PREFIX
+from rudechat4.Util.rude_formatter import JOIN_PREFIX, openable_url
 
 class RudeTextBrowser(QTextBrowser):
     """Read-only chat display.
@@ -76,6 +76,6 @@ class RudeTextBrowser(QTextBrowser):
             url = self.get_anchor_at(event.pos())
             if url and url.startswith(JOIN_PREFIX):
                 self.channelClicked.emit(url[len(JOIN_PREFIX):])
-            elif url:
-                webbrowser.open(url)
+            elif url and (target := openable_url(url)):
+                webbrowser.open(target)
         super().mousePressEvent(event)

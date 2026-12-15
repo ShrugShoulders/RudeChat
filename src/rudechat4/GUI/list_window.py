@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 from rudechat4.shared_imports import *
+from rudechat4.Util.background import spawn
 from rudechat4.global_variables import *
 
 class ChannelListWindow(QDialog):
@@ -103,7 +104,7 @@ class ChannelListWindow(QDialog):
             action = menu.exec(self.tree.viewport().mapToGlobal(position))
 
             if action == join_action:
-                self.gui.irc_client.loop.create_task(self.gui.irc_client.command_parser(f'/join {channel_name}'))
+                spawn(self.gui.irc_client.command_parser(f'/join {channel_name}'), loop=self.gui.irc_client.loop)
 
     def sort_by_users(self):
         # Toggle sorting order

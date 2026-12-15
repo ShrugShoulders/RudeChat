@@ -14,10 +14,8 @@ Links use `file:line` and open the line in the file. Line numbers match the comm
 
 | Status | Where | What is wrong | Likely impact |
 | --- | --- | --- | --- |
-| confirmed | [rude_client.py:3889](../src/rudechat4/rude_client.py#L3889) | `handle_upload` sends the chosen file's text to `https://bpa.st` and then posts the returned link into the current channel. The only prompt is the file picker. The post now runs in a worker thread with a 5 s connect and 15 s read timeout. The file contents leave the machine. | Easy to leak private files by accident. Worth a Privacy review and a confirmation dialog. |
 | accepted | [Util/rude_logger.py](../src/rudechat4/Util/rude_logger.py) | `RudeChat4.log` now logs at INFO, rolls over at 1 MB and keeps two older files (about 3 MB in total). On macOS and Linux only the owner can read it. A `log_on` or `turn_logging_on` option turns DEBUG on. Error lines can still include message text and nicknames. | Personal data stays in the file until it rolls off, and DEBUG mode logs more of it. See the "Sensitive data" section of [data-files.md](data-files.md). A Privacy review should decide whether error lines need redaction. |
 | suspected | [rude_client.py:3123](../src/rudechat4/rude_client.py#L3123), [rude_client.py:3098](../src/rudechat4/rude_client.py#L3098), [rude_gui.py:1611](../src/rudechat4/rude_gui.py#L1611) | `/msg NickServ IDENTIFY pw` and `/quote PRIVMSG NickServ :identify pw` are echoed in chat, appended to `channel_messages` and written to the per-DM log. Only `/oper` is kept out of the entry history and masked in the debug log. | The password sits in the chat window, in `channel_messages_*.json` and in log files until they are deleted. |
-| confirmed | [Components/rude_text_browser.py:81](../src/rudechat4/Components/rude_text_browser.py#L81) | `webbrowser.open(url)` runs for any link. `URL_PATTERN` (`Util/rude_formatter.py:42`) matches `\w+://`. `Components/rude_topic_label.py:11` already restricts to http, https, ftp and ftps. | Another user can post a `file://`, `smb://` or app-scheme link, and a click makes the OS open it. |
 | suspected | [Util/rude_log_writer.py:117](../src/rudechat4/Util/rude_log_writer.py#L117) | Channel and DM logs are opened with `open(path, "a")` and the folder with `os.makedirs`, both with default permissions. `RudeChat4.log` is 0600 (`Util/rude_logger.py:20`). | On a shared machine, other local users can usually read private chats. Personal data, so Privacy review applies. |
 
 ## Logic errors
@@ -47,7 +45,6 @@ Links use `file:line` and open the line in the file. Line numbers match the comm
 | Status | Where | What is wrong | Likely impact |
 | --- | --- | --- | --- |
 | confirmed | [rude_client.py:2589](../src/rudechat4/rude_client.py#L2589) | `sort_users` orders the names inside each status group with the plain string as the key, so it is case sensitive (run: `Alice, Zoe, apple, bob, zed`). | Capitalised nicknames come before every lowercase one in the user list. Cosmetic. |
-| suspected | [rude_client.py:1035](../src/rudechat4/rude_client.py#L1035), [rude_client.py:5095](../src/rudechat4/rude_client.py#L5095), [rude_client.py:5794](../src/rudechat4/rude_client.py#L5794) | `join_channel` stores the channel as typed, but JOIN, NAMES, MODE and TOPIC key their data by the spelling the server sends. A server that answers `/join #foo` with `#Foo` leaves the history, user list and topic under `#Foo` while the channel list holds `#foo`. Not run against a live server. | An empty user list or topic for a channel typed in another case. |
 
 ## Blocking calls inside coroutines
 
@@ -77,7 +74,6 @@ Found by a second read of the whole of `src/rudechat4`. Rows marked confirmed we
 
 | Status | Where | What is wrong | Likely impact |
 | --- | --- | --- | --- |
-| suspected | [rude_client.py:3680](../src/rudechat4/rude_client.py#L3680) | `textwrap.wrap(line, max_line_length - 4)` gets a width of 0 or less for a message of 4 characters or fewer with a space. A fortune chunk that is empty raises the same error or `IndexError` at `wrapped_lines[0]`. `cmd_cowsay` only logs it. | `/cowsay a b` does nothing and shows no error. |
 
 ## Protocol handling
 
@@ -99,4 +95,3 @@ About 160 `except Exception` blocks cover the code. Most log through `logging.er
 | confirmed | [GUI/rude_colours.py:182](../src/rudechat4/GUI/rude_colours.py#L182) | `except ValueError: pass` around re-selecting the edited row in the nickname colour list. | None in practice. It only means the row wasn't found. |
 | confirmed | [rude_client.py:1390](../src/rudechat4/rude_client.py#L1390), [1398](../src/rudechat4/rude_client.py#L1398) | `except (AttributeError, Exception)`. `AttributeError` is already an `Exception`. | Redundant, and a sign the real error was never found. |
 | confirmed | [rude_client.py:2429](../src/rudechat4/rude_client.py#L2429) | The main dispatch wraps every handler in one `except Exception` that logs and moves on. | One bad handler never stops the loop, but errors in a handler are easy to miss. |
-| confirmed | [rude_gui.py:599](../src/rudechat4/rude_gui.py#L599), [rude_client.py:2494](../src/rudechat4/rude_client.py#L2494) and others | Fire-and-forget `loop.create_task(...)` calls keep no reference and no done-callback (see the task list in [state-and-persistence.md](state-and-persistence.md#tasks-nobody-tracks)). Exceptions inside them print "Task exception was never retrieved" at best. | Failures in `leave_channel`, `save_dm_list` and the context-menu actions are not logged by the app. |

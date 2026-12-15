@@ -41,6 +41,23 @@ IRC_COLORS = {
 
 URL_PATTERN = re.compile(r'(\w+://[^\s()<>]*\([^\s()<>]*\)[^\s()<>]*(?<![.,;!?])|www\.[^\s()<>]*\([^\s()<>]*\)[^\s()<>]*(?<![.,;!?])|\w+://[^\s()<>]+(?<![.,;!?])|www\.[^\s()<>]+(?<![.,;!?]))')
 
+OPENABLE_SCHEMES = ('http://', 'https://', 'ftp://', 'ftps://')
+
+
+def openable_url(url):
+    """Return the address to open for a link, or None when it must not be opened.
+
+    Only http, https, ftp and ftps addresses open, and a ``www.`` address gets ``http://``. Other people
+    write the text, so a ``file://``, ``smb://`` or app-scheme link must never be one click from the OS.
+    """
+    url = str(url).strip()
+    if url.lower().startswith('www.'):
+        return 'http://' + url
+    if url.lower().startswith(OPENABLE_SCHEMES):
+        return url
+    return None
+
+
 JOIN_PREFIX = "rudechat-join:"  # Link target of a channel name. The text after it is the channel to join.
 DEFAULT_CHANTYPES = ('#', '&')
 _HTML_ENTITY = re.compile(r'&#?\w+;')
@@ -132,7 +149,8 @@ class RudeFormatter:
         runs with the same link.
         """
         plain = "".join(text for text, _ in runs)
-        spans = [(m.start(), m.end(), m.group(0)) for m in URL_PATTERN.finditer(plain)]
+        spans = [(m.start(), m.end(), target) for m in URL_PATTERN.finditer(plain)
+                 if (target := openable_url(m.group(0)))]
         for start, end, channel in find_channels(plain, self.chantypes):
             if not any(start < url_end and url_start < end for url_start, url_end, _ in spans):
                 spans.append((start, end, JOIN_PREFIX + channel))

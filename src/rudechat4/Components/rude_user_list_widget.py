@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """User list widget with a right-click menu of per-user actions."""
 from rudechat4.shared_imports import *
+from rudechat4.Util.background import spawn
 from rudechat4.global_variables import *
 
 class RudeUserListWidget(QListWidget):
@@ -98,7 +99,7 @@ class RudeUserListWidget(QListWidget):
         """Invite the selected user to a DCC chat."""
         nickname = self.selected_nickname()
         if nickname:
-            self.irc_client.loop.create_task(self.irc_client.command_parser(f"/dcc chat {nickname}"))
+            spawn(self.irc_client.command_parser(f"/dcc chat {nickname}"), loop=self.irc_client.loop)
 
     def open_user_data_window(self):
         """Open the user data window for the selected user, once WHO data or a hostmask is known for them."""
@@ -113,29 +114,29 @@ class RudeUserListWidget(QListWidget):
         """Open a DM with the selected user."""
         item = self.currentItem()
         if item:
-            self.irc_client.loop.create_task(self.irc_client.command_parser(f"/query {item.text()}"))
+            spawn(self.irc_client.command_parser(f"/query {item.text()}"), loop=self.irc_client.loop)
 
     def whois_the_user(self):
         """Runs a whois command on the selected user."""
         user = self.selected_nickname()
         if user:
             self.irc_client.whois_user_request = True
-            self.irc_client.loop.create_task(self.irc_client.cmd_whois(user))
+            spawn(self.irc_client.cmd_whois(user), loop=self.irc_client.loop)
 
     def ignore_user(self):
         """Add the selected user to the ignore list."""
         user = self.selected_nickname()
         if user:
-            self.irc_client.loop.create_task(self.irc_client.ignore_user_from_gui(user))
+            spawn(self.irc_client.ignore_user_from_gui(user), loop=self.irc_client.loop)
 
     def unignore_user(self):
         """Remove the selected user from the ignore list."""
         user = self.selected_nickname()
         if user:
-            self.irc_client.loop.create_task(self.irc_client.unignore_user_from_gui(user))
+            spawn(self.irc_client.unignore_user_from_gui(user), loop=self.irc_client.loop)
 
     def kick_user_from_channel(self):
         """Kick the selected user from the list's channel with the message "Bye <3"."""
         user = self.selected_nickname()
         if user:
-            self.irc_client.loop.create_task(self.irc_client.cmd_kick(["/kick", user, self.channel, "Bye <3"]))
+            spawn(self.irc_client.cmd_kick(["/kick", user, self.channel, "Bye <3"]), loop=self.irc_client.loop)

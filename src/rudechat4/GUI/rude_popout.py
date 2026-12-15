@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 from rudechat4.shared_imports import *
+from rudechat4.Util.background import spawn
 from rudechat4.global_variables import *
 
 from rudechat4.Components.rude_text_browser import RudeTextBrowser
@@ -283,7 +284,7 @@ class RudePopout(QObject):
     def join_clicked_channel(self, channel):
         """Run /join on this window's server for a channel name the user clicked."""
         client = self.irc_client
-        client.loop.create_task(client.command_parser(f"/join {channel}"), name="join_clicked_channel")
+        spawn(client.command_parser(f"/join {channel}"), name="join_clicked_channel", loop=client.loop)
 
     @property
     def formatter(self):
@@ -333,9 +334,9 @@ class RudePopout(QObject):
             msg = f'PRIVMSG {self.channel} :{text}'
             if self.parentGui.log_on:
                 logging.info(f"Sending message: {msg}")
-            self.irc_client.loop.create_task(self.irc_client.send_message(msg))
+            spawn(self.irc_client.send_message(msg), loop=self.irc_client.loop)
             # Typing here counts as activity, same as in the main window.
-            self.irc_client.loop.create_task(self.irc_client.register_user_activity())
+            spawn(self.irc_client.register_user_activity(), loop=self.irc_client.loop)
         except Exception as e:
             logging.error(f"Exception in send_message: {e}")
 
@@ -368,7 +369,7 @@ class RudePopout(QObject):
             if args:  # A bare "/" has no command, so it falls through and is sent as text.
                 match args[0].lower():
                     case "mac":
-                        self.irc_client.loop.create_task(self.irc_client.handle_pop_out_mac_command(args, self.channel))
+                        spawn(self.irc_client.handle_pop_out_mac_command(args, self.channel), loop=self.irc_client.loop)
                         self.input.clear()
                         return
                     case "me":
@@ -377,14 +378,14 @@ class RudePopout(QObject):
                         return
                     case _:
                         # Every other slash command goes through the same parser as the main window.
-                        self.irc_client.loop.create_task(self.irc_client.command_parser(text, pop_out=(self.channel, self)))
+                        spawn(self.irc_client.command_parser(text, pop_out=(self.channel, self)), loop=self.irc_client.loop)
                         self.input.clear()
                         self.save_entry_history(text)
                         return
 
             # Plain text goes through the same path as the main window: colour-code escaping, pronoun
             # replacement, 420 character chunking, the echo, saved history and logging.
-            self.irc_client.loop.create_task(self.irc_client.command_parser(text, pop_out=(self.channel, self)))
+            spawn(self.irc_client.command_parser(text, pop_out=(self.channel, self)), loop=self.irc_client.loop)
             self.input.clear()
             self.save_entry_history(text)
         except Exception as e:

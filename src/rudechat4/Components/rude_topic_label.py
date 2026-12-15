@@ -5,10 +5,9 @@ import re
 
 from rudechat4.shared_imports import *
 from rudechat4.global_variables import *
-from rudechat4.Util.rude_formatter import URL_PATTERN, JOIN_PREFIX, DEFAULT_CHANTYPES, find_channels
+from rudechat4.Util.rude_formatter import URL_PATTERN, JOIN_PREFIX, openable_url, DEFAULT_CHANTYPES, find_channels
 
 _CONTROL_CODES = re.compile(r'\x03(?:\d{1,2}(?:,\d{1,2})?)?|\x04[0-9a-fA-F]{0,6}|[\x00-\x08\x0a-\x1f\x7f]')
-_OPENABLE_SCHEMES = ('http://', 'https://', 'ftp://', 'ftps://')
 
 
 def topic_to_html(text, chantypes=None):
@@ -23,8 +22,8 @@ def topic_to_html(text, chantypes=None):
     spans = []
     for match in URL_PATTERN.finditer(text):
         url = match.group(0)
-        target = 'http://' + url if url.lower().startswith('www.') else url
-        if target.lower().startswith(_OPENABLE_SCHEMES):
+        target = openable_url(url)
+        if target:
             spans.append((match.start(), match.end(), target))
     if chantypes is not None:
         for start, end, channel in find_channels(text, chantypes):
@@ -75,5 +74,5 @@ class RudeTopicLabel(QLabel):
     def open_link(self, url):
         if url.startswith(JOIN_PREFIX):
             self.channelClicked.emit(url[len(JOIN_PREFIX):])
-        else:
-            webbrowser.open(url)
+        elif target := openable_url(url):
+            webbrowser.open(target)
