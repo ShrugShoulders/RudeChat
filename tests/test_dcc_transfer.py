@@ -302,7 +302,8 @@ class SendAndReceive(Base):
             await bob.accept(offer.id)
             await until(lambda: not offer.live)
             self.assertEqual(offer.state, "failed")
-            self.assertIn("connect", offer.note)
+            self.assertIn("refused", offer.note)
+            self.assertIn("127.0.0.1", offer.note)
         run(go())
 
     def test_the_sender_waits_for_the_final_acknowledgement(self):

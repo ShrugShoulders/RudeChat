@@ -62,6 +62,18 @@ A refusal is a NOTICE: `\x01DCC REJECT SEND "my file.txt"\x01`.
 
 The data connection carries the raw file. The receiver sends back the number of bytes it has so far as a 4-byte big-endian number after each block. A sender finishes when it has sent everything and has heard the total back (or the connection closes, or 30 seconds pass). A chat is lines of UTF-8 ending in `\n`, with `\x01ACTION text\x01` for `/me`. Lines you send are cut at 400 bytes.
 
+## When a connection fails
+
+A failed download says why and what to try. `Connect call failed ('2603:...', 1026, 0, 0)` on its own only says where, so the message adds the cause:
+
+| Cause | What it means | What to do |
+| --- | --- | --- |
+| Refused | The address answered but nothing listens on that port. The sender cancelled, or their firewall or client rejected you | Ask them to send again, or to use passive DCC |
+| No answer | The connection timed out. Usually a router or firewall is blocking inbound connections to the sender. Home routers often block inbound IPv6 even when IPv4 works | Ask them to send with passive (reverse) DCC, open the port, or offer an IPv4 address |
+| No route | This computer can't reach that kind of address | Ask for the other kind of address, or passive DCC |
+
+The receiver can't switch an offer to passive: only the sender can choose that, and how depends on their client. Look for a "passive" or "reverse" DCC option, or an option to send an IPv4 address.
+
 ## Settings
 
 The `[DCC]` section of `gui_config.ini`. See [configuration.md](configuration.md#dcc) for every key. The settings window shows them as **Dcc**.

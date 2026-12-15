@@ -2,7 +2,9 @@
 
 Run from the repo root: PYTHONPATH=src python -m unittest discover tests
 """
+import asyncio
 import configparser
+import errno
 import unittest
 
 from rudechat4.Util import dcc
@@ -176,6 +178,41 @@ class AddressRules(unittest.TestCase):
 
     def test_text_that_is_not_an_address_is_refused(self):
         self.assertIsNotNone(dcc.address_problem("example.com", 50000))
+
+
+class ConnectFailures(unittest.TestCase):
+    V6 = "2603:7083:fef0:f110:2d2f:f84b:b4c6:2b76"
+
+    def text(self, error, host="8.8.8.8"):
+        return dcc.connect_failure(error, "cashlin", host, 1026)
+
+    def test_a_refused_connection_says_nothing_is_listening(self):
+        text = self.text(ConnectionRefusedError(errno.ECONNREFUSED, "Connect call failed"))
+        self.assertIn("refused", text)
+        self.assertIn("passive", text)
+
+    def test_a_timeout_blames_a_firewall(self):
+        for error in (asyncio.TimeoutError(), OSError(errno.ETIMEDOUT, "timed out")):
+            text = self.text(error)
+            self.assertIn("did not answer", text)
+            self.assertIn("firewall", text)
+
+    def test_no_route_says_so_and_names_the_family(self):
+        text = self.text(OSError(errno.ENETUNREACH, "Network is unreachable"), self.V6)
+        self.assertIn("no route", text)
+        self.assertIn("IPv6", text)
+        self.assertIn("IPv4", self.text(OSError(errno.EHOSTUNREACH, "No route to host")))
+
+    def test_an_unknown_error_keeps_its_own_words(self):
+        text = self.text(OSError(errno.EPERM, "Operation not permitted"))
+        self.assertIn("Operation not permitted", text)
+
+    def test_the_address_is_in_every_message(self):
+        for error in (asyncio.TimeoutError(), ConnectionRefusedError(errno.ECONNREFUSED, "x"), OSError(errno.ENETUNREACH, "x"), OSError(1, "x")):
+            self.assertIn(f"{self.V6} port 1026 (IPv6)", self.text(error, self.V6))
+
+    def test_an_error_with_no_text_is_still_readable(self):
+        self.assertIn("OSError", self.text(OSError()))
 
 
 class Misc(unittest.TestCase):

@@ -438,10 +438,10 @@ class DccManager:
             raise DccError(problem)
         try:
             reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port, limit=CHAT_LINE_LIMIT), CONNECT_TIMEOUT)
-        except asyncio.TimeoutError:
-            raise DccError(f"Could not connect to {transfer.nick} in {CONNECT_TIMEOUT} seconds.") from None
+        except asyncio.TimeoutError as e:
+            raise DccError(dcc.connect_failure(e, transfer.nick, host, port)) from None
         except OSError as e:
-            raise DccError(f"Could not connect to {transfer.nick}: {e.strerror or e}") from None
+            raise DccError(dcc.connect_failure(e, transfer.nick, host, port)) from None
         transfer.writer = writer
         return reader, writer
 

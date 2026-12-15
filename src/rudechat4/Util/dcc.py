@@ -16,6 +16,7 @@ The offers are the text of a CTCP message after ``DCC``::
 ``<ip>`` is an IPv4 address written as one decimal number, or an IPv6 address as text.
 """
 import configparser
+import errno
 import ipaddress
 import logging
 import os
@@ -197,6 +198,35 @@ def address_problem(host, port, allow_private=False):
     if not MIN_PORT <= port <= 65535:
         return f"The port {port} is not allowed. Ports below {MIN_PORT} are refused."
     return None
+
+
+_PASSIVE_HINT = "Ask them to send it with passive (reverse) DCC, or to open the port in their firewall or router."
+
+
+def connect_failure(error, nick, host, port):
+    """A sentence for why connecting to a DCC offer failed, with what the user can try.
+
+    ``error`` is the OSError from the connection, or a TimeoutError for our own wait running out. The
+    error's own text, such as "Connect call failed ('2603:...', 1026, 0, 0)", says where but not why.
+    """
+    where = f"{host} port {port}" + (" (IPv6)" if ":" in host else "")
+    code = getattr(error, "errno", None)
+
+    def codes(*names):  # Names that don't exist on this system (the WSA ones off Windows) are left out
+        return {getattr(errno, name) for name in names if hasattr(errno, name)}
+
+    if (isinstance(error, TimeoutError) and code is None) or code in codes("ETIMEDOUT", "WSAETIMEDOUT"):
+        return (f"{nick} did not answer at {where}. A firewall or router is probably blocking connections to them. "
+                + _PASSIVE_HINT)
+    if code in codes("ECONNREFUSED", "WSAECONNREFUSED"):
+        return (f"{where} refused the connection: nothing is listening there. {nick} may have cancelled the offer, "
+                f"or their client or firewall rejected us. " + _PASSIVE_HINT)
+    if code in codes("ENETUNREACH", "EHOSTUNREACH", "WSAENETUNREACH", "WSAEHOSTUNREACH"):
+        family = "IPv6" if ":" in host else "IPv4"
+        return (f"This computer has no route to {where}. It may not have {family} connectivity. "
+                f"Ask {nick} to offer over the other kind of address, or use passive DCC.")
+    detail = getattr(error, "strerror", None) or str(error) or type(error).__name__
+    return f"Could not connect to {nick} at {where}: {detail}. " + _PASSIVE_HINT
 
 
 def new_token():
