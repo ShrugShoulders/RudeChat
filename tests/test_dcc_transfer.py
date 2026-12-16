@@ -76,6 +76,20 @@ async def until(condition, seconds=5.0):
         await asyncio.sleep(0.01)
 
 
+async def finish_sending(reader, writer):
+    """End a fake sender the way a real one does: say there is no more, then wait for the receiver to hang up.
+
+    Closing straight away, with acknowledgements still coming in, resets the connection on Linux. The
+    receiver can then lose data it had not read yet.
+    """
+    try:
+        writer.write_eof()
+        await reader.read()
+    except OSError:
+        pass  # The receiver hung up first
+    writer.close()
+
+
 def run(test):
     return asyncio.run(asyncio.wait_for(test, 30))
 
@@ -229,7 +243,7 @@ class SendAndReceive(Base):
             async def serve(reader, writer):
                 writer.write(data)
                 await writer.drain()
-                writer.close()
+                await finish_sending(reader, writer)
 
             server = await asyncio.start_server(serve, LOCAL, 0)
             port = server.sockets[0].getsockname()[1]
@@ -254,7 +268,7 @@ class SendAndReceive(Base):
                         await writer.drain()
                 except ConnectionError:
                     pass
-                writer.close()
+                await finish_sending(reader, writer)
 
             server = await asyncio.start_server(serve, LOCAL, 0)
             port = server.sockets[0].getsockname()[1]
@@ -275,7 +289,7 @@ class SendAndReceive(Base):
             async def serve(reader, writer):
                 writer.write(b"x" * 1000)
                 await writer.drain()
-                writer.close()
+                await finish_sending(reader, writer)
 
             server = await asyncio.start_server(serve, LOCAL, 0)
             port = server.sockets[0].getsockname()[1]
