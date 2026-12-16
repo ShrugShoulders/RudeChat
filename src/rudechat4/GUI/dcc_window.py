@@ -250,8 +250,9 @@ class DccWindow(QWidget):
             try:
                 await coroutine
             except DccError as e:
+                logging.getLogger("rudechat4.dcc").info("DCC [%s] window action refused: %s", client.server_name, e)
                 self.tell(client, f"DCC: {e}")
             except Exception:
-                logging.exception("DCC action failed")
+                logging.getLogger("rudechat4.dcc").exception("DCC action failed")
 
         client.loop.create_task(guarded())

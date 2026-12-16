@@ -28,6 +28,10 @@ from collections import deque
 from dataclasses import dataclass, field
 
 from rudechat4.Util import dcc
+
+# Every DCC event goes to this logger. It has no handler of its own, so the lines reach the root logger's
+# file handler and land in RudeChat4.log (INFO and above; DEBUG too when ``log_on`` is set). Chat text is never logged.
+log = logging.getLogger("rudechat4.dcc")
 from rudechat4.Util.dcc import DccError
 
 BLOCK = 64 * 1024
@@ -42,6 +46,7 @@ OFFER_RATE = (6, 60)       # At most 6 offers from one user in 60 seconds
 MAX_CHAT_LINE = 400        # Bytes of one line we send, so a long message is several lines
 CHAT_LINE_LIMIT = 2 * 1024   # Longest line we accept from the other side. We send at most 400 bytes, and IRC lines are 512
 PROGRESS_INTERVAL = 0.25
+STALE_OFFER = 45           # Seconds an incoming file offer can wait before the sender has probably closed its port
 
 LIVE_STATES = ("offered", "queued", "resuming", "waiting", "connecting", "active")
 BUSY_STATES = ("resuming", "waiting", "connecting", "active")  # Using a socket or a port
@@ -64,6 +69,7 @@ class Transfer:
     port: int = 0
     token: str = ""
     start_at: int = 0             # The byte a resumed transfer starts from
+    waited: float = 0.0           # How long the offer waited before the download started, when that was long enough to matter
     created: float = field(default_factory=time.monotonic)
     started: float = 0.0
     finished: float = 0.0
@@ -163,21 +169,36 @@ class DccManager:
                 return transfer
         return None
 
+    def _log(self, level, message, *args):
+        """Write one DCC line to the log, tagged with the server this manager belongs to."""
+        log.log(level, "DCC [%s] " + message, getattr(self.host, "label", "") or "?", *args)
+
+    def _describe(self, transfer):
+        what = f" {transfer.filename!r}" if getattr(transfer, "filename", "") else ""
+        size = f" ({dcc.format_size(transfer.size)})" if getattr(transfer, "size", 0) else ""
+        return f"#{transfer.id} {transfer.kind} {transfer.nick}{what}{size}"
+
     def _new(self, **fields):
         transfer = Transfer(id=self.next_id, **fields)
         transfer.event = asyncio.Event()
         self.next_id += 1
         self.transfers[transfer.id] = transfer
+        self._log(logging.INFO, "new %s", self._describe(transfer))
         self.host.changed()
         return transfer
 
     def _say(self, text):
+        self._log(logging.INFO, "shown to user: %s", " ".join(str(text).split()))
         try:
             self.host.say(text)
         except Exception:
-            logging.exception("DCC: could not show a message")
+            log.exception("DCC: could not show a message")
 
     def _set_state(self, transfer, state, note=""):
+        failed = state in ("failed", "rejected")
+        self._log(logging.WARNING if failed else logging.INFO, "%s -> %s%s%s", self._describe(transfer), state,
+                  f" ({note})" if note else "",
+                  f", {dcc.format_size(transfer.position)} transferred" if state in ("done", "failed", "cancelled") and getattr(transfer, "position", 0) else "")
         transfer.state = state
         if note:
             transfer.note = note
@@ -187,6 +208,24 @@ class DccManager:
                 transfer.timer.cancel()
                 transfer.timer = None
         self.host.changed()
+
+    def _warn_if_stale(self, transfer):
+        """Warn when an incoming file offer waited so long that the sender has probably closed its port.
+
+        Senders (bots especially) listen for only a short time. The download is still tried, but if it fails
+        the failure message says why, and the user knows to ask for the file again.
+        """
+        if transfer.kind != "receive":
+            return
+        waited = time.monotonic() - transfer.created
+        if waited < STALE_OFFER:
+            return
+        transfer.waited = waited
+        self._log(logging.WARNING, "%s waited %d seconds before it was started; the sender may have closed its port",
+                  self._describe(transfer), waited)
+        self._say(f"The offer from {transfer.nick} for {transfer.filename} waited {dcc.format_wait(waited)} before it started. "
+                  "Senders usually close their port after about a minute, so it may fail. "
+                  "If it does, ask them to send it again.\n")
 
     def _report(self, transfer, force=False):
         now = time.monotonic()
@@ -220,15 +259,18 @@ class DccManager:
 
     async def offer_received(self, nick, text):
         """A DCC message from ``nick``. ``text`` is what follows ``DCC`` in the CTCP message."""
+        self._log(logging.INFO, "received from %s: %s", nick, text)
         if not self.enabled:
             reason = self.disabled_reason or "DCC is turned off in the settings"
             self._say(f"DCC from {nick} ignored: {reason}.\n")
             return
         if not self.is_trusted(nick) and self._rate_limited(nick):
+            self._log(logging.WARNING, "dropped an offer from %s: more than %d offers in %d seconds", nick, *OFFER_RATE)
             return
         try:
             offer = dcc.parse_offer(text)
         except DccError as e:
+            self._log(logging.WARNING, "could not read an offer from %s: %s", nick, e)
             self._say(f"DCC from {nick} ignored: {e}\n")
             return
         try:
@@ -238,6 +280,7 @@ class DccManager:
                 case "RESUME": await self._resume_received(nick, offer)
                 case "ACCEPT": self._accept_received(nick, offer)
         except DccError as e:
+            self._log(logging.WARNING, "refused %s from %s: %s", offer.kind, nick, e)
             self._say(f"DCC {offer.kind} from {nick} refused: {e}\n")
 
     def _check_address(self, host, port):
@@ -401,6 +444,8 @@ class DccManager:
             raise DccError(self.disabled_reason or "DCC is turned off in the settings")
         if self.active_count() >= self.settings.max_transfers:
             raise DccError(f"There are already {self.settings.max_transfers} transfers running.")
+        self._log(logging.INFO, "user accepted %s", self._describe(transfer))
+        self._warn_if_stale(transfer)
         if transfer.timer is not None:
             transfer.timer.cancel()
             transfer.timer = None
@@ -432,6 +477,7 @@ class DccManager:
         room = MAX_QUEUED - len(self.queued())
         if len(offers) > room:
             raise DccError(f"That would put more than {MAX_QUEUED} downloads in the queue.")
+        self._log(logging.INFO, "accept all%s: %d file(s)", f" from {nick}" if nick else "", len(offers))
         for transfer in offers:
             self._queue(transfer)
         self._start_queued()
@@ -440,10 +486,14 @@ class DccManager:
     def trust(self, nick):
         """Accept every file this user offers from now until the client closes, and take the ones waiting."""
         self.trusted[self.fold(nick)] = nick
+        self._log(logging.INFO, "auto-accept turned on for %s", nick)
         return self.accept_all(nick) if self.enabled else []
 
     def untrust(self, nick):
-        return self.trusted.pop(self.fold(nick), None) is not None
+        removed = self.trusted.pop(self.fold(nick), None) is not None
+        if removed:
+            self._log(logging.INFO, "auto-accept turned off for %s", nick)
+        return removed
 
     def _start_queued(self):
         """Start queued downloads while there are free slots."""
@@ -452,6 +502,7 @@ class DccManager:
         for transfer in self.queued():
             if self.active_count() >= self.settings.max_transfers:
                 break
+            self._warn_if_stale(transfer)
             self._set_state(transfer, "connecting")
             self._spawn(transfer, lambda t=transfer: self._receive(t))
 
@@ -468,9 +519,12 @@ class DccManager:
         for port in ports:
             try:
                 transfer.server = await asyncio.start_server(on_connection, self.bind_host, port, limit=CHAT_LINE_LIMIT)
-                return transfer.server.sockets[0].getsockname()[1]
+                opened = transfer.server.sockets[0].getsockname()[1]
+                self._log(logging.INFO, "#%d listening on port %d", transfer.id, opened)
+                return opened
             except OSError as e:
                 last_error = e
+        self._log(logging.WARNING, "#%d could not open a listening port: %s", transfer.id, last_error)
         raise DccError(f"Could not open a port to listen on: {last_error}")
 
     def _advertised_address(self):
@@ -498,7 +552,9 @@ class DccManager:
     async def _connect(self, transfer, host, port):
         problem = self._check_address(host, port)
         if problem:
+            self._log(logging.WARNING, "#%d refused to connect to %s:%s: %s", transfer.id, host, port, problem)
             raise DccError(problem)
+        self._log(logging.INFO, "#%d connecting to %s:%s", transfer.id, host, port)
         try:
             reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port, limit=CHAT_LINE_LIMIT), CONNECT_TIMEOUT)
         except asyncio.TimeoutError as e:
@@ -526,14 +582,20 @@ class DccManager:
                 self._set_state(transfer, "cancelled", "Stopped.")
             raise
         except DccError as e:
-            self._set_state(transfer, "failed", str(e))
-            self._say(f"DCC {transfer.kind} with {transfer.nick} failed: {e}\n")
+            self._log(logging.WARNING, "%s failed: %s", self._describe(transfer), e)
+            reason = str(e)
+            if transfer.waited and transfer.position == 0:
+                reason += f" The offer had waited {dcc.format_wait(transfer.waited)}, so the sender may have closed its port. Ask them to send it again."
+            self._set_state(transfer, "failed", reason)
+            self._say(f"DCC {transfer.kind} with {transfer.nick} failed: {reason}\n")
         except (OSError, asyncio.IncompleteReadError, ConnectionError) as e:
             reason = getattr(e, "strerror", None) or str(e) or type(e).__name__
+            self._log(logging.WARNING, "%s failed: %s: %s", self._describe(transfer), type(e).__name__, reason)
             self._set_state(transfer, "failed", reason)
             self._say(f"DCC {transfer.kind} with {transfer.nick} failed: {reason}\n")
         except Exception as e:
-            logging.exception("DCC transfer crashed")
+            self._log(logging.ERROR, "%s crashed", self._describe(transfer))
+            log.exception("DCC transfer crashed")
             self._set_state(transfer, "failed", f"{type(e).__name__}: {e}")
             self._say(f"DCC {transfer.kind} with {transfer.nick} failed: {e}\n")
         finally:
@@ -871,6 +933,7 @@ class DccManager:
     def shutdown(self):
         """Stop everything: tasks, listeners, sockets and timers. Partial downloads stay on disk for a later resume."""
         self._closing = True
+        self._log(logging.INFO, "shutting down with %d live transfer(s)", sum(1 for t in self.transfers.values() if t.live))
         for transfer in list(self.transfers.values()):
             if transfer.live:
                 self._finish_cancelled(transfer, "cancelled", "The client was closed.")

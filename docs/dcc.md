@@ -19,6 +19,8 @@ A new offer opens the transfers window the first time one arrives. Nothing is ac
 
 **Many files at once.** At most `dcc_max_transfers` downloads run at the same time. The others you accepted are shown as **Queued** and start by themselves as slots free up, up to 200 queued. A queued download no longer expires. A sender that gives up waiting in the meantime makes it fail with the connection error, and you can ask them again.
 
+**Stale offers.** A sender listens on its port for a short time, often under a minute. If an incoming file offer waited 45 seconds or more before its download started (you answered late, or it sat in the queue), RudeChat says so when it starts and logs a warning. The download is still tried. If it fails, the failure message adds that the sender may have closed its port and to ask them to send the file again.
+
 **Auto-accept is per server, lasts until you quit, and is not saved.** It still applies every rule in the next section (file size, addresses, the ignore list, the download count). It lifts only the limits on offers waiting for an answer (3 per user, 20 in all, 6 a minute), because an accepted file never waits. A chat invitation from the same user is still asked about.
 
 Downloads go to `~/Downloads/RudeChat` unless `dcc_download_folder` says otherwise. A file is written as `name.part` and moved to its final name when it is complete. A name that is already taken gets ` (1)`, ` (2)` and so on, so a download never replaces a file.
@@ -79,6 +81,12 @@ A failed download says why and what to try. `Connect call failed ('2603:...', 10
 | No route | This computer can't reach that kind of address | Ask for the other kind of address, or passive DCC |
 
 The receiver can't switch an offer to passive: only the sender can choose that, and how depends on their client. Look for a "passive" or "reverse" DCC option, or an option to send an IPv4 address.
+
+## Log
+
+Every DCC event is written with the `logging` module to the `rudechat4.dcc` logger, so it lands in `RudeChat4.log` (in the config folder, rotated at 1 MB, keeping two old files, readable only by you) next to everything else. Lines start with `DCC [<server>]`. They are INFO, so they are always written; `log_on` adds DEBUG lines. Refusals, dropped floods and failed transfers are WARNING, and a crash is ERROR with the traceback.
+
+What is logged: each offer as it arrives (with the sender's address and port), every state a transfer goes through with the reason and size, the ports opened and the addresses connected to, the CTCP lines sent, Accept All and auto-accept changes, shutdown, and every message shown to you. Chat text is never logged, only that a chat opened and closed. Because file names and addresses are in the log, treat it like the downloads themselves.
 
 ## Settings
 

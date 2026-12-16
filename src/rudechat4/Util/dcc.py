@@ -24,6 +24,8 @@ import re
 import secrets
 from dataclasses import dataclass, field
 
+log = logging.getLogger("rudechat4.dcc")  # Written to RudeChat4.log with the rest of the DCC lines.
+
 # Offers we can act on. SSEND and SCHAT (the same over TLS) are not supported.
 KINDS = ("SEND", "CHAT", "RESUME", "ACCEPT")
 
@@ -235,6 +237,14 @@ def new_token():
     return secrets.token_hex(6)
 
 
+def format_wait(seconds):
+    """A wait in words: '45 seconds', '2 minutes'."""
+    seconds = int(seconds)
+    if seconds < 90:
+        return f"{seconds} seconds"
+    return f"{round(seconds / 60)} minutes"
+
+
 def format_size(count):
     """A byte count for people: ``1.5 MB``."""
     size = float(count)
@@ -289,7 +299,7 @@ class DccSettings:
                     raise ValueError("out of range")
                 return value
             except ValueError:
-                logging.warning(f"Invalid DCC setting {option} = {raw!r}. Using {default!r}.")
+                log.warning(f"Invalid DCC setting {option} = {raw!r}. Using {default!r}.")
                 return default
 
         def boolean(text):
@@ -311,12 +321,12 @@ class DccSettings:
             try:
                 settings.external_ip = str(ipaddress.ip_address(address))
             except ValueError:
-                logging.warning(f"Invalid DCC setting dcc_external_ip = {address!r}. Using the connection's address.")
+                log.warning(f"Invalid DCC setting dcc_external_ip = {address!r}. Using the connection's address.")
         ports = read("dcc_port_range", str, "")
         if ports:
             match = re.fullmatch(r"(\d+)\s*-\s*(\d+)", ports)
             if match and MIN_PORT <= int(match.group(1)) <= int(match.group(2)) <= 65535:
                 settings.port_min, settings.port_max = int(match.group(1)), int(match.group(2))
             else:
-                logging.warning(f"Invalid DCC setting dcc_port_range = {ports!r}. Use two ports such as 50000-50100.")
+                log.warning(f"Invalid DCC setting dcc_port_range = {ports!r}. Use two ports such as 50000-50100.")
         return settings

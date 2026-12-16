@@ -26,9 +26,15 @@ class DccHost:
     def __init__(self, client):
         self.client = client
 
+    @property
+    def label(self):
+        """The server name, put in front of each DCC line in the log."""
+        return getattr(self.client, "server_name", None) or getattr(self.client, "server", "")
+
     async def send_ctcp(self, nick, text, notice=False):
         command = "NOTICE" if notice else "PRIVMSG"
         text = text.replace("\r", " ").replace("\n", " ")
+        logging.getLogger("rudechat4.dcc").info("DCC [%s] sent to %s via %s: %s", self.label, nick, command, text)
         await self.client.send_message(f"{command} {nick} :\x01{text}\x01")
 
     def say(self, text):
@@ -152,7 +158,7 @@ class DccClientMixin:
             try:
                 self.dcc.cancel(chat.id)
             except DccError as e:
-                logging.debug(f"DCC chat already over: {e}")
+                logging.getLogger("rudechat4.dcc").debug(f"DCC chat already over: {e}")
 
     # ---- /dcc ----
 
