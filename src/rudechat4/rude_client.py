@@ -4,7 +4,7 @@ import contextvars
 from rudechat4.shared_imports import *
 from rudechat4.Util.background import spawn
 from rudechat4.Util.send_limiter import SendLimiter
-from rudechat4.Util.atomic_write import write_text_atomically, write_text_atomically_sync
+from rudechat4.Util.atomic_write import write_text_atomically, write_text_atomically_sync, touch_private, open_private
 from rudechat4.Util.rude_formatter import escape_color_codes
 from rudechat4.Util.rude_log_writer import write_line as write_log_line, log_file_path
 from rudechat4.global_variables import *
@@ -24,6 +24,7 @@ from rudechat4.Util.rude_logger import configure_logging, enable_debug_logging
 from rudechat4.Util.server_defaults import layered_server_config, server_default
 
 import functools
+import unicodedata
 import http.client
 import urllib.parse
 
@@ -356,7 +357,7 @@ class RudeChatClient(DccClientMixin):
 
         # Written as a whole file or not at all, so a crash mid-save can't leave it cut short.
         try:
-            write_text_atomically_sync(file_path, json.dumps(self.away_users_dict, indent=4))
+            write_text_atomically_sync(file_path, json.dumps(self.away_users_dict, indent=4), private=True)
         except OSError as e:
             logging.error(f"Could not save {file_path}: {e}")
 
@@ -440,6 +441,7 @@ class RudeChatClient(DccClientMixin):
                             del server_chats[name]
 
                 # Write to a temp file, then swap it in, so a failed or cancelled save leaves the old file intact
+                touch_private(temp_path)  # The history holds private messages. Only the owner may read the file.
                 async with aiofiles.open(temp_path, 'w') as file:
                     await file.write(json.dumps(existing_messages, indent=2))
                 os.replace(temp_path, file_path)
@@ -1058,7 +1060,8 @@ class RudeChatClient(DccClientMixin):
 
     # Commands whose arguments are a password, and the nicknames of services that are sent one.
     _SECRET_COMMANDS = frozenset({'PASS', 'OPER', 'NS', 'NICKSERV', 'CS', 'CHANSERV', 'IDENTIFY'})
-    _SERVICE_NICKS = frozenset({'nickserv', 'chanserv', 'authserv', 'userserv', 'saslserv', 'hostserv', 'memoserv'})
+    _SERVICE_NICKS = frozenset({'nickserv', 'chanserv', 'authserv', 'userserv', 'saslserv', 'hostserv', 'memoserv',
+                                'botserv', 'operserv', 'groupserv', 'ns', 'cs', 'q', 'x'})  # q is QuakeNet's bot and x is Undernet's. Both take AUTH or LOGIN with a password.
 
     @classmethod
     def hide_secrets(cls, line):
@@ -1076,8 +1079,10 @@ class RudeChatClient(DccClientMixin):
             return f"{command} <hidden>"
         if upper in ('PRIVMSG', 'NOTICE'):
             target, _, text = rest.partition(' ')
-            nick = target.split('@', 1)[0].lstrip('@+%&~').lower()
-            if text and (nick in cls._SERVICE_NICKS or nick.startswith('*')):
+            bare = target.lstrip('@+%&~')
+            nick = bare.split('@', 1)[0].lower()
+            # Q@CServe.quakenet.org and X@channels.undernet.org: a nick@server target is a service, never a user.
+            if text and (nick in cls._SERVICE_NICKS or nick.startswith('*') or '@' in bare[1:]):
                 return f"{command} {target} :<hidden>"
             return line
         if upper == 'MODE':
@@ -1088,6 +1093,27 @@ class RudeChatClient(DccClientMixin):
             return line
         return cls.hide_channel_key(line)
 
+    @classmethod
+    def hide_received(cls, text):
+        """Received data as it may be written to the debug log. The server echoes our own lines back with
+        ``echo-message``, so ``:rude!u@h PRIVMSG NickServ :IDENTIFY secret`` comes in and must be masked as the
+        line we sent was. ``text`` is one line or a block of lines, as text or as bytes."""
+        if isinstance(text, (bytes, bytearray)):
+            text = bytes(text).decode('utf-8', errors='replace')
+        if 'PRIVMSG' not in text and 'NOTICE' not in text and 'JOIN' not in text:
+            return text
+        lines = text.split('\n')
+        for number, line in enumerate(lines):
+            body = line
+            if body.startswith('@'):
+                _, _, body = body.partition(' ')
+            if body.startswith(':'):
+                _, _, body = body.partition(' ')
+            hidden = cls.hide_secrets(body)
+            if hidden != body:
+                lines[number] = line[:len(line) - len(body)] + hidden
+        return '\n'.join(lines)
+
     @staticmethod
     def hide_channel_key(line):
         """Replace the key in a ``JOIN`` line, so it stays out of the debug log."""
@@ -1096,6 +1122,22 @@ class RudeChatClient(DccClientMixin):
             return line
         parts = rest.split(' ')
         return f"JOIN {parts[0]} <hidden>" if len(parts) > 1 else line
+
+    async def join_and_who(self, channel, key=None):
+        """What /join does: join, then ask who is there. Callers that already hold a channel name use this
+        and not ``command_parser("/join ...")``, which would split the name on any whitespace inside it."""
+        if await self.join_channel(channel, key):
+            await self.send_who(channel)
+            if channel not in self.cap_who_for_chan:
+                self.cap_who_for_chan.append(channel)
+            self.gui.highlight_who_channels()
+            self.gui.update_channel_label()
+
+    @staticmethod
+    def unsafe_word(text):
+        """True when ``text`` has a character that would end a word or garble a line: any whitespace (the
+        no-break space and the Unicode spaces too) or control character."""
+        return any(c.isspace() or unicodedata.category(c) == 'Cc' for c in text)
 
     async def join_channel(self, channel, key=None):
         """Send JOIN for a channel. A key given here, or remembered from an earlier join, goes with it.
@@ -1111,6 +1153,9 @@ class RudeChatClient(DccClientMixin):
                 return False
             if not self.is_valid_channel(channel):
                 self.show_text(f"Invalid channel name {channel}.\n")
+                return False
+            if self.unsafe_word(channel) or (key and self.unsafe_word(key)):
+                self.show_text(f"Not joining {channel!r}: a channel name or key can't hold spaces or control characters.\n")
                 return False
 
             # A limit of 0 or less means the server didn't tell us one.
@@ -2947,7 +2992,7 @@ class RudeChatClient(DccClientMixin):
         # Construct the full path for the whois file inside the WHOIS directory
         filename = os.path.join(whois_directory, f'whois_{nickname}.txt')
 
-        with open(filename, 'w', encoding='utf-8') as file:
+        with open_private(filename, 'w') as file:
             for key, value in record.items():
                 file.write(f"{key}: {value}\n")
 
@@ -3053,7 +3098,7 @@ class RudeChatClient(DccClientMixin):
                         raise ConnectionError("No active connection")
                     data = await asyncio.wait_for(self.reader.read(4096), timeout_seconds)
                 if self.log_on:
-                    logging.debug(f"Data received: {data}...")
+                    logging.debug(f"Data received: {self.hide_received(data)}...")
 
             except asyncio.TimeoutError as e:
                 reason = self.disconnect_reason(e, timeout_seconds)
@@ -3088,19 +3133,19 @@ class RudeChatClient(DccClientMixin):
             try:
                 decoded_data = data.decode('UTF-8', errors='ignore') if from_welcome else self.decode_received(data)
                 if self.log_on:
-                    logging.debug(f"Decoded data: {decoded_data}...")
+                    logging.debug(f"Decoded data: {self.hide_received(decoded_data)}...")
                 cleaned_data = decoded_data.replace("\x1b[?25h", "").replace("\x1b[?7h", "").replace("\x06", "").replace("\a", "") #Strip unrequired ANSI controls.
                 if self.log_on:
-                    logging.debug(f"Cleaned data (post ASCII-6 removal): {cleaned_data}...")
+                    logging.debug(f"Cleaned data (post ASCII-6 removal): {self.hide_received(cleaned_data)}...")
 
                 if not self.use_colors:
                     cleaned_data = re.sub(r'\x03(?:\d{1,2}(?:,\d{1,2})?)?', '', cleaned_data)
                     if self.log_on:
-                        logging.debug(f"Cleaned data (post color removal): {cleaned_data}...")
+                        logging.debug(f"Cleaned data (post color removal): {self.hide_received(cleaned_data)}...")
 
                 buffer += cleaned_data  # Append new data to the buffer
                 if self.log_on:
-                    logging.debug(f"Buffer updated: {buffer}...")
+                    logging.debug(f"Buffer updated: {self.hide_received(buffer)}...")
 
             except Exception as e:
                 logging.exception(f"Exception occurred during data processing: {e}")
@@ -3121,7 +3166,7 @@ class RudeChatClient(DccClientMixin):
                         continue
 
                     if self.log_on:
-                        logging.info(f"Debug: About to tokenize the line - '{line}'")
+                        logging.info(f"Debug: About to tokenize the line - '{self.hide_received(line)}'")
 
                     tokens = irctokens.tokenise(line)
                 except ValueError as e:
@@ -3132,6 +3177,7 @@ class RudeChatClient(DccClientMixin):
                     self.show_text(f"IndexError in handle_incoming_message: {ie}. Line: '{line}'\n")
                     logging.error(f"IndexError in handle_incoming_message: {ie}. Line: '{line}'")
                     continue
+                started = time.monotonic()
                 try:
                     self.read_account_tag(tokens)
                     match tokens.command:
@@ -3196,6 +3242,33 @@ class RudeChatClient(DccClientMixin):
                             self.prtcl_unhandled(tokens, line)
                 except Exception as e:
                     self.report_handler_failure(tokens, line, e)
+                self.watch_latency(tokens, started)
+
+    SLOW_HANDLER_SECONDS = 0.25   # A handler slower than this is logged: it holds up every line behind it.
+    BEHIND_SECONDS = 5            # Chat this far behind its server-time stamp is logged, at most once a minute.
+
+    def watch_latency(self, tokens, started):
+        """Log what would explain a delay in incoming chat: a slow handler, or lines that arrive late.
+
+        A handler that takes a long time holds up every line behind it. A line that arrives long after
+        the server stamped it was held up before it reached us: by the network, by the server (a large
+        WHO reply is sent ahead of chat), or by us. The two messages together tell which. Checking the
+        clock against the server's stamp assumes the two clocks agree to within a second or so.
+        """
+        try:
+            now = time.monotonic()
+            spent = now - started
+            if spent > self.SLOW_HANDLER_SECONDS:
+                logging.warning(f"Slow handler: {tokens.command} took {spent * 1000:.0f} ms. Lines behind it waited.")
+            if tokens.command in ("PRIVMSG", "NOTICE") and now - getattr(self, "_behind_logged", -60) >= 60:
+                stamped = self.message_time(tokens)  # Aware when the server gave a stamp, naive when it is just now.
+                behind = (datetime.now(stamped.tzinfo) - stamped).total_seconds()
+                if behind > self.BEHIND_SECONDS:
+                    self._behind_logged = now
+                    logging.warning(f"Chat is arriving {behind:.0f} s after the server stamped it ({tokens.command}). "
+                                    f"The last handler took {spent * 1000:.0f} ms.")
+        except Exception as e:
+            logging.error(f"Error in watch_latency: {e}")
 
     def report_handler_failure(self, tokens, line, error):
         """A handler raised. The loop goes on, but the failure is logged with its traceback and the line that caused it.
@@ -3569,13 +3642,7 @@ class RudeChatClient(DccClientMixin):
                 if len(args) not in (2, 3):
                     self.show_text("Usage: /join <channel> [key]\n")
                     return
-                channel_name = args[1]
-                if await self.join_channel(channel_name, args[2] if len(args) == 3 else None):
-                    await self.send_who(channel_name)
-                    if channel_name not in self.cap_who_for_chan:
-                        self.cap_who_for_chan.append(channel_name)
-                    self.gui.highlight_who_channels()
-                    self.gui.update_channel_label()
+                await self.join_and_who(args[1], args[2] if len(args) == 3 else None)
             case "query": await self.cmd_query(args, timestamp)
             case "dcc": await self.cmd_dcc(args)
             case "cq": self.cmd_cq(args)
@@ -3854,7 +3921,15 @@ class RudeChatClient(DccClientMixin):
         # Log the sent message using the new logging method
         self.log_message(self.server_name, channel, self.nickname, chunk, is_sent=True)
 
+    def is_secret_line(self, target, text):
+        """True for a line that holds a password: one to a services bot or a ZNC module. Such a line is not kept
+        in the history or the chat log, whether or not the server echoes it back."""
+        line = f"PRIVMSG {target} :{text}"
+        return self.hide_secrets(line) != line
+
     def user_input_dm_message(self, chunk, timestamp, channel):
+        if self.is_secret_line(channel, chunk):
+            return
         colored_sender = self.ansi_color_nickname(self.nickname)
         server_name = self.server
         if server_name not in self.channel_messages:
@@ -3870,6 +3945,8 @@ class RudeChatClient(DccClientMixin):
         self.log_message(self.server_name, channel, self.nickname, chunk, is_sent=True)
 
     def query_msg_handler(self, user, chunk, timestamp):
+        if self.is_secret_line(user, chunk):
+            return
         colored_sender = self.ansi_color_nickname(self.nickname)
         server_name = self.server
         if server_name not in self.channel_messages:
@@ -4077,7 +4154,7 @@ class RudeChatClient(DccClientMixin):
         # Saves run one at a time and swap in a complete file, so two saves can't interleave
         # and a crash can't truncate the list. The text is built now, from the list as it is now.
         content = "".join(f"{user}\n" for user in self.ignore_list)
-        await write_text_atomically(file_path, content)
+        await write_text_atomically(file_path, content, private=True)
 
     async def save_dm_list(self):
         file_path = os.path.join(G_CONFIG_DIR, f'{self.server_name}_open_dms.txt')
@@ -4085,7 +4162,7 @@ class RudeChatClient(DccClientMixin):
         # open_dm and close_dm start a save each without waiting. The text is built now, from the
         # list as it is now, and the saves of this file run one at a time.
         content = "".join(f"{user}\n" for user in self.dm_list)
-        await write_text_atomically(file_path, content)
+        await write_text_atomically(file_path, content, private=True)
 
     def load_ignore_list(self):
         file_path = self.ignore_list_path()
@@ -5639,10 +5716,13 @@ class RudeChatClient(DccClientMixin):
                 self.channel_line(channel, f"{inviter} has invited {invitee} to {channel}\n")
                 return
 
-            if self.auto_join_invite:
+            if self.unsafe_word(channel):
+                # The name is not one word. Show it as it is, with its odd characters spelled out, and do not join.
+                self.show_text(f"{inviter} has invited you to {channel!r}. Not joining: a channel name can't hold spaces or control characters.\n")
+            elif self.auto_join_invite:
                 message = f"{inviter} has invited you to join {channel}, Joining {channel}..."
                 self.show_text(f"{message}\n")
-                await self.command_parser(f"/join {channel}")
+                await self.join_and_who(channel)
             else:
                 message = f"{inviter} has invited you to join {channel}"
                 self.show_text(f"{message}\n")

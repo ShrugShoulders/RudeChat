@@ -35,6 +35,7 @@ What this means in practice:
 - Async work only progresses while the Qt loop is idle and the timer fires, so a long blocking call inside a coroutine freezes the GUI.
 - GUI code starts async work with `loop.create_task(...)`. The input box does this in `RudeGui.bind_return_key`.
 - Input and timing latency is bounded by the 100 ms tick.
+- `LoopWatch` (`Util/event_loop.py`) times each tick. If the window thread is held up for over a second outside asyncio, or one pass takes over a second, it logs a warning saying which. `watch_latency` in the client also logs a handler over 0.25 s, and chat that arrives more than 5 s after the server stamped it. Together they show whether a delay in incoming chat comes from RudeChat or from the network or server.
 
 ## The IRC client
 

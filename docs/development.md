@@ -84,6 +84,10 @@ Things that trip people up:
 
 `.rudeserver` files hold NickServ, SASL and ZNC passwords in plain text. Logs, saved history, WHOIS files and `RudeChat4.log` contain nicknames, hostmasks and message text from other people, which counts as personal data. Don't commit the config folder, and don't paste its contents into issues. For the smoke test below, use a throwaway nickname and a test channel you control, and redact anything you share.
 
+A message to a services bot or a ZNC module is not written to the debug log, the history or the chat log, because a password is typed there. `hide_secrets` decides that: the targets are `NickServ`, `ChanServ`, `AuthServ`, `UserServ`, `SaslServ`, `HostServ`, `MemoServ`, `BotServ`, `OperServ`, `GroupServ`, `NS`, `CS`, `Q`, `X`, any `*module`, and any `nick@server` target such as `Q@CServe.quakenet.org`. A direct message to a person whose nickname is `Q` or `X` is hidden too. To cover another network's bot, add its nickname to `_SERVICE_NICKS` in `rude_client.py`. Such a line is also kept out of the saved history and the chat log, and the echo of it that comes back with `echo-message` is masked in the debug log (`hide_received`).
+
+The config folder is created with mode `0700` and an existing one is tightened when the app starts. Chat logs, the history file, WHOIS records and the list files are created `0600`. Received text has its line-breaking characters (a bare CR, U+2028, U+2029, U+FDD0, U+FDD1) turned into spaces and its bidirectional overrides removed before it is drawn, so one message can't look like several (`neutralise` in `Util/rude_formatter.py`). Text that comes from the network is shown as plain text in the channel label and the User Data window, and desktop notifications have their markup escaped.
+
 ## Automated tests
 
 `tests/` holds `unittest` tests. Run them from the repository root:

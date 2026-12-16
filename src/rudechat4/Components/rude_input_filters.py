@@ -8,7 +8,9 @@ COMMAND_LIST = [
     'join', 'query', 'cq', 'quote', 'mentions', 'away', 'back', 'msg', 'ctcp', 'mode', 'who', 'whois', 'part', 'time',
     'me', 'list', 'sw', 'topic', 'names', 'banlist', 'nick', 'ping', 'quit', 'help', 'fortune', 'cowsay', 'ignore',
     'unignore', 'kick', 'invite', 'clear', 'mac', 'notice', 'connect', 'disconnect', 'detach', 'watch', 'broadcast',
-    'logs', 'fortunes', 'macros', 'swhois', 'mock', 'dcc', 'saslkey', 'caps', 'cancel'
+    'logs', 'fortunes', 'macros', 'swhois', 'mock', 'dcc', 'saslkey', 'caps', 'cancel', 'op', 'deop', 'voice', 'devoice',
+    'ban', 'unban', 'kickban', 'knock', 'motd', 'lusers', 'admin', 'info', 'version', 'stats', 'search', 'oper',
+    'invitelist', 'exceptlist', 'quietlist', 'sounds'
 ]
 
 

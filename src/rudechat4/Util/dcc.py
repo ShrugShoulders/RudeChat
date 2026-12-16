@@ -193,7 +193,8 @@ def address_problem(host, port, allow_private=False):
         return "The address is this machine."
     if address.is_unspecified or address.is_multicast or address.is_link_local or address.is_reserved:
         return "The address is not one a user can be reached on."
-    if not allow_private and (address.is_private or getattr(address, "is_site_local", False)):
+    # not is_global also catches 100.64.0.0/10, the shared space that carrier NAT and Tailscale use.
+    if not allow_private and (address.is_private or not address.is_global or getattr(address, "is_site_local", False)):
         return "The address is on a private network. Turn on allow_private in the DCC settings to use it."
     if not MIN_PORT <= port <= 65535:
         return f"The port {port} is not allowed. Ports below {MIN_PORT} are refused."

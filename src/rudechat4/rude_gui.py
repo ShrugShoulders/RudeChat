@@ -3,6 +3,7 @@ from rudechat4.shared_imports import *
 from rudechat4.Util.background import spawn
 from rudechat4.Util.rude_log_writer import flush_and_stop as flush_log_writer
 from rudechat4.Util.event_loop import current_loop
+from rudechat4.Util.rude_formatter import notification_text
 from rudechat4.global_variables import *
 
 from rudechat4.rude_client import RudeChatClient
@@ -241,6 +242,7 @@ class RudeGui(QWidget):
         self.gridLayout.addWidget(self.chat_box, 1, 0, 3, 2)
 
         self.id_label = QLabel(self, text="Nickname | #Channel ▶")
+        self.id_label.setTextFormat(Qt.TextFormat.PlainText)  # The channel name comes from the network. It is never markup.
 
         self.gridLayout.addWidget(self.id_label, 4, 0, 1, 1)
 
@@ -653,8 +655,10 @@ class RudeGui(QWidget):
                 return  # App is in focus; skip notification
 
             # Check is a sender is given to determine message type.
+            # Some desktops draw markup in a notification, so the text is made plain first.
+            usrchan, message = notification_text(usrchan), notification_text(message)
             if sender is not None:
-                self.tray_icon.showMessage("RudeChat", f"{usrchan}/{sender}: {message}", QSystemTrayIcon.MessageIcon.Information, 3000)
+                self.tray_icon.showMessage("RudeChat", f"{usrchan}/{notification_text(sender)}: {message}", QSystemTrayIcon.MessageIcon.Information, 3000)
             else:
                 self.tray_icon.showMessage("RudeChat", f"{usrchan}: {message}", QSystemTrayIcon.MessageIcon.Information, 3000)
         except Exception as e:
@@ -1190,7 +1194,7 @@ class RudeGui(QWidget):
     def join_clicked_channel(self, channel):
         """Run /join for a channel name the user clicked in the chat view or topic."""
         client = self.irc_client
-        spawn(client.command_parser(f"/join {channel}"), name="join_clicked_channel", loop=client.loop)
+        spawn(client.join_and_who(channel), name="join_clicked_channel", loop=client.loop)
 
     def start_upload(self):
         """Pick a file here, in a Qt slot, so no dialog opens while the asyncio loop is running."""

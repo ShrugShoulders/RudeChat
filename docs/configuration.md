@@ -36,7 +36,7 @@ All keys live in the `[IRC]` section. `RudeChatClient.read_config` (`rude_client
 | `auto_join_channels` | comma-separated list | empty | Channels to join after connecting. The value is split on `,` and each entry is trimmed, so `#a,#b` and `#a, #b` both work. For a channel with a key, add a space and the key: `#secret hunter2,#open`. The key is sent with `JOIN`. A missing key means no channels. | `rude_client.py:83`, `:130` | Yes. New channels are joined. Removed ones aren't left. |
 | `use_auto_join` | bool | `True` | `True`: the client sends `JOIN` for each auto-join channel. `False`: the client waits for the server or bouncer to say which channels you are in. This is the mode for ZNC. See [ZNC setup](#znc-setup). | `rude_client.py:84` | No |
 | `auto_rejoin` | bool | `True` | Rejoin a channel after you're kicked, after 1 s, then 5 s, then 15 s. A fourth kick within two minutes is not followed by a rejoin, and the chat says so (`/join` tries again). If `False`, the kicked channel is removed from your list. | `rude_client.py:85`, used at `:4090` | No |
-| `auto_join_invite` | bool | `True` | Join a channel when someone invites you. If `False`, the invite is only shown. | `rude_client.py:110`, used at `:3970` | Yes |
+| `auto_join_invite` | bool | `True` in the code, `False` in the shipped `libera.rudeserver` | Join a channel when someone invites you. If `False`, the invite is only shown. An invite to a name with a space or control character in it is never joined. | `rude_client.py:110`, used at `:3970` | Yes |
 
 ### Authentication
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 from rudechat4.shared_imports import * 
+import html
 from rudechat4.global_variables import *
 
 class RudeUserData(object):
@@ -58,6 +59,7 @@ class RudeUserData(object):
             label_value = QLabel(parent=self.scrollAreaWidgetContents)
             sizePolicy.setHeightForWidth(label_value.sizePolicy().hasHeightForWidth())
             label_value.setSizePolicy(sizePolicy)
+            label_value.setTextFormat(Qt.TextFormat.PlainText)  # WHO data is written by the other user. It is never markup.
             label_value.setText(value)
             self.gridLayout.addWidget(label_value, row, 1, 1, 1)
 
@@ -128,8 +130,9 @@ class RudeUserData(object):
             if key_widget and val_widget:
                 key = key_widget.text().replace("<b>", "").replace("</b>", "")
                 if key in key_mapping:
-                    val_widget.setText(key_mapping[key])
+                    val_widget.setTextFormat(Qt.TextFormat.PlainText)
+                    val_widget.setText(str(key_mapping[key]))
 
         # Update the main top label
         if "nickname" in data:
-            self.label.setText(f"Data for <b>{data['nickname']}</b>")
+            self.label.setText(f"Data for <b>{html.escape(str(data['nickname']))}</b>")

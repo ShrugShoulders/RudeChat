@@ -96,12 +96,12 @@ class DmNames(test_commands.CommandTest):
 
     def test_msg_in_another_case_uses_the_open_tab(self):
         client = self.client()
-        self.run_command(client, "/msg nickserv hi")
-        self.run_command(client, "/msg NickServ again")
-        self.assertEqual(client.dm_list, ["nickserv"])
-        self.assertEqual(client.joined_channels, ["#x", "nickserv"])
-        self.assertEqual(list(client.channel_messages[client.server]), ["nickserv"])
-        self.assertEqual(len(client.channel_messages[client.server]["nickserv"]), 2)
+        self.run_command(client, "/msg bob hi")
+        self.run_command(client, "/msg Bob again")
+        self.assertEqual(client.dm_list, ["bob"])
+        self.assertEqual(client.joined_channels, ["#x", "bob"])
+        self.assertEqual(list(client.channel_messages[client.server]), ["bob"])
+        self.assertEqual(len(client.channel_messages[client.server]["bob"]), 2)
 
     def test_query_in_another_case_says_the_chat_is_open(self):
         client = self.client()

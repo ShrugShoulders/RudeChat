@@ -508,6 +508,10 @@ class HelpText(unittest.TestCase):
         self.assertGreater(len(commands), 30)  # The pattern found the commands.
         self.assertEqual(sorted(commands - help_commands), [])
 
+    def test_tab_completion_knows_every_command(self):
+        from rudechat4.Components.rude_input_filters import COMMAND_LIST
+        self.assertEqual(sorted(self.commands_in_the_parser() - set(COMMAND_LIST)), [])
+
     def test_the_help_has_no_command_the_parser_lacks(self):
         help_lines = [line for lines in make_client().help_categories().values() for line in lines]
         listed = {match.lower() for line in help_lines if re.match(r"/[A-Za-z]+ ", line) or re.match(r"/[A-Za-z]+:", line)

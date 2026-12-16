@@ -15,6 +15,8 @@ import queue
 import re
 import threading
 
+from rudechat4.Util.atomic_write import make_private_dir, open_private
+
 BATCH_WINDOW = 0.05   # Seconds to keep collecting after the first line of a batch.
 BATCH_LIMIT = 200     # Most lines taken in one batch.
 STOP_TIMEOUT = 3      # Seconds to wait for the queue to drain at shutdown.
@@ -22,6 +24,7 @@ STOP_TIMEOUT = 3      # Seconds to wait for the queue to drain at shutdown.
 _queue = queue.Queue()
 _lock = threading.Lock()
 _thread = None
+_private_dirs = set()   # Folders already made private, so each is checked once.
 _failed = set()   # Files that already logged a write error, so a bad path reports once.
 _STOP = object()
 
@@ -113,8 +116,11 @@ def _run():
 def _write_batch(batch):
     for path, lines in batch.items():
         try:
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path, "a", encoding="utf-8") as file:
+            folder = os.path.dirname(path)
+            if folder not in _private_dirs or not os.path.isdir(folder):
+                make_private_dir(folder)  # Chat logs are for the owner only.
+                _private_dirs.add(folder)
+            with open_private(path, "a") as file:
                 file.write("".join(lines))
             _failed.discard(path)
         except Exception as e:

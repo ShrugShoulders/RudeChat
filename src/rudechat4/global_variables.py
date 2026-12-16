@@ -214,8 +214,10 @@ IRC_COLORS = {
 }
 
 # Create the folder if it doesn't exist
-if not os.path.exists(G_CONFIG_DIR):
-    os.makedirs(G_CONFIG_DIR)
+# It holds chat logs, saved history, WHOIS records and passwords, so only the owner may open it.
+# An existing folder is tightened too. It was created with the default mode by earlier versions.
+from rudechat4.Util.atomic_write import make_private_dir
+make_private_dir(G_CONFIG_DIR)
 
 match platform.system():
     case "Darwin" | "Linux":

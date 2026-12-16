@@ -104,7 +104,7 @@ class ChannelListWindow(QDialog):
             action = menu.exec(self.tree.viewport().mapToGlobal(position))
 
             if action == join_action:
-                spawn(self.gui.irc_client.command_parser(f'/join {channel_name}'), loop=self.gui.irc_client.loop)
+                spawn(self.gui.irc_client.join_and_who(channel_name), loop=self.gui.irc_client.loop)
 
     def sort_by_users(self):
         # Toggle sorting order

@@ -274,7 +274,7 @@ See [WHO and WHOIS](#who-and-whois) for the flow.
 | `ACCOUNT` | User logged in or out (account-notify) | `prtcl_ACCOUNT`: updates `account_cache`, tells you when a friend logs in or out |
 | `AWAY` | User set or cleared away (away-notify) | `prtcl_AWAY`: updates `away_users_dict` and `who_user_data` status, then calls `gui.highlight_away_users` |
 | `CAP` | Capability negotiation | `prtcl_CAP` (above) |
-| `INVITE` | You were invited | `prtcl_INVITE`: runs `/join` through `command_parser` if `auto_join_invite` is on, otherwise prints a notice |
+| `INVITE` | You were invited | `prtcl_INVITE`: calls `join_and_who` with the channel name if `auto_join_invite` is on, otherwise prints a notice. A name with whitespace or a control character is not joined, and is shown with those characters spelled out |
 | `JOIN` | User joined | `prtcl_JOIN`: caches the account if `extended_join` is on, checks the friends list, records the join message, adds the nick to `channel_users`, refreshes the user list. For your own nick it first moves the channel to the server's spelling (`adopt_channel_spelling`, for when `/join #foo` comes back as `JOIN #Foo`: the list, history, users, mentions, highlight and topic follow), then handles the key and ZNC and returns. |
 | `KICK` | User kicked | `prtcl_KICK`: records the kick, removes the user, and if it was you, rejoins after 1 s, 5 s, then 15 s (`auto_rejoin`, at most three times in two minutes, nicknames compared without regard to case) or removes the channel from the list |
 | `MODE` | Mode change | `prtcl_MODE`: uses `chanmodes` to decide which letters consume a parameter. Prefix modes update `user_modes` and the user list. |

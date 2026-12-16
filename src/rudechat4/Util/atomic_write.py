@@ -56,7 +56,35 @@ def write_text_atomically_sync(path, text, private=False, encoding="utf-8"):
         raise
 
 
-async def write_text_atomically(path, text):
+def make_private_dir(path):
+    """Create the folder if needed, readable only by its owner, and tighten one that already exists.
+
+    Folders from earlier versions were made with the default mode, which lets other users on the machine list
+    and read what is in them. A failure to change the mode is ignored: some file systems have no modes.
+    """
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    with contextlib.suppress(OSError):
+        os.chmod(path, 0o700)
+
+
+def touch_private(path):
+    """Make sure a file exists and only its owner can read it. Content is not changed."""
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT, 0o600)
+    os.close(descriptor)
+    with contextlib.suppress(OSError):
+        os.chmod(path, 0o600)
+
+
+def open_private(path, mode="w", encoding="utf-8"):
+    """``open`` for a file that only its owner may read, from the moment it exists. ``mode`` is "w" or "a"."""
+    flags = os.O_WRONLY | os.O_CREAT | (os.O_APPEND if mode == "a" else os.O_TRUNC)
+    descriptor = os.open(path, flags, 0o600)
+    with contextlib.suppress(OSError):
+        os.chmod(path, 0o600)
+    return os.fdopen(descriptor, mode, encoding=encoding)
+
+
+async def write_text_atomically(path, text, private=False):
     """Replace the file at ``path`` with ``text``, as one complete version.
 
     Build ``text`` before calling, from a copy of the data. The save then writes what the
@@ -68,6 +96,8 @@ async def write_text_atomically(path, text):
     async with locks.setdefault(path, asyncio.Lock()):
         temp_path = f"{path}.{uuid.uuid4().hex}.tmp"
         try:
+            if private:
+                touch_private(temp_path)  # Created 0600, so the text is never readable by others, not even briefly.
             async with aiofiles.open(temp_path, mode="w", encoding="utf-8") as f:
                 await f.write(text)
             os.replace(temp_path, path)

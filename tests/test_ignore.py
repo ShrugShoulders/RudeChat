@@ -30,6 +30,10 @@ def make_client(ignore=("spam!*@*",)):
     async def command_parser(text, pop_out=None):
         client.commands.append(text)
     client.command_parser = command_parser
+
+    async def join_and_who(channel, key=None):
+        client.commands.append(f"/join {channel}")
+    client.join_and_who = join_and_who
     return client
 
 

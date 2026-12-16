@@ -11,7 +11,7 @@ from rudechat4.GUI.rude_first_run import FirstRun # First Run Config Window
 
 from rudechat4.Util.copy_configs import CopyConfigs # Config Copy Function
 from rudechat4.Util.rude_logger import configure_logging # Logging Initialiser
-from rudechat4.Util.event_loop import current_loop # Finds or creates the asyncio loop
+from rudechat4.Util.event_loop import current_loop, LoopWatch # Finds or creates the asyncio loop, and times its passes
 """
 GPL-3.0 License
 
@@ -115,11 +115,15 @@ def __main__():
 
     spawn(initialize_clients(gui), loop=loop)
 
+    watch = LoopWatch(interval=0.1)
+
     def qt_update():
         try:
             if not loop.is_running():  # Running already means a nested Qt loop is open inside a loop step.
+                watch.before()
                 loop.stop()
                 loop.run_forever()
+                watch.after()
         finally:
             loop.stop()
             QTimer.singleShot(100, qt_update)

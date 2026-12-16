@@ -39,7 +39,7 @@ MAX_OFFERS_PER_NICK = 3    # Offers one user can have waiting for an answer
 MAX_OFFERS_WAITING = 20
 OFFER_RATE = (6, 60)       # At most 6 offers from one user in 60 seconds
 MAX_CHAT_LINE = 400        # Bytes of one line we send, so a long message is several lines
-CHAT_LINE_LIMIT = 16 * 1024
+CHAT_LINE_LIMIT = 2 * 1024   # Longest line we accept from the other side. We send at most 400 bytes, and IRC lines are 512
 PROGRESS_INTERVAL = 0.25
 
 LIVE_STATES = ("offered", "resuming", "waiting", "connecting", "active")

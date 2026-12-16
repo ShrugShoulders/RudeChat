@@ -39,7 +39,31 @@ IRC_COLORS = {
     '96': '#bcbcbc', '97': '#e2e2e2', '98': '#ffffff'
 }
 
-URL_PATTERN = re.compile(r'(\w+://[^\s()<>]*\([^\s()<>]*\)[^\s()<>]*(?<![.,;!?])|www\.[^\s()<>]*\([^\s()<>]*\)[^\s()<>]*(?<![.,;!?])|\w+://[^\s()<>]+(?<![.,;!?])|www\.[^\s()<>]+(?<![.,;!?]))')
+# A link starts at the start of a word. Without that, a long run of letters was tried from every position and the
+# search took time in proportion to the square of the run.
+URL_PATTERN = re.compile(r'(?<!\w)(\w+://[^\s()<>]*\([^\s()<>]*\)[^\s()<>]*(?<![.,;!?])|www\.[^\s()<>]*\([^\s()<>]*\)[^\s()<>]*(?<![.,;!?])|\w+://[^\s()<>]+(?<![.,;!?])|www\.[^\s()<>]+(?<![.,;!?]))')
+
+# Characters in received text that Qt turns into a new line (a bare CR, U+2028, U+2029 and the two noncharacters
+# U+FDD0 and U+FDD1 all start one), and the bidirectional overrides that reorder what is drawn. Any of them lets
+# one message look like several, the later ones with a nick and a time the sender chose. Line ends are made
+# spaces. Overrides are dropped. The "\n" the client adds to each line is not touched.
+_LINE_BREAKERS = {ord(c): " " for c in "\r\u2028\u2029\ufdd0\ufdd1"}
+_BIDI_CONTROLS = {c: None for c in list(range(0x202A, 0x202F)) + list(range(0x2066, 0x206A))}
+_NEUTRALISE = {**_LINE_BREAKERS, **_BIDI_CONTROLS}
+
+
+def notification_text(text):
+    """``text`` for a desktop notification: no colour or format codes, no ANSI sequences, no line breaks, and
+    ``&``, ``<`` and ``>`` escaped, because some notification servers draw markup in the body."""
+    text = re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]|\x03(?:\d{1,2}(?:,\d{1,2})?)?|[\x02\x0f\x16\x1d\x1e\x1f]', '', str(text))
+    text = neutralise(text).replace('\n', ' ')
+    return text.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+
+
+def neutralise(text):
+    """``text`` with the characters that could fake a line break or reorder the display taken out."""
+    return text.translate(_NEUTRALISE)
+
 
 OPENABLE_SCHEMES = ('http://', 'https://', 'ftp://', 'ftps://')
 
@@ -189,6 +213,7 @@ class RudeFormatter:
         return link
 
     def decoder(self, input_text: str) -> List[Tuple[str, QTextCharFormat]]:
+        input_text = neutralise(input_text)
         output = []
         text_buffer = []
         VALID_DIGITS = set('0123456789')
