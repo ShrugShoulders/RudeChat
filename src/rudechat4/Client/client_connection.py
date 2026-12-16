@@ -1,0 +1,342 @@
+"""Opening, closing and reopening the connection. Mixed into ``RudeChatClient``."""
+from rudechat4.shared_imports import *
+from rudechat4.global_variables import *
+from rudechat4.Client import rude_ircutil
+from rudechat4.Util.background import spawn
+from rudechat4.Util.proxy import PROXY_NONE, connect_through_proxy
+
+
+class ConnectionMixin:
+    """Opening, closing and reopening the connection."""
+
+    async def connect(self, config_file):
+        await self.connect_to_server(config_file)
+        await self.send_initial_commands()
+        await self.wait_for_welcome(config_file)
+
+    async def open_stream(self, context, timeout):
+        """Open the connection to the server, through the proxy when one is set.
+
+        The proxy is never skipped: a failure raises, so a reconnect cannot quietly go direct.
+        """
+        if self.proxy_type == PROXY_NONE:
+            return await asyncio.wait_for(
+                asyncio.open_connection(self.server, self.port, ssl=context), timeout=timeout)
+        sock = await asyncio.to_thread(
+            connect_through_proxy, self.proxy_type, self.proxy_host, self.proxy_port,
+            self.server, self.port, self.proxy_username, self.proxy_password, timeout)
+        try:
+            return await asyncio.wait_for(
+                asyncio.open_connection(
+                    sock=sock, ssl=context, server_hostname=self.server if context else None),
+                timeout=timeout)
+        except BaseException:
+            sock.close()
+            raise
+
+    async def connect_to_server(self, config_file):
+        TIMEOUT = 256  # seconds
+        self.show_text(f'Connecting to server: {self.server}:{self.port}\n')
+        if self.proxy_type != PROXY_NONE:
+            self.show_text(f'Using the {self.proxy_type} proxy at {self.proxy_host}:{self.proxy_port}\n')
+        self.sasl_cert_loaded = False
+        self.refresh_connection_settings(config_file)
+
+        # Close this client's previous socket (if any) before opening a new one.
+        await self.close_connection()
+
+        try:
+            if self.ssl_enabled:
+                if not self.ignore_cert:
+                    # python.org / PyInstaller builds on macOS often ship no CA
+                    # bundle, so load certifi's explicitly when available.
+                    try:
+                        import certifi
+                        context = ssl.create_default_context(
+                            ssl.Purpose.SERVER_AUTH, cafile=certifi.where())
+                    except ImportError:
+                        context = ssl.create_default_context(ssl.Purpose.SERVER_AUTH)
+                    context.check_hostname = True
+                    context.verify_mode = ssl.CERT_REQUIRED
+                    self.load_sasl_client_cert(context)
+                    self.reader, self.writer = await self.open_stream(context, TIMEOUT)
+                elif self.ignore_cert:
+                    context = ssl.create_default_context()
+                    context.check_hostname = False
+                    context.verify_mode = ssl.CERT_NONE
+                    self.load_sasl_client_cert(context)
+                    self.reader, self.writer = await self.open_stream(context, TIMEOUT)
+            else:
+                self.reader, self.writer = await self.open_stream(None, TIMEOUT)
+
+            # A ZNC login sends the ZNC password. Any other server gets the connection password, if there is one.
+            password = self.znc_password if self.znc_connection else self.server_password
+            if password:
+                await self.send_message(f'PASS {password}')
+
+        except (asyncio.TimeoutError, OSError) as e:
+            if isinstance(e, asyncio.TimeoutError):
+                reason = "Connection timeout. Please try again later."
+            else:
+                reason = f"{type(e).__name__}: {e}"
+            self.show_text(f"Could not connect to {self.server}:{self.port} ({reason})\n")
+            logging.error(f"Could not connect to {self.server}:{self.port}: {reason}")
+            await self.close_connection()
+            raise ConnectionError(f"Could not connect to {self.server}:{self.port}: {reason}") from e
+
+    async def send_initial_commands(self):
+        self.show_text(f'Sent client registration commands.\n')
+        self.cap_reset()
+        self.sasl_reset()
+
+        # Start capability negotiation
+        await self.send_message('CAP LS 302')
+
+        if self.znc_connection:
+            await self.send_message(f'NICK {self.znc_user}')
+            await self.send_message(f'USER {self.znc_user} 0 * :{self.znc_user}')
+        elif not self.znc_connection:
+            self.restore_base_nickname()
+            await self.send_message(f'NICK {self.nickname}')
+            await self.send_message(f'USER {self.nickname} 0 * :{self.nickname}')
+
+    async def stop_async_loop(self):
+        loop = self.loop  # Access the loop from the client object
+
+        if loop is None:
+            logging.error(f"No existing loop found")
+            return
+
+        # Cancel everything except the quit tasks and the task running this call.
+        # A /quit typed in a pop-out runs in an unnamed task, and awaiting your own cancelled task never finishes.
+        current = asyncio.current_task()
+        tasks = [task for task in asyncio.all_tasks(loop)
+                 if not task.done() and task is not current and task.get_name() not in ["on_enter_key", "quit_client_task"]]
+
+        # Cancel all tasks selected tasks.
+        for task in tasks:
+            task.cancel()
+
+        # Gather tasks to ensure they are properly cancelled
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    async def cancel_client_tasks(self, keep=("load_ascii_art_macros",)):
+        """Cancel and await only the background tasks that belong to this client.
+
+        Never touches other clients' tasks and never cancels the task that is calling this.
+        """
+        current = asyncio.current_task()
+        doomed = []
+        for name, task in list(self.tasks.items()):
+            if name in keep:
+                continue
+            if task is current:
+                continue
+            if not task.done():
+                task.cancel()
+                doomed.append(task)
+            self.tasks.pop(name, None)
+
+        if doomed:
+            await asyncio.gather(*doomed, return_exceptions=True)
+
+    async def close_connection(self):
+        """Close this client's own socket (and only this client's) and drop the references."""
+        writer, self.writer = self.writer, None
+        self.reader = None
+        if writer is None:
+            return
+        try:
+            writer.close()
+            await asyncio.wait_for(writer.wait_closed(), timeout=5)
+        except ssl.SSLError as e:
+            logging.info(f"closed (server sent data after close_notify): {e}")
+            pass
+        except Exception as e:
+            logging.debug(f"Error closing connection for {self.server_name}: {e}")
+
+    async def shutdown_connection(self):
+        """Stop this client's loops and close its socket. Safe to call more than once."""
+        self.loop_running = False
+        if self.dcc is not None:
+            self.dcc.shutdown()
+        await self.cancel_client_tasks()
+        await self.close_connection()
+
+    def reset_state(self):
+        self.motd_dict.clear()
+        self.joined_channels.clear()
+        self.motd_lines.clear()
+        self.channel_users.clear()
+        self.user_modes.clear()
+        self.names_pending.clear()
+        self.pending_join_keys.clear()
+        self.mode_to_symbol.clear()
+        self.whois_data.clear()
+        if self.is_displayed():
+            self.gui.download_channel_list.clear()  # The /list results belong to the server on screen
+        self.whois_executed.clear()
+
+        # Start the WHO and WHOIS passes over for the next connection. Keep the entries that are not
+        # channels (direct messages and the !HELP! style tabs), which are listed to be skipped.
+        chantypes = tuple(self.chantypes)
+        self.cap_who_for_chan[:] = [name for name in self.cap_who_for_chan if not name.startswith(chantypes)]
+        self.who_for_chan_complete = False
+        self.whois_gathering_complete = False
+        self.who_user_data.clear()
+        self.user_hostmasks.clear()
+        self.account_cache.clear()
+        self.away_users_dict.clear()
+        self.current_channel = ''
+
+    def start_who_task(self, replace=False):
+        """Make sure one WHO task is running for this client.
+
+        A running task is left alone unless ``replace`` is true. Replacing is safe: that task
+        has no cleanup that touches shared state when it is cancelled.
+        """
+        task = self.tasks.get("auto_who")
+        if task is not None and not task.done():
+            if not replace:
+                return
+            task.cancel()
+        self.tasks["auto_who"] = spawn(self.request_who_for_all_channels(), name="auto_who_task", loop=self.loop)
+
+    def restart_who_tasks(self):
+        """Start the WHO and WHOIS tasks again after a reconnect.
+
+        The WHO task is always replaced, so it starts from the cleared state. The WHOIS worker
+        ends once it has run, so it is only started again when it has finished. A running one
+        is left alone, because cancelling it would switch off ``loop_running``.
+        """
+        self.start_who_task(replace=True)
+        task = self.tasks.get("el_worker")
+        if task is None or task.done():
+            self.tasks["el_worker"] = spawn(self.the_worker(), name="la_worker", loop=self.loop)
+
+    def grab_server_name(self, config_file):
+        if sys.platform.startswith('win'):
+            split_config = config_file.split("\\")
+            server = split_config[-1].split(".")
+            return server[0]
+        else:
+            split_config = config_file.split("/")
+            server = split_config[-1].split(".")
+            return server[0]
+
+    def replace_dms_in_gui(self):
+        """Put this client's saved private chats back in its channel list, ahead of its channels.
+
+        A chat is added only when this client's own ``joined_channels`` lacks it. The list on
+        screen belongs to whichever server is displayed, so it says nothing about this client:
+        another server's open ``NickServ`` chat must not hide this one's, and after a reconnect
+        the screen still shows chats that ``reset_state`` has just emptied from the client.
+        """
+        have = {self.casefold(name) for name in self.joined_channels}
+        missing = []
+        for dm in self.dm_list:
+            folded = self.casefold(dm)
+            if folded not in have:
+                have.add(folded)
+                missing.append(dm)
+
+        self.joined_channels = missing + self.joined_channels
+        self.update_gui_channel_list()
+
+    async def reconnect(self, config_file):
+        """Try to reconnect after a lost connection, then give up.
+
+        Waits a growing delay between attempts (15 s, 30 s, 60 s... or 5 s, 10 s... for ZNC,
+        capped at 5 minutes). If every attempt fails it stops this client's loops and tells the
+        user to run /connect, instead of retrying forever. /disconnect and /connect can
+        interrupt it at any time, because ``reconnecting`` is true while it runs.
+        """
+        disconnected_server = self.grab_server_name(config_file)
+        MAX_RETRIES = 5
+        MAX_DELAY = 300
+        delay = 15 if not self.znc_connection else 5
+        if self.disconnect_requested:
+            return
+
+        self.reconnecting = True
+        try:
+            self.add_server_message(f"****Resetting State\n")
+            self.is_connected = False
+            self.reset_state()
+            notice = f"You have been \x0304DISCONNECTED\x0F Auto Reconnecting In Progress\x0303... in {delay} seconds\x0F \n"
+            if self.gui.irc_client is self:
+                self.show_text(notice, store=False)
+            self.add_server_message(notice)
+
+            for attempt in range(1, MAX_RETRIES + 1):
+                try:
+                    self.add_server_message(f"****Server {disconnected_server} Disconnected\n")
+                    self.add_server_message(f"****Attempt {attempt} of {MAX_RETRIES} in {delay} seconds\n")
+                    await asyncio.sleep(delay)
+
+                    await self.connect(config_file)
+                    self.replace_dms_in_gui()
+                    self.is_connected = True
+                    self.loop_running = True
+                    self.restart_who_tasks()
+                    self.add_server_message(f"****Connected: {self.loop_running}\n")
+                    return True
+
+                except Exception as e:
+                    logging.error(f"Failed to reconnect ({attempt}/{MAX_RETRIES}): {e}")
+                    delay = min(delay * 2, MAX_DELAY)
+
+            # Every attempt failed. Stop this client's loops and leave the retry to the user.
+            logging.error(f"Giving up reconnecting to {disconnected_server} after {MAX_RETRIES} attempts.")
+            message = f"Could not reconnect to {disconnected_server} after {MAX_RETRIES} attempts. Type /connect {disconnected_server} to try again.\n"
+            self.add_server_message(message)
+            if self.gui.irc_client is self:
+                self.show_text(message, store=False)
+            self.is_connected = False
+            await self.shutdown_connection()
+            return False
+        finally:
+            self.reconnecting = False
+
+    async def connect_to_specific_server(self, server_name):
+        config_file = f"{server_name}.rudeserver"
+        config_path = os.path.join(G_CONFIG_DIR, config_file)
+        check_server = self.gui.server_checker(server_name)
+        data = f"Config file '{config_file}' not found."
+
+        # If config_file is found, pass its path to init_client_with_config
+        if check_server:
+            return
+        problem = rude_ircutil.server_name_problem(server_name)
+        if problem:
+            self.show_text(f"Can't connect to '{server_name}'. {problem}\n")
+        elif os.path.exists(config_path):
+            await self.gui.init_client_with_config(config_path, server_name)
+        else:
+            self.show_text(f"{data}\n")
+
+    async def disconnect(self, server_name=None):
+        if server_name:
+            normalized_server_name = server_name.split(" ")[0]
+            # Perform a case-insensitive search for the server_name
+            matching_key = next((key for key in self.gui.clients if key.lower() == normalized_server_name.lower()), None)
+
+            if matching_key:
+                client = self.gui.clients.get(matching_key)
+                if client:
+                    if not client.is_connected and not client.reconnecting:
+                        self.show_text(f"You're not connected to: {client.server_name}\n")
+                        return
+                    else:
+                        client.disconnect_requested = True
+                        try:
+                            await client.send_message("QUIT")
+                        except Exception as e:
+                            logging.error(f"Error sending QUIT for {client.server_name}: {e}")
+                        client.is_connected = False
+                        await client.shutdown_connection()
+                        self.gui.update_server_ping(normalized_server_name, ping_time=None)
+                        client.reset_state()
+                        self.show_text("Disconnected\n")
+            else:
+                self.show_text(f"No client found for server {normalized_server_name}\n")

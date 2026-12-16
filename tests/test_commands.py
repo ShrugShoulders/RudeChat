@@ -450,7 +450,7 @@ class WhoisReplies(CommandTest):
         from unittest import mock
         client = self.client()
         client.whois_data = {"b\\ob": {"Username": "u", "Hostname": "h"}}
-        with tempfile.TemporaryDirectory() as folder, mock.patch("rudechat4.rude_client.G_CONFIG_DIR", folder):
+        with tempfile.TemporaryDirectory() as folder, mock.patch("rudechat4.Client.client_channels.G_CONFIG_DIR", folder):
             asyncio.run(client.save_whois_to_file("b\\ob"))
             with open(os.path.join(folder, "whois", "whois_b_ob.txt"), encoding="utf-8") as saved:
                 self.assertIn("*!u@h", saved.read())
@@ -942,6 +942,32 @@ class Search(CommandTest):
         self.run_command(client, "/search -a")
         self.assertEqual(client.shown, ["Usage: /search [-a] <text>\n"] * 2)
         self.assertNotIn("!SEARCH!", client.channel_messages["irc.example.net"])
+
+
+class QuoteEcho(CommandTest):
+    def quote(self, raw):
+        client = self.client()
+        sent = []
+
+        async def send_message(line):
+            sent.append(line)
+
+        client.send_message = send_message
+        asyncio.run(client._run_command(f"/quote {raw}"))
+        self.assertEqual(sent, [raw])  # The server still gets the real line.
+        return client.shown
+
+    def test_a_password_is_not_shown_back(self):
+        for raw in ("PRIVMSG NickServ :identify hunter2", "privmsg nickserv :identify hunter2", "NS identify hunter2",
+                    "PASS hunter2", "OPER admin hunter2", "PRIVMSG *controlpanel :Set Password me hunter2",
+                    "JOIN #locked hunter2"):
+            with self.subTest(raw=raw):
+                shown = self.quote(raw)
+                self.assertNotIn("hunter2", "".join(shown))
+                self.assertIn("<hidden>", shown[0])
+
+    def test_an_ordinary_line_is_shown_as_typed(self):
+        self.assertEqual(self.quote("PRIVMSG #x :hello there"), ["Sent raw command: PRIVMSG #x :hello there\n"])
 
 
 if __name__ == "__main__":

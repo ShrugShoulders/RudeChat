@@ -37,7 +37,7 @@ def make_client():
 def logged(client, call):
     """Run ``call`` and return the (file name, text) pairs it wrote to the log."""
     writes = []
-    with mock.patch("rudechat4.rude_client.write_log_line", lambda path, text: writes.append((path, text))):
+    with mock.patch("rudechat4.Client.client_history.write_log_line", lambda path, text: writes.append((path, text))):
         call()
     return [(path.rsplit("/", 1)[-1], text) for path, text in writes]
 

@@ -1,0 +1,482 @@
+"""What happens between the socket opening and the channels being joined. Mixed into ``RudeChatClient``."""
+from rudechat4.shared_imports import *
+from rudechat4.Client import rude_ircutil
+
+
+class Registration:
+    """One run through registration: reads server lines until ``client`` is ready.
+
+    Non-ZNC connections finish, join the auto-join channels and return once the server has sent 001, 005
+    and the end of the MOTD (376 or 422), and authentication (SASL or NickServ) has finished or failed.
+    ZNC connections keep their own buffering and sync timer. Make a new one for each connection.
+    """
+
+    SYNC_TIMEOUT = 0.30  # seconds of quiet that end a ZNC sync
+    MAX_WAIT_TIME = 60
+    READ_TIMEOUT = 5  # seconds without data before the periodic checks run
+    NICKSERV_WAIT = 5  # seconds to wait for NickServ to answer before joining anyway
+    NICKSERV_DONE_WORDS = (
+        "identified", "recognized", "recognised", "password accepted",
+        "invalid password", "incorrect password", "isn't registered",
+        "is not registered", "not a registered",
+    )
+
+    def __init__(self, client):
+        self.client = client
+        self.buffer = ""  # Text read but not processed yet
+        self.sync = True
+        self.got_001 = False
+        self.got_005 = False
+        self.motd_received = False
+        self.sasl_authenticated = False
+        self.sasl_failed = False
+        self.logged_in = False
+        self.nickserv_done = False
+        self.nickserv_sent_at = None
+        self.znc_connected = False
+        self.znc_nick_adopted = False
+        self.count_366 = 0
+        self.got_topic = 0
+        self.last_366_time = None
+        self.privmsg_tokens = []
+        self.names_tokens = []
+        self.topic_tokens = []
+
+    async def run(self):
+        """Read until registration is done. Unprocessed text is left in ``client._rx_leftover`` for the
+        main receive loop."""
+        client = self.client
+        client.show_text(f'Waiting for welcome message from the server.\n')
+        start_time = asyncio.get_running_loop().time()
+        try:
+            while True:
+                # While a ZNC sync is winding down, poll at the sync timeout instead of the long default.
+                winding_down = client.znc_connection and self.last_366_time is not None
+                read_timeout = self.SYNC_TIMEOUT if winding_down else self.READ_TIMEOUT
+                try:
+                    data = await asyncio.wait_for(client.reader.read(4096), read_timeout)
+                except asyncio.TimeoutError:
+                    data = None  # Nothing arrived. Fall through to the periodic checks below.
+
+                if data is not None and await self.process(data):
+                    return
+
+                # Runs after each read, and after a quiet READ_TIMEOUT. NickServ may have gone silent.
+                if await self.try_finish():
+                    return
+
+                if client.znc_connection and self.check_timeout():
+                    await self.replay_znc_sync()
+                    return
+
+                # Check for overall timeout
+                if asyncio.get_running_loop().time() - start_time > self.MAX_WAIT_TIME:
+                    await self.give_up()
+                    return
+        finally:
+            client._rx_leftover = self.buffer
+
+    async def process(self, data):
+        """Handle every whole line in ``data``. True means registration is over."""
+        client = self.client
+        if not data:
+            raise ConnectionError("Connection lost while waiting for the welcome message.")
+
+        self.buffer += client.decode_received(data)
+        if rude_ircutil.drop_runaway(self.buffer) != self.buffer:
+            logging.error("Dropped a run of data with no line break while waiting for the welcome message.")
+            self.buffer = ""
+        while "\n" in self.buffer:
+            line, self.buffer = rude_ircutil.split_line(self.buffer)
+            try:
+                tokens = irctokens.tokenise(line)
+            except (ValueError, IndexError) as e:
+                # A blank or malformed line must not abort registration.
+                logging.error(f"Skipping unparsable line during registration: {e} line: {line!r}")
+                continue
+            if self.check_timeout() and client.znc_connection:
+                await self.replay_znc_sync()
+                return True
+
+            try:
+                if await self.handle(tokens, line):
+                    return True
+            except OSError:
+                raise  # Lost connection. Let wait_for_welcome and the caller deal with it.
+            except Exception as e:
+                # One bad line must not stop registration and the auto-join.
+                logging.error(f"Error handling {tokens.command} in registration: {e}. Token: {tokens}")
+
+            if await self.try_finish():
+                return True
+
+            if self.check_timeout() and client.znc_connection:
+                await self.replay_znc_sync()
+                return True
+        return False
+
+    async def handle(self, tokens, line):
+        """Act on one server line. True means registration is over."""
+        client = self.client
+        match tokens.command:
+            case "WALLOPS": await client.bprtcl_to_server(tokens)
+            case "ACCOUNT": client.prtcl_ACCOUNT(tokens)
+            case "AWAY": client.prtcl_AWAY(tokens)
+            case "NOTICE":
+                client.gui.scroll_on_channel_click()
+                invalid_password = client.prtcl_NOTICE(tokens)
+                sender = tokens.hostmask.nickname.lower() if tokens.hostmask else ""
+                if sender == "nickserv" and self.nickserv_sent_at is not None:
+                    text = tokens.params[1].lower() if len(tokens.params) > 1 else ""
+                    if invalid_password or any(word in text for word in self.NICKSERV_DONE_WORDS):
+                        self.nickserv_done = True
+                if invalid_password and client.znc_connection:
+                    await self.finish()
+                    return True
+            case "CAP": await client.prtcl_CAP(tokens)
+            case "AUTHENTICATE":
+                client.show_text("Handling AUTHENTICATE message\n")
+                await client.prtcl_AUTHENTICATE(tokens)
+            case "903":
+                client.show_text("Handling SASL successful message\n")
+                await client.prtcl_903()
+                self.sasl_authenticated = True
+                if client.znc_connection and self.logged_in and self.got_005 and self.motd_received:
+                    await self.finish()
+                    return True
+            case "907":
+                client.show_text("The server says you are already authenticated.\n")
+                self.sasl_authenticated = True
+                if client.sasl_enabled:
+                    await client.cap_end()
+            case "908":
+                client.sasl_update_server_mechs(tokens)
+            case "902" | "904" | "905" | "906":
+                if not await client.sasl_try_next(tokens):
+                    # SASL failed. Without CAP END the server never finishes registration.
+                    self.sasl_failed = True
+                    reason = tokens.params[-1] if len(tokens.params) > 1 else ""
+                    client.show_text(f"SASL authentication failed ({tokens.command}). {reason}\n")
+                    if client.sasl_enabled:
+                        await client.cap_end()
+            case "001":
+                client.is_connected = True
+                # The server may have cut the nick to NICKLEN or changed it, so take the one it welcomed.
+                welcomed = tokens.params[0] if tokens.params else ""
+                if welcomed and welcomed != "*" and welcomed != client.nickname:
+                    await client.change_nickname(welcomed, is_from_token=True)
+                if client.znc_connection:
+                    self.reset_timer("")
+                client.show_text(f'Connected to the server: {client.server}:{client.port}\n')
+                self.got_001 = True
+                client.gui.scroll_on_channel_click()
+                client.gui.master.chat_upload_file_action.setEnabled(True)
+                client.gui.text_field.setPlaceholderText("Type here...")
+            case "002" | "003" | "004":
+                if client.znc_connection:
+                    self.reset_timer("")
+                client.server_message_handler(tokens)
+            case "005":
+                if client.znc_connection:
+                    self.reset_timer("")
+                client.prtcl_005(tokens)
+                client.isupport_flag = True
+                self.got_005 = True
+                client.gui.scroll_on_channel_click()
+            case "251" | "252" | "253" | "254" | "255" | "265":
+                client.server_message_handler(tokens)
+                self.reset_timer("")
+            case "311" | "312" | "313" | "317" | "319" | "301" | "671" | "338" | "318" | "330" | "310" | "320" | "335" | "275" | "276":
+                await client.bprtcl_whois_replies(tokens)
+                self.reset_timer("")
+            case "PART": client.prtcl_PART(tokens)
+            case "QUIT": client.prtcl_QUIT(tokens)
+            case "NICK":
+                # ZNC tells the client its network nickname with a NICK from the one the client logged in with.
+                # Only that one line, once, is about you. Anyone else's change is an ordinary NICK.
+                source_nick = tokens.hostmask.nickname if tokens.hostmask else ""
+                login_nick = getattr(client, "znc_user", None) or ""
+                if (client.znc_connection and not self.znc_nick_adopted and source_nick and login_nick
+                        and client.casefold(source_nick) == client.casefold(login_nick)
+                        and client.casefold(source_nick) != client.casefold(client.nickname)):
+                    await client.change_nickname(tokens.params[0], is_from_token=True)
+                    client.away_clean()
+                    self.znc_nick_adopted = True
+                else:
+                    await client.prtcl_NICK(tokens)
+            case "JOIN":
+                if client.znc_connection:
+                    client.join_znc_channel(tokens)
+                    self.reset_timer("#")
+            case "PRIVMSG":
+                if client.znc_connection:
+                    self.privmsg_tokens.append(tokens)
+                    self.reset_timer("")
+                else:
+                    await client.prtcl_PRIVMSG(tokens)
+            case "MODE": client.prtcl_MODE(tokens)
+            case "305" | "306": pass
+            case "328": await client.bprtcl_to_server(tokens)
+            case "332" | "333" | "TOPIC":
+                self.got_topic += 1
+                if not client.use_auto_join:
+                    self.topic_tokens.append(tokens)
+                    self.reset_timer("")
+                else:
+                    client.bprtcl_topic(tokens)
+            case "353":  # NAMES list
+                if not client.use_auto_join:
+                    self.names_tokens.append(tokens)
+                    self.reset_timer("")
+                else:
+                    client.prtcl_353(tokens)
+            case "366":  # End of NAMES list
+                self.count_366 += 1
+                if not client.use_auto_join:
+                    self.names_tokens.append(tokens)
+                    self.reset_timer("")
+                elif client.use_auto_join:
+                    client.prtcl_366(tokens)
+                    if self.count_366 >= len(client.joined_channels) and self.got_topic >= len(client.joined_channels) and self.znc_connected:
+                        await client.send_message("AWAY")
+                        client.clear_chat_if_displayed()
+                        client.show_art_if_displayed()
+                        return True
+            case "250": client.bprtcl_to_client(tokens)
+            case "266": client.bprtcl_to_client(tokens)
+            case "433": await client.handle_nickname_conflict(tokens)
+            case "436" | "437" if len(tokens.params) > 1 and not tokens.params[1].startswith(tuple(client.chantypes)):
+                # Nick collision, or the nickname is temporarily unavailable. Pick another one.
+                await client.handle_nickname_conflict(tokens)
+            case "372":
+                if client.znc_connection:
+                    self.reset_timer("")
+                client.prtcl_372(tokens)
+            case "375":
+                if client.znc_connection:
+                    self.reset_timer("")
+                client.prtcl_375(tokens)
+            case "376" | "422":  # End of MOTD, or no MOTD
+                if tokens.command == "376":
+                    client.prtcl_376(tokens)
+                self.motd_received = True
+                if client.znc_connection:
+                    if self.got_005 and not client.sasl_enabled and not client.use_nickserv_auth:
+                        if client.use_auto_join:
+                            await client.automatic_join()
+                        self.znc_connected = True
+                        self.reset_timer("")
+                elif client.use_nickserv_auth and not client.sasl_enabled and self.nickserv_sent_at is None:
+                    await client.send_message(f'PRIVMSG NickServ :IDENTIFY {client.nickserv_password}')
+                    client.show_text(f"Sent NickServ authentication.\n")
+                    self.nickserv_sent_at = time.time()
+            case "ERROR" | "432" | "464" | "465":
+                # The server refused registration. Say why now instead of waiting out the timer.
+                reasons = {"432": "Erroneous nickname", "464": "Password incorrect", "465": "You are banned from this server"}
+                detail = " ".join(tokens.params if tokens.command == "ERROR" else tokens.params[1:]).strip()
+                reason = reasons.get(tokens.command, "Server closed the connection")
+                reason = f"{reason}: {detail}" if detail else reason
+                raise ConnectionError(f"Registration failed ({tokens.command}): {reason}")
+            case "PING": await client.prtcl_PING(tokens)
+            case "PONG": client.prtcl_PONG(tokens)
+            case "900":
+                self.logged_in = True
+            case "396": pass
+            case "BATCH": client.prtcl_BATCH(tokens)  # ZNC wraps its playback in batches
+            case _:
+                if client.log_on:
+                    logging.error(f"Unhandled Token command during registration: {tokens.command}. Token: {tokens}")
+                if client._is_error_numeric(tokens.command):
+                    client.prtcl_unhandled(tokens, line)
+                client.gui.scroll_on_channel_click()
+        return False
+
+    async def give_up(self):
+        """Registration has taken too long."""
+        client = self.client
+        if not self.got_001:
+            # The socket opened but the server never registered us. Fail the connect
+            # so the caller doesn't mark this client connected or start its loops.
+            raise ConnectionError(f"No welcome message (001) from {client.server} within {self.MAX_WAIT_TIME} seconds")
+        client.show_text("\nMaximum sync time exceeded\n")
+        if client.znc_connection:
+            await self.replay_znc_sync()
+        else:
+            # The server accepted us but a step never finished. Join anyway.
+            await self.finish()
+
+    async def try_finish(self):
+        """Finish a non-ZNC registration as soon as every step is done."""
+        if self.client.znc_connection:
+            return False
+        if self.got_001 and self.got_005 and self.motd_received and self.auth_done():
+            await self.finish()
+            return True
+        return False
+
+    def auth_done(self):
+        """True once SASL or NickServ has finished, failed, or isn't in use."""
+        client = self.client
+        if client.sasl_enabled:
+            return self.sasl_authenticated or self.sasl_failed or client.sasl_gave_up
+        if client.use_nickserv_auth:
+            if self.logged_in or self.nickserv_done:
+                return True
+            return self.nickserv_sent_at is not None and time.time() - self.nickserv_sent_at > self.NICKSERV_WAIT
+        return True
+
+    async def finish(self):
+        """Auto-join (if enabled), clear away status and reset the chat window."""
+        client = self.client
+        if client.use_auto_join:
+            await client.automatic_join()
+        await client.monitor_start()
+        await client.send_message("AWAY")
+        client.clear_chat_if_displayed()
+        client.show_art_if_displayed()
+        client.gui.scroll_on_channel_click()
+
+    def reset_timer(self, symbol):
+        """A line of a ZNC sync arrived, so the quiet period starts again."""
+        client = self.client
+        if not client.use_auto_join:
+            self.last_366_time = time.time()
+            if self.motd_received:
+                if self.sync:
+                    client.show_text(f'\n\x0307\x02Syncing with ZNC\x0F\n')
+                    self.sync = False
+
+    def check_timeout(self):
+        """True when a ZNC sync has gone quiet."""
+        if not self.client.use_auto_join:
+            if self.last_366_time is None:
+                return False
+            return time.time() - self.last_366_time > self.SYNC_TIMEOUT
+        return False
+
+    async def replay_znc_sync(self):
+        """Apply the topics, names and messages held back while ZNC was syncing."""
+        client = self.client
+        for token in self.topic_tokens:
+            client.bprtcl_topic(token)
+        for tokens in self.names_tokens:
+            client.prtcl_353(tokens) if tokens.command == '353' else client.prtcl_366(tokens)
+        client.show_text(f'\n\x0307\x02Processing Tokens\x0F\n')
+        for tokens in self.privmsg_tokens:
+            await client.prtcl_PRIVMSG(tokens, znc_privmsg=True)
+        client.show_text(f'\x0303\x02DONE!\x0F\n')
+        await client.send_message('CAP REQ :away-notify')
+        await client.send_message('CAP REQ :account-notify')
+        await client.send_message('CAP REQ :extended-join')
+        await client.send_message("AWAY")
+        await asyncio.sleep(0.8)
+        client.clear_chat_if_displayed()
+        client.show_art_if_displayed()
+        client.gui.scroll_on_channel_click()
+
+
+class RegistrationMixin:
+    """What happens between the socket opening and the channels being joined."""
+
+    async def wait_for_welcome(self, config_file):
+        try:
+            await self._await_welcome_message()
+            return  # Successfully connected and received 001
+        except (OSError, ConnectionError) as e:
+            logging.error(f"Error occurred in wait_for_welcome: {e}.\n")
+            self.show_text(f"Connection lost during registration: {e}\n")
+            raise
+
+    # A nickname taken during registration is replaced by the real one plus a number.
+    NICK_TRIES = 10
+
+    _nick_base = None   # The nickname before any number was added
+
+    _nick_last = None   # The last nickname this client invented
+
+    _nick_tries = 0
+
+    def restore_base_nickname(self):
+        """Start a new registration from the real nickname if the last one was a number-suffixed stand-in."""
+        if self._nick_base is not None and self.nickname == self._nick_last:
+            self.nickname = self._nick_base
+        self._nick_base = self._nick_last = None
+        self._nick_tries = 0
+
+    async def handle_nickname_conflict(self, tokens):
+        """The server refused the nickname (433, 436, 437) during registration. Try the real one plus a number.
+
+        The number always goes onto the original nickname, so repeated conflicts don't pile digits up.
+        The result fits NICKLEN. When the server shows a shorter nick than the one sent, it cut it,
+        so its length is the limit. The same nickname is never sent twice in a row, and after
+        ``NICK_TRIES`` tries the connect fails instead of sending NICK until the timeout.
+        """
+        try:
+            rejected = tokens.params[1] if len(tokens.params) > 1 else self.nickname
+            if self._nick_base is None:
+                self._nick_base = self._nick_last = self.nickname
+            self._nick_tries += 1
+            if self._nick_tries > self.NICK_TRIES:
+                raise ConnectionError(f"Could not find a free nickname after {self.NICK_TRIES} tries. Pick another nickname.")
+
+            limit = max(1, self.nicknamelen)
+            if len(rejected) < len(self._nick_last):
+                limit = max(1, min(limit, len(rejected)))
+            new_nickname = self._nick_last
+            for _ in range(50):
+                suffix = str(random.randint(1, 99))
+                new_nickname = self._nick_base[:max(1, limit - len(suffix))] + suffix
+                if new_nickname not in (self._nick_last, rejected):
+                    break
+            await self.send_message(f'NICK {new_nickname}')
+            self.nickname = self._nick_last = new_nickname
+            self.show_text(f"Nickname already in use. Changed nickname to: {self.nickname}\n")
+        except OSError:
+            raise  # A ConnectionError ends the connect attempt.
+        except Exception as e:
+            logging.error(f"Error in handle_nickname_conflict: {e}")
+
+    async def automatic_join(self):
+        if self.use_auto_join:
+            for entry in self.auto_join_channels:
+                channel, key = rude_ircutil.split_channel_key(entry)
+                await self.join_channel(channel, key)
+                await asyncio.sleep(0.1)
+
+    def server_message_handler(self, tokens):
+        try:
+            if len(tokens.params) > 3:
+                params_combined = ' '.join(tokens.params[1:])
+                self.add_server_message(params_combined + "\n")
+            elif len(tokens.params) == 3:
+                params_combined = ' '.join(tokens.params[1:])
+                self.add_server_message(params_combined + "\n")
+            else:
+                data = tokens.params[1]
+                self.add_server_message(data + "\n")
+        except Exception as e:
+            logging.error(f"Error in server_message_handler: {e}")
+
+    def join_znc_channel(self, tokens):
+        channel = tokens.params[0]
+        user_info = tokens.hostmask.nickname
+        if user_info != self.nickname:
+            self.prtcl_JOIN(tokens)
+            return
+
+        # Check if the server entry exists
+        if self.server not in self.channel_messages:
+            self.channel_messages[self.server] = {}
+
+        # Add the channel entry if it doesn't exist
+        if channel not in self.channel_messages[self.server]:
+            self.channel_messages[self.server][channel] = []
+
+        # Check if the channel is already in the list of joined channels
+        if channel not in self.joined_channels:
+            self.joined_channels.append(channel)
+            self.update_gui_channel_list()
+
+    async def _await_welcome_message(self):
+        """Read server lines during registration until the client is ready. See ``Registration``."""
+        await Registration(self).run()

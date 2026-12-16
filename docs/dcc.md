@@ -101,7 +101,7 @@ The `[DCC]` section of `gui_config.ini`. See [configuration.md](configuration.md
 | [`Client/rude_dcc_client.py`](../src/rudechat4/Client/rude_dcc_client.py) | `/dcc`, the chat tabs, and the link to the manager |
 | [`GUI/dcc_window.py`](../src/rudechat4/GUI/dcc_window.py) | The transfers window |
 
-`handle_ctcp` in `rude_client.py` passes `DCC` messages to the client. They are handled even when `send_ctcp_response` is off, since they are offers for you to answer and not automatic replies.
+`handle_ctcp` in `Client/client_ctcp.py` passes `DCC` messages to the client. They are handled even when `send_ctcp_response` is off, since they are offers for you to answer and not automatic replies.
 
 Tests: `test_dcc_parse.py` (rules and settings), `test_dcc_transfer.py` (two managers over loopback), `test_dcc_client.py` (commands, chat tabs, and two clients with a file between them) and `test_dcc_window.py`.
 

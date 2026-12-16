@@ -1,6 +1,6 @@
 # Slash commands
 
-Type these in the input box. `command_parser` in [`rude_client.py`](../src/rudechat4/rude_client.py) handles them. The names below come from its `match` statement; the in-app `/help` output is the authority on arguments.
+Type these in the input box. `command_parser` in [`Client/client_input.py`](../src/rudechat4/Client/client_input.py) handles them. The names below come from its `match` statement; the in-app `/help` output is the authority on arguments.
 
 Anything that doesn't start with `/` is sent as a message to the current channel or DM.
 

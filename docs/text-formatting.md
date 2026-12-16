@@ -6,8 +6,8 @@ Line numbers refer to the files under `src/rudechat4`. They drift as the code ch
 
 ## The pipeline in one pass
 
-1. **Receive.** `handle_incoming_message` in `rude_client.py` reads bytes, decodes them as UTF-8 (bad bytes dropped) and removes four things: the sequences `ESC[?25h` and `ESC[?7h`, `\x06` and the bell character (line 2186). If `use_irc_colors` is `False` (the code's default), it also strips every `\x03` colour code with a regex (line 2190). Bold, italic and the other control codes stay.
-2. **Handle.** `prtcl_PRIVMSG` runs `replace_incoming_emojis` (a no-op unless `emoji_incoming` is on) and then `green_texter` on the message text (lines 4481 and 4484). Nicknames in the text get wrapped in ANSI colour sequences by `color_message_mentions`, and the sender's name by `ansi_color_nickname`.
+1. **Receive.** `handle_incoming_message` in `Client/client_dispatch.py` reads bytes, decodes them as UTF-8 (bad bytes dropped) and removes four things: the sequences `ESC[?25h` and `ESC[?7h`, `\x06` and the bell character. If `use_irc_colors` is `False` (the code's default), it also strips every `\x03` colour code with a regex. Bold, italic and the other control codes stay.
+2. **Handle.** `prtcl_PRIVMSG` runs `replace_incoming_emojis` (a no-op unless `emoji_incoming` is on) and then `green_texter` on the message text. Nicknames in the text get wrapped in ANSI colour sequences by `color_message_mentions`, and the sender's name by `ansi_color_nickname`.
 3. **Display.** `RudeGui.insert_text_widget` hands the finished string to a `BatchDecoderWorker`. The worker calls `RudeFormatter.decode_message` (turns control codes and ANSI into Qt formats and marks URLs as links) on a decode thread. The GUI thread then inserts the runs with `tag_text`. Pop-outs use the same formatter. The threading model is in [pyqt.md](pyqt.md#threads).
 
 On the way out, `handle_user_input` runs `escape_color_codes` and the pronoun filter. `send_message_chunks` then runs `replace_emojis` and `green_texter` before the line goes to the server.
@@ -124,7 +124,7 @@ Each nickname gets one hex colour, stored in `nickname_colours.json` in the conf
 - Your own nickname uses `main_nickname_color` from `[Utility]`, looked up each time (case-insensitively), so it overrides any colour saved for that nick. Nickname colouring must be on (`generate_nickname_colors`).
 - When `generate_nickname_colors` is `False`, every nickname gets `window_fg`.
 
-`update_nickname_colors` (`rude_client.py:1733`) assigns a colour when someone joins and moves the colour to the new name on a nick change. `prtcl_353` (line 4670) does the same for every name in a NAMES list, and it also writes the backup file.
+`update_nickname_colors` (`Client/client_messages.py`) assigns a colour when someone joins and moves the colour to the new name on a nick change. `prtcl_353` (`Client/client_events.py`) does the same for every name in a NAMES list, and it also writes the backup file.
 
 ### Saving and the backup file
 
@@ -150,13 +150,13 @@ Only `#rrggbb` values work for display. `ansi_color_nickname` strips a leading `
 
 ### Applying the colour: `ansi_color_nickname`
 
-`ansi_color_nickname` (`rude_client.py:1762`) looks up the nickname case-insensitively, converts the hex colour to red, green and blue, and returns `ESC[38;2;R;G;Bm<nickname>ESC[0m`. If there's no stored colour it uses `window_fg`. The decoder then draws that as 24-bit colour. The trailing `ESC[0m` resets everything, so a message that was bold before the nickname loses its bold afterwards.
+`ansi_color_nickname` (`Client/client_messages.py`) looks up the nickname case-insensitively, converts the hex colour to red, green and blue, and returns `ESC[38;2;R;G;Bm<nickname>ESC[0m`. If there's no stored colour it uses `window_fg`. The decoder then draws that as 24-bit colour. The trailing `ESC[0m` resets everything, so a message that was bold before the nickname loses its bold afterwards.
 
-The sent text isn't coloured. `color_message_mentions` (line 4427) runs after the line goes out, for local display and history only. It wraps every nickname in the current channel's user list that appears in the message. It matches whole words, ignores case, and skips matches next to a `.` or `/` (so it doesn't colour parts of file names or URLs).
+The sent text isn't coloured. `color_message_mentions` (`Client/client_events.py`) runs after the line goes out, for local display and history only. It wraps every nickname in the current channel's user list that appears in the message. It matches whole words, ignores case, and skips matches next to a `.` or `/` (so it doesn't colour parts of file names or URLs).
 
 ## Green text
 
-`green_texter` (`rude_client.py:1415`) wraps a line in `\x0303` and `\x0F` when it starts with one of these: `>`, `»`, `→`, `⇒`, `↣`, `➜`, `➤`, `➡`, `➝`, `➞`, `➟`, `➠`, `->` or `=>`. IRC colour 03 renders as `#00AA00`.
+`green_texter` (`Client/client_messages.py`) wraps a line in `\x0303` and `\x0F` when it starts with one of these: `>`, `»`, `→`, `⇒`, `↣`, `➜`, `➤`, `➡`, `➝`, `➞`, `➟`, `➠`, `->` or `=>`. IRC colour 03 renders as `#00AA00`.
 
 It's controlled by `green_text` (code default `True`). It runs on incoming messages, and also on lines you send, so other users see the green code on the wire. Since it runs after the colour-stripping in the receive loop, the added green code survives even when `use_irc_colors` is `False`. A server's own `\x03` codes don't.
 
@@ -193,7 +193,7 @@ Channel names are linked the same way. `find_channels` looks for a channel prefi
 
 **Setup.** Turn on **Replace Pronouns?** in the server config window, then click **Pronoun Channels** and add the channels to filter. The list is saved as `pronoun_channels` (comma separated) in the `.rudeserver` file. Matching ignores case, and the list reloads with the rest of the server config. An empty list filters nothing. `filtered_channels.txt` is no longer read; copy its channels into the list.
 
-**What it changes.** `handle_user_input` calls `replace_pronouns(text, current_channel)` once per line you send (`rude_client.py:2853`). It leaves incoming text alone. Parts of the text that look like `http://` or `https://` links are left untouched. The rules run in this order, and each one keeps the original capitalisation (all caps, first letter capital, or lower case):
+**What it changes.** `handle_user_input` calls `replace_pronouns(text, current_channel)` once per line you send (`Client/client_input.py`). It leaves incoming text alone. Parts of the text that look like `http://` or `https://` links are left untouched. The rules run in this order, and each one keeps the original capitalisation (all caps, first letter capital, or lower case):
 
 1. `his` or `her` followed by a relation word (`husband`, `wife`, `son`, `daughter`, `brother`, `sister`, `boyfriend`, `girlfriend`) becomes `their` plus a neutral word (`spouse`, `child`, `sibling`, `partner`). Each word keeps its own capitalisation, so `His Wife` becomes `Their Spouse`.
 2. `he's` or `she's` before `been`, `got`, `had`, `gone`, `done`, `made`, `seen` or `never` becomes `they've`.
@@ -205,7 +205,7 @@ The rules are regular expressions, not grammar. A sentence the patterns didn't e
 
 ## `/mock`
 
-`/mock <text>` runs `RudeMock.generate_mock` (`Client/rude_mock.py`). It upper-cases every character at an odd index (second, fourth and so on) and leaves the rest as typed, so `this is a test` becomes `tHiS Is a tEsT`. Spaces count as characters. The command then sends the result as a normal channel message and shows it locally (`cmd_mock`, `rude_client.py:5008`). It skips colour-code escaping, emoji and pronoun handling. Because `command_parser` splits the line on whitespace, repeated spaces in your text collapse to one.
+`/mock <text>` runs `RudeMock.generate_mock` (`Client/rude_mock.py`). It upper-cases every character at an odd index (second, fourth and so on) and leaves the rest as typed, so `this is a test` becomes `tHiS Is a tEsT`. Spaces count as characters. The command then sends the result as a normal channel message and shows it locally (`cmd_mock` ([client_commands.py](../src/rudechat4/Client/client_commands.py))). It skips colour-code escaping, emoji and pronoun handling. Because `command_parser` splits the line on whitespace, repeated spaces in your text collapse to one.
 
 ## Cowsay and fortunes
 
@@ -230,9 +230,9 @@ The shipped lists are `dadjoke`, `insults`, `therules` and `yomama`. The loader 
 - `/cowsay <name>` does the same for the named fortune file, if `Resources/Fortunes/<name>.txt` exists. Otherwise the whole argument is treated as the text to say (`cmd_cowsay`, line 4850).
 - `/fortunes` opens the fortunes folder in your file manager.
 
-**The bubble.** `cowsay` (line 3100) wraps the text at 100 characters (`wrap_text`), draws a box with `_` and `-` borders and `/ | \` sides, and appends a fixed cow drawing. Each line of the bubble gets a random IRC colour from 02 to 15 followed by a reset (`\x03NN ... \x0F`). The cow itself isn't coloured. Each output line goes out as its own `PRIVMSG`.
+**The bubble.** `cowsay` wraps the text at 100 characters (`wrap_text`), draws a box with `_` and `-` borders and `/ | \` sides, and appends a fixed cow drawing. Each line of the bubble gets a random IRC colour from 02 to 15 followed by a reset (`\x03NN ... \x0F`). The cow itself isn't coloured. Each output line goes out as its own `PRIVMSG`.
 
-Because the files sit inside the package, a reinstall or upgrade can overwrite files you add. The `/help` text says to use a "Fortune List folder" (line 3377), but the folder is `Resources/Fortunes`.
+Because the files sit inside the package, a reinstall or upgrade can overwrite files you add. The `/help` text says to use a "Fortune List folder", but the folder is `Resources/Fortunes`.
 
 ## ASCII art macros
 
@@ -245,18 +245,16 @@ Macros are `.txt` files in `Resources/Macros` inside the package. The macro name
 
 Because a colour code and a digit run together, write the colour as two digits (for example `\x0304text`) so the first digit of your text isn't read as part of the colour number.
 
-**Loading.** `load_ascii_art_macros` (line 2922) reads every `.txt` in the folder into a dictionary when a client starts. Add a file, then use the Chat menu's reload macros action (or `update_available_macros`) to pick it up without restarting. `/mac` lists the names. `/mac <name>` sends the macro line by line, 0.4 seconds apart, and shows each line locally. `/macros` opens the folder.
+**Loading.** `load_ascii_art_macros` reads every `.txt` in the folder into a dictionary when a client starts. Add a file, then use the Chat menu's reload macros action (or `update_available_macros`) to pick it up without restarting. `/mac` lists the names. `/mac <name>` sends the macro line by line, 0.4 seconds apart, and shows each line locally. `/macros` opens the folder.
 
 **Splash art** at startup uses the same `\xNN` rule. `show_startup_art` (`rude_gui.py:1282`) picks a random `.txt` from `Resources/Splashes` and runs it through `escape_color_codes` before displaying it. Splashes are shown only on your own screen.
 
-The `/help` text says macros go in an "Art folder" (line 3375). The code reads `Resources/Macros`.
+The `/help` text says macros go in an "Art folder" (`help_categories` in `Client/client_commands.py`). The code reads `Resources/Macros`.
 
 ## Code oddities noticed while writing this page
 
-- **Fourteen source files don't compile.** The latest commit (`174a20e`) moved docstrings and comments to column 0, directly after `def` and `class` lines. The parent commit parses cleanly; the current tree raises `IndentationError`. The files are `Util/nick_cleaner.py`, `Util/rude_logger.py`, `Util/copy_configs.py`, `Components/rude_user_list_widget.py`, `Components/rude_channel_list_widget.py`, `Components/rude_message_entry.py`, `Components/rude_text_browser.py`, `Components/rude_server_list_widget.py`, `Components/rude_color_option.py`, `Client/init_clients.py`, `Client/rude_pronouns.py`, `Client/rude_auto_away.py`, `Client/rude_friends.py` and `Client/rude_mock.py`. I found the error with `ast.parse` and didn't run the app. `rude_gui.py` and `rude_client.py` import several of them, so the app probably can't start from this tree. Re-indent those docstrings before building.
 - `rude_gui.py:1743`: a bare `\x03` sets white instead of resetting colour.
 - `rude_gui.py:1680` and `GUI/rude_popout.py:523`: `j + 4 <= len(codes)` is off by one for truncated 24-bit sequences.
 - `global_variables.py:17`: comments and values in `ANSI_TO_IRC_MAP` disagree for yellow.
 - `global_variables.py:108`: names for codes 16 to 98 don't match the hex colours in `irc_colors`.
-- `rude_client.py:3157`: `get_fortune_file` has a `print` after a `return` that never runs, and doesn't check that the file exists.
-- Fortune files shipped with a leading `%` produce an empty first entry when loaded (`rude_client.py:4891`, `:3174`).
+- Fortune files shipped with a leading `%` produce an empty first entry when loaded.

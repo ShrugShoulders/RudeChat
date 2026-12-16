@@ -193,7 +193,7 @@ class ConnectToServer(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             if exists:
                 Path(folder, f"{name}.rudeserver").write_text("[IRC]\n")
-            with mock.patch("rudechat4.rude_client.G_CONFIG_DIR", folder):
+            with mock.patch("rudechat4.Client.client_connection.G_CONFIG_DIR", folder):
                 asyncio.run(c.connect_to_specific_server(name))
         return c, started
 

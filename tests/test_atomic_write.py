@@ -11,7 +11,6 @@ from unittest import mock
 from rudechat4.Util.atomic_write import write_text_atomically
 
 try:
-    from rudechat4 import rude_client
     from rudechat4.rude_client import RudeChatClient
 except ImportError as e:  # PyQt6 or another GUI dependency is missing.
     RudeChatClient = None
@@ -85,7 +84,7 @@ class ListSaves(Directory):
         return client
 
     def saving(self):
-        return mock.patch.object(rude_client, "G_CONFIG_DIR", self.dir)
+        return mock.patch("rudechat4.Client.client_lists.G_CONFIG_DIR", self.dir)
 
     def test_opening_and_closing_chats_at_once_leaves_the_final_list(self):
         client = self.client()

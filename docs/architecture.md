@@ -39,7 +39,33 @@ What this means in practice:
 
 ## The IRC client
 
-`RudeChatClient` in [`rude_client.py`](../src/rudechat4/rude_client.py) is the largest file in the project. Its main areas are:
+`RudeChatClient` is defined in [`rude_client.py`](../src/rudechat4/rude_client.py). Its behaviour is split by subject into mixin classes in `Client/`, so every method is still reached through `self`. Registration is the exception: it is a separate `Registration` object in `client_registration.py`, made new for each connection.
+
+| File | What is in it |
+| --- | --- |
+| [`client_alerts.py`](../src/rudechat4/Client/client_alerts.py) | Mention highlighting, notifications and sounds. |
+| [`client_capabilities.py`](../src/rudechat4/Client/client_capabilities.py) | CAP negotiation, SASL, batches and the other IRCv3 pieces. |
+| [`client_channels.py`](../src/rudechat4/Client/client_channels.py) | Joining and leaving channels, DM tabs, and the lists shown beside the chat. |
+| [`client_commands.py`](../src/rudechat4/Client/client_commands.py) | The slash commands and their help. |
+| [`client_common.py`](../src/rudechat4/Client/client_common.py) | Small helpers shared by the client and its mixins. |
+| [`client_connection.py`](../src/rudechat4/Client/client_connection.py) | Opening, closing and reopening the connection. |
+| [`client_ctcp.py`](../src/rudechat4/Client/client_ctcp.py) | CTCP requests and replies, and the notices and server lines that go with them. |
+| [`client_dispatch.py`](../src/rudechat4/Client/client_dispatch.py) | Reading each server line and passing it to its handler. |
+| [`client_events.py`](../src/rudechat4/Client/client_events.py) | Handlers for what users and the server do: JOIN, PART, MODE, PRIVMSG and the rest. |
+| [`client_extras.py`](../src/rudechat4/Client/client_extras.py) | Cowsay, fortune and paste uploads. |
+| [`client_history.py`](../src/rudechat4/Client/client_history.py) | Saving and loading message history, away users and the chat logs. |
+| [`client_input.py`](../src/rudechat4/Client/client_input.py) | What the user types, and running slash commands. |
+| [`client_lists.py`](../src/rudechat4/Client/client_lists.py) | The ignore list, the DM list and ASCII art macros. |
+| [`client_messages.py`](../src/rudechat4/Client/client_messages.py) | Showing and storing chat messages, nickname colours and user order. |
+| [`client_registration.py`](../src/rudechat4/Client/client_registration.py) | What happens between the socket opening and the channels being joined. |
+| [`client_replies.py`](../src/rudechat4/Client/client_replies.py) | Server replies about topics, WHO, WHOIS and channel lists. |
+| [`client_sending.py`](../src/rudechat4/Client/client_sending.py) | Writing lines to the server, and keeping secrets out of what is shown or logged. |
+| [`client_settings.py`](../src/rudechat4/Client/client_settings.py) | Reading a server's config file, at start and on reload. |
+| [`client_tasks.py`](../src/rudechat4/Client/client_tasks.py) | The loops that run for the life of a connection. |
+
+A test that patches a module-level name, such as `G_CONFIG_DIR`, has to patch it in the file that holds the method being tested.
+
+Its main areas are:
 
 - **Connection:** `connect`, `connect_to_server`, `reconnect`, `disconnect`, `keep_alive`. It reads the server's `.rudeserver` file with `read_config`.
 - **Receive loop:** `handle_incoming_message` reads lines, decodes them with `irctokens`, and dispatches by IRC command (PRIVMSG, JOIN, MODE, numerics and so on).

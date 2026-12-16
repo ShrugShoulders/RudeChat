@@ -11,15 +11,15 @@ The client reads bytes, splits them into lines, and hands each line to `irctoken
 Two details are easy to miss:
 
 - Lines end at `\n`, and a `\r` before it is dropped, so a server, bridge or bouncer that sends a bare `\n` works as well as CRLF. A buffer of over 65536 characters with no line break is dropped, in both the welcome loop and the main loop.
-- Each `read(4096)` chunk goes through one incremental UTF-8 decoder per connection (`decode_received`, reset by `cap_reset`), so a character cut by the end of a read is completed by the next one. Bytes that are not UTF-8 are skipped. Both [`handle_incoming_message`](../src/rudechat4/rude_client.py) and [`_await_welcome_message`](../src/rudechat4/rude_client.py) use it.
+- Each `read(4096)` chunk goes through one incremental UTF-8 decoder per connection (`decode_received`, reset by `cap_reset`), so a character cut by the end of a read is completed by the next one. Bytes that are not UTF-8 are skipped. Both [`handle_incoming_message`](../src/rudechat4/Client/client_dispatch.py) and [`_await_welcome_message`](../src/rudechat4/Client/client_registration.py) use it.
 
-Outgoing lines are built as f-strings in [`send_message`](../src/rudechat4/rude_client.py#L688).
+Outgoing lines are built as f-strings in [`send_message`](../src/rudechat4/Client/client_sending.py).
 
 Before tokenising, the receive loop strips `\x1b[?25h`, `\x1b[?7h`, `\x06` and `\a` from the text. If the server's `use_irc_colors` setting is off, it also removes IRC colour codes (`\x03` plus digits) with a regex.
 
 ## Server config keys
 
-`read_config` ([line 74](../src/rudechat4/rude_client.py#L74)) reads the `[IRC]` section of a `.rudeserver` file. These keys decide the connection behaviour described below. For the full list and defaults, see [data-files.md](data-files.md).
+`read_config` ([client_settings.py](../src/rudechat4/Client/client_settings.py)) reads the `[IRC]` section of a `.rudeserver` file. These keys decide the connection behaviour described below. For the full list and defaults, see [data-files.md](data-files.md).
 
 | Key | Effect on the protocol |
 | --- | --- |
@@ -50,13 +50,13 @@ then create_tasks starts handle_incoming_message (steady-state loop) and the res
 
 ### Opening the socket
 
-`connect_to_server` ([line 292](../src/rudechat4/rude_client.py#L292)) uses `asyncio.open_connection` inside `wait_for` with a 256 second timeout.
+`connect_to_server` ([client_connection.py](../src/rudechat4/Client/client_connection.py)) uses `asyncio.open_connection` inside `wait_for` with a 256 second timeout.
 
 - TLS off: plain TCP.
 - TLS on and `ignore_cert` falsy: default SSL context with hostname checking and `CERT_REQUIRED`.
 - TLS on and `ignore_cert` truthy: `check_hostname = False`, `CERT_NONE`.
 
-Check the `ignore_cert` read. `read_config` uses `config.get(...)` (line 92), which returns a string. The string `"False"` is truthy in Python, so the `if not self.ignore_cert` branch is skipped and the `elif self.ignore_cert` branch runs. With the shipped `libera.rudeserver`, which contains `ignore_cert = False`, I expect certificate checks to be off. I read this from the code and did not run it against a server. `getboolean` would fix it.
+Check the `ignore_cert` read. `read_config` uses `config.get(...)`, which returns a string. The string `"False"` is truthy in Python, so the `if not self.ignore_cert` branch is skipped and the `elif self.ignore_cert` branch runs. With the shipped `libera.rudeserver`, which contains `ignore_cert = False`, I expect certificate checks to be off. I read this from the code and did not run it against a server. `getboolean` would fix it.
 
 Only `asyncio.TimeoutError` is caught here. Other connection errors (refused, DNS failure) propagate to the caller.
 
@@ -64,7 +64,7 @@ The client sends `PASS` straight after the socket opens, before any `CAP` line. 
 
 ### First lines
 
-`send_initial_commands` ([line 327](../src/rudechat4/rude_client.py#L327)) sends, in order:
+`send_initial_commands` ([client_connection.py](../src/rudechat4/Client/client_connection.py)) sends, in order:
 
 1. `CAP LS 302`
 2. `NICK <nickname>` and `USER <nickname> 0 * :<nickname>`, or the same with `znc_user` when ZNC is on.
@@ -119,7 +119,7 @@ If the network never sends `900`, the loop waits until the 60 second cap, and on
 
 ZNC mode changes three things: the login lines (above), how the client treats joins during registration, and how it handles replayed history.
 
-- `JOIN` lines for your own nick go to `join_znc_channel` ([line 377](../src/rudechat4/rude_client.py#L377)). It adds the channel to `joined_channels` and `channel_messages` without sending a `JOIN`. The bouncer already joined for you. `JOIN` lines from other nicks go to `prtcl_JOIN`.
+- `JOIN` lines for your own nick go to `join_znc_channel` ([client_registration.py](../src/rudechat4/Client/client_registration.py)). It adds the channel to `joined_channels` and `channel_messages` without sending a `JOIN`. The bouncer already joined for you. `JOIN` lines from other nicks go to `prtcl_JOIN`.
 - When `use_auto_join` is off, the client buffers `PRIVMSG` tokens (`PRIVMSGTOKENS`), topics (`332`, `333`, `TOPIC`) and names (`353`, `366`) instead of handling them at once. `reset_timer` stamps the time of the last such line. Once more than 0.30 seconds pass with no new stamp (checked at the next line), the client replays the buffered topics and names, then runs `process_PRIVMSG_tokens`, and returns.
 - `process_PRIVMSG_tokens` calls `prtcl_PRIVMSG(..., znc_privmsg=True)` for each buffered message, which saves and highlights without displaying (see [message-flow.md](message-flow.md)). It then sends `CAP REQ` for `away-notify`, `account-notify` and `extended-join`, sends `AWAY`, waits 0.8 s, and clears the chat view.
 - The "Syncing with ZNC" banner prints once, after the MOTD arrives, only when `use_auto_join` is off.
@@ -128,11 +128,11 @@ ZNC mode changes three things: the login lines (above), how the client treats jo
 
 During registration in ZNC mode, ZNC may send a `NICK` from the nick the client logged in with (`znc_user`) to its real network nickname. The first such line, once per registration, goes to `change_nickname(..., is_from_token=True)` with the new nick. I couldn't confirm ZNC's exact behaviour from the code, so this follows ZNC's documented habit of telling the client its network nick. Any other `NICK` line, including another user's change, goes to `prtcl_NICK` like it does after registration.
 
-After registration, `handle_znc_status_message` ([line 1585](../src/rudechat4/rude_client.py#L1585)) handles `*status` messages. A message containing "disconnected" resets the `away_notify`, `extended_join` and `account_notify` flags to false. This lets the CAP `NEW` handler request them again when the bouncer reconnects upstream.
+After registration, `handle_znc_status_message` ([client_messages.py](../src/rudechat4/Client/client_messages.py)) handles `*status` messages. A message containing "disconnected" resets the `away_notify`, `extended_join` and `account_notify` flags to false. This lets the CAP `NEW` handler request them again when the bouncer reconnects upstream.
 
 ## Capabilities
 
-`prtcl_CAP` ([line 3869](../src/rudechat4/rude_client.py#L3869)) handles `CAP`. The client always requests `away-notify`, `account-notify` and `extended-join`, and `sasl` when it is enabled. It also requests the extra capabilities below, but only when the server lists them in `CAP LS` or `CAP NEW`. The client records every listed capability in `server_caps` and every acknowledged one in `enabled_caps`. Both are cleared for each connection by `cap_reset`.
+`prtcl_CAP` ([client_capabilities.py](../src/rudechat4/Client/client_capabilities.py)) handles `CAP`. The client always requests `away-notify`, `account-notify` and `extended-join`, and `sasl` when it is enabled. It also requests the extra capabilities below, but only when the server lists them in `CAP LS` or `CAP NEW`. The client records every listed capability in `server_caps` and every acknowledged one in `enabled_caps`. Both are cleared for each connection by `cap_reset`.
 
 | Capability | Requested | Flag | Behaviour change |
 | --- | --- | --- | --- |
@@ -173,7 +173,7 @@ Notes from the code:
 
 ## ISUPPORT (005)
 
-`prtcl_005` ([line 4555](../src/rudechat4/rude_client.py#L4555)) runs only during registration. In the steady-state loop, `005` is `pass`, so a later `005` (some servers send one after a feature change) is ignored.
+`prtcl_005` ([client_events.py](../src/rudechat4/Client/client_events.py)) runs only during registration. In the steady-state loop, `005` is `pass`, so a later `005` (some servers send one after a feature change) is ignored.
 
 Each call first writes defaults, then overwrites them from the tokens it recognises:
 
@@ -212,13 +212,13 @@ Things to know:
 
 ## Commands and numerics
 
-The steady-state dispatcher is `handle_incoming_message` ([line 2143](../src/rudechat4/rude_client.py#L2143)). Each line goes through one `match tokens.command`. Every branch runs inside a `try` that logs and continues, so one bad line doesn't stop the loop. The tables below follow the order of the `match`.
+The steady-state dispatcher is `handle_incoming_message` ([client_dispatch.py](../src/rudechat4/Client/client_dispatch.py)). Each line goes through one `match tokens.command`. Every branch runs inside a `try` that logs and continues, so one bad line doesn't stop the loop. The tables below follow the order of the `match`.
 
 Display targets: the **chat view** is the current channel's text area. A client writes to it through `show_text`, which only does so while that client's server is selected (`is_displayed`). The **server tab** is the server's own buffer (`add_server_message`, stored in `motd_dict[server_name]`, which also highlights the server in the server list).
 
 ### Handled by a small "to client" helper
 
-`bprtcl_to_client` ([line 3521](../src/rudechat4/rude_client.py#L3521)) writes straight to the chat view.
+`bprtcl_to_client` ([client_replies.py](../src/rudechat4/Client/client_replies.py)) writes straight to the chat view.
 
 | Command or numeric | Meaning | Client action |
 | --- | --- | --- |
@@ -236,7 +236,7 @@ Display targets: the **chat view** is the current channel's text area. A client 
 
 ### Handled by a small "to server" helper
 
-`bprtcl_to_server` ([line 3547](../src/rudechat4/rude_client.py#L3547)) writes to the server tab.
+`bprtcl_to_server` ([client_replies.py](../src/rudechat4/Client/client_replies.py)) writes to the server tab.
 
 | Command or numeric | Meaning | Client action |
 | --- | --- | --- |
@@ -332,7 +332,7 @@ These appear in `_await_welcome_message` but not in the steady-state loop: `042`
 
 ### Which WHO to send
 
-`send_who` ([line 189](../src/rudechat4/rude_client.py#L189)) picks the form:
+`send_who` ([rude_client.py](../src/rudechat4/rude_client.py)) picks the form:
 
 - With `account_notify` on: `WHO <target> %nuhsrcdfa` (WHOX with the fields nick, user, host, server, realname, channel, hops, flags and account).
 - Otherwise: plain `WHO <target>`.
@@ -343,7 +343,7 @@ The code does not test whether the server supports WHOX. It relies on `account-n
 
 | Trigger | Where | Notes |
 | --- | --- | --- |
-| After joining | `request_who_for_all_channels` ([line 1084](../src/rudechat4/rude_client.py#L1084)) | Waits 4 s, then repeatedly takes the first **channel** (a name starting with one of `chantypes`) in `joined_channels` that is not in `cap_who_for_chan` and sends `WHO` for it, with a 14 s gap (some servers rate limit `WHO`). It reads the list fresh each round, so a channel that joins later, or a list that was replaced, is still covered. When nothing is left to ask it sets `who_for_chan_complete` and checks again every 5 s. It waits while the client is not connected. It runs until `loop_running` is false or it is cancelled. |
+| After joining | `request_who_for_all_channels` ([client_tasks.py](../src/rudechat4/Client/client_tasks.py)) | Waits 4 s, then repeatedly takes the first **channel** (a name starting with one of `chantypes`) in `joined_channels` that is not in `cap_who_for_chan` and sends `WHO` for it, with a 14 s gap (some servers rate limit `WHO`). It reads the list fresh each round, so a channel that joins later, or a list that was replaced, is still covered. When nothing is left to ask it sets `who_for_chan_complete` and checks again every 5 s. It waits while the client is not connected. It runs until `loop_running` is false or it is cancelled. |
 | `/join` | `command_parser` | Sends `WHO <channel>` right after `JOIN` |
 | `/who [mask]` | `cmd_who` | Sets `who_user_request` so the result prints to the chat view. No argument sends a bare `WHO`. |
 | Every 10 minutes | `request_who_for_missing_users` | For each channel member not in `who_user_data`, waits 10 s and sends `WHO <nick>`. |
@@ -352,7 +352,7 @@ The code does not test whether the server supports WHOX. It relies on `account-n
 
 ### Reading WHO replies
 
-`bprtcl_who_replies` ([line 3639](../src/rudechat4/rude_client.py#L3639)) handles three numerics.
+`bprtcl_who_replies` ([client_replies.py](../src/rudechat4/Client/client_replies.py)) handles three numerics.
 
 - `352` (plain WHO): reads channel, user, host, server, nick and flags from `params[1]` to `params[6]`, and `params[7]` as the "hops and realname" text.
 - `354` (WHOX): same first fields, then `params[8]` as account and `params[9]` as realname. This fits the fixed field order that WHOX replies use (channel, user, host, server, nick, flags, hops, account, realname) when the request has no `t` field.
@@ -362,7 +362,7 @@ The flags field starts with `H` (here) or `G` (gone). `G` becomes status "Away",
 
 Results are merged into `who_user_data[nick]`. A user seen in several channels gets a comma-separated `shared-channels` string and a `mode` string such as `#chan(@)`. With `354` the account goes into `account_cache` too. Nothing removes entries from `who_user_data` on `QUIT` or `NICK`; I found no deletion for it. The user info dialog (`RudeGui.open_user_info`) and the user list context menu read this dict.
 
-`update_user_data` exists twice: as a nested helper inside `bprtcl_who_replies` and as a method on the class ([line 3476](../src/rudechat4/rude_client.py#L3476)). The method looks unused.
+`update_user_data` is a nested helper inside `bprtcl_who_replies` ([client_replies.py](../src/rudechat4/Client/client_replies.py)).
 
 ### WHOIS
 
@@ -373,7 +373,7 @@ Results are merged into `who_user_data[nick]`. A user seen in several channels g
 | Background pass | `the_worker` waits until `who_for_chan_complete`, then `whois_worker` sends `WHOIS` for each entry in `away_users_dict` with an empty message, 5 s apart. It runs once, then clears `whois_data` and sets `whois_gathering_complete`. Needs `auto_whois`. |
 | Away DM | `_away_user_helper` calls `get_away_user_whois` when you message someone marked away with no text yet. |
 
-`bprtcl_whois_replies` ([line 3754](../src/rudechat4/rude_client.py#L3754)) builds `whois_data[nick]`:
+`bprtcl_whois_replies` ([client_replies.py](../src/rudechat4/Client/client_replies.py)) builds `whois_data[nick]`:
 
 | Numeric | Stored as |
 | --- | --- |
@@ -404,7 +404,7 @@ Gaps and oddities:
 
 ## CTCP
 
-`prtcl_PRIVMSG` calls `is_ctcp_command` ([line 1555](../src/rudechat4/rude_client.py#L1555)) on the raw message. It is true when the text starts and ends with `\x01`. Those messages go to `handle_ctcp` ([line 1132](../src/rudechat4/rude_client.py#L1132)) and then return. Ignored senders are dropped before this step.
+`prtcl_PRIVMSG` calls `is_ctcp_command` ([client_messages.py](../src/rudechat4/Client/client_messages.py)) on the raw message. It is true when the text starts and ends with `\x01`. Those messages go to `handle_ctcp` ([client_ctcp.py](../src/rudechat4/Client/client_ctcp.py)) and then return. Ignored senders are dropped before this step.
 
 `handle_ctcp` does nothing unless `send_ctcp_response` is on. That switch covers `ACTION` too, so with it off, other people's `/me` lines are dropped as well. I think this is unintended, but I didn't find a comment that says so.
 
@@ -418,12 +418,12 @@ Only the upper and lower case forms of each name are matched (`VERSION` or `vers
 | `FINGER` | `FINGER: <nick> <server_name> RudeChat4.2.0` |
 | `CLIENTINFO` | `CLIENTINFO VERSION TIME PING FINGER`. It doesn't list `MOO` or `ACTION`. |
 | `TIME` | `TIME <local date time>` using `pytz` and the `tzlocal` zone |
-| `ACTION` | No reply. `handle_action_ctcp` ([line 1194](../src/rudechat4/rude_client.py#L1194)) formats `* nick text`, stores it in `channel_messages`, and shows or pops it out. It files the line the way a normal message is filed: a status prefix such as the `@` in `@#channel` is dropped, and an action sent to you goes under the sender's name, opening the DM tab through `ensure_dm_tab` if it isn't open yet. |
+| `ACTION` | No reply. `handle_action_ctcp` ([client_ctcp.py](../src/rudechat4/Client/client_ctcp.py)) formats `* nick text`, stores it in `channel_messages`, and shows or pops it out. It files the line the way a normal message is filed: a status prefix such as the `@` in `@#channel` is dropped, and an action sent to you goes under the sender's name, opening the DM tab through `ensure_dm_tab` if it isn't open yet. |
 | anything else | Logged (if `log_on`) and ignored |
 
 Replies are only sent when `tokens.command == "PRIVMSG"`. The handler is never called for `NOTICE`, so CTCP replies you receive (for example from `/ctcp nick VERSION`) show up as plain notices through `prtcl_NOTICE`, control characters and all.
 
-Sending: `/ctcp <nick> <command>` calls `send_ctcp_request`, which sends `PRIVMSG <nick> :\x01<COMMAND>\x01` with the command upper-cased. `/me` sends `PRIVMSG <channel> :\x01ACTION <text>\x01` ([`cmd_me`](../src/rudechat4/rude_client.py#L4956)).
+Sending: `/ctcp <nick> <command>` calls `send_ctcp_request`, which sends `PRIVMSG <nick> :\x01<COMMAND>\x01` with the command upper-cased. `/me` sends `PRIVMSG <channel> :\x01ACTION <text>\x01` ([`cmd_me`](../src/rudechat4/Client/client_commands.py)).
 
 Neither a received `ACTION` nor your own `/me` calls `log_message`, so actions don't reach the plain-text chat logs. They do reach the saved history in `channel_messages`.
 
@@ -433,20 +433,20 @@ Several things keep the link honest:
 
 | Mechanism | Where | Behaviour |
 | --- | --- | --- |
-| Client `PING` | `keep_alive` ([line 949](../src/rudechat4/rude_client.py#L949)) | Loop: note the time, sleep 60 s, send `PING <server>`. The server's `PONG` reaches `prtcl_PONG`. |
+| Client `PING` | `keep_alive` ([client_tasks.py](../src/rudechat4/Client/client_tasks.py)) | Loop: note the time, sleep 60 s, send `PING <server>`. The server's `PONG` reaches `prtcl_PONG`. |
 | Server `PING` | `handle_incoming_message`, `prtcl_PING` | Replies `PONG <params[0]>` right away. |
 | Read timeout | `handle_incoming_message` | Each read is wrapped in `wait_for(..., 256)`. A quiet link for 256 s counts as dead. |
 | Empty read | same | `read` returns `b''` when the server closes the socket. |
 | Send timeout | `send_message` | `drain()` waits at most 10 s. A failure prints "Connection Error" in the chat view. It doesn't trigger a reconnect. |
 
-The ping label: `prtcl_PONG` ([line 4405](../src/rudechat4/rude_client.py#L4405)) computes `now - ping_start_time`, converts it to milliseconds, rounds to a whole number, appends `ms` (a 45 ms round trip shows as `45ms`), and calls `gui.update_server_ping`, which matches the server list entry on its whole name, ignoring case. `keep_alive` sets `ping_start_time` just before it sends `PING`, after its 60 second sleep, so the label shows the round trip only.
+The ping label: `prtcl_PONG` ([client_events.py](../src/rudechat4/Client/client_events.py)) computes `now - ping_start_time`, converts it to milliseconds, rounds to a whole number, appends `ms` (a 45 ms round trip shows as `45ms`), and calls `gui.update_server_ping`, which matches the server list entry on its whole name, ignoring case. `keep_alive` sets `ping_start_time` just before it sends `PING`, after its 60 second sleep, so the label shows the round trip only.
 
 
 `prtcl_PONG` also hides `PONG` lines from servers whose name starts with `irc`, and (in ZNC mode) names with a dot.
 
 ### Reconnect
 
-Three read failures call `reconnect` ([line 886](../src/rudechat4/rude_client.py#L886)): a timeout, an `OSError`, and an empty read. Each first tries `send_message('QUIT :<reason>')`. The timeout case builds the reason from `e.strerror`. On Python 3.11 and later, `asyncio.TimeoutError` is the built-in `TimeoutError` and its `strerror` is `None`, so the text reads `QUIT :None`. On older Pythons the attribute doesn't exist. I didn't check which versions the project supports. `connect_to_server` closes the old socket (`close_connection`) before it opens the new one.
+Three read failures call `reconnect` ([client_connection.py](../src/rudechat4/Client/client_connection.py)): a timeout, an `OSError`, and an empty read. Each first tries `send_message('QUIT :<reason>')`. The timeout case builds the reason from `e.strerror`. On Python 3.11 and later, `asyncio.TimeoutError` is the built-in `TimeoutError` and its `strerror` is `None`, so the text reads `QUIT :None`. On older Pythons the attribute doesn't exist. I didn't check which versions the project supports. `connect_to_server` closes the old socket (`close_connection`) before it opens the new one.
 
 `reconnect` does this:
 
@@ -463,6 +463,6 @@ Two side effects of re-registering: `joined_channels` is emptied, so the rejoin 
 
 ### Disconnect and quit
 
-`/disconnect <server>` ([`disconnect`](../src/rudechat4/rude_client.py#L2410)) sends `QUIT`, sets `disconnect_requested` true and `is_connected` false, then calls `shutdown_connection`, which sets `loop_running` false, cancels that client's own tasks and closes that client's own socket. It clears the ping label and calls `reset_state`. `/connect` starts everything again through `RudeGui.client_connect`, which cancels any leftover tasks first and prints the reason if the connection fails.
+`/disconnect <server>` ([`disconnect`](../src/rudechat4/Client/client_connection.py)) sends `QUIT`, sets `disconnect_requested` true and `is_connected` false, then calls `shutdown_connection`, which sets `loop_running` false, cancels that client's own tasks and closes that client's own socket. It clears the ping label and calls `reset_state`. `/connect` starts everything again through `RudeGui.client_connect`, which cancels any leftover tasks first and prints the reason if the connection fails.
 
 Quitting the app (`/quit` or the tray menu) runs `client_shutdown`. For every client at the same time, `shutdown_clients` sends one `QUIT` through `send_quit` (1 s limit), cancels that client's own tasks, closes its socket and saves its history. `disconnect_requested` is set first, so the closing socket doesn't start a reconnect. The whole shutdown normally takes well under a second.

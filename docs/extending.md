@@ -8,7 +8,7 @@ Resources (macros, fortunes, splashes, sounds) live in `src/rudechat4/Resources`
 
 The example below adds `/yell`.
 
-1. Open `command_parser` in [`rude_client.py`](../src/rudechat4/rude_client.py). It lowercases the first word into `primary_command` and matches on it. `args[0]` is the command, and `args[1:]` are the words after it, split on whitespace. Add a case above `case None`:
+1. Open `command_parser` in [`Client/client_input.py`](../src/rudechat4/Client/client_input.py). It lowercases the first word into `primary_command` and matches on it. `args[0]` is the command, and `args[1:]` are the words after it, split on whitespace. Add a case above `case None`:
 
    ```python
    case "yell": await self.cmd_yell(args)
@@ -33,7 +33,7 @@ Check these:
 ## An ASCII art macro
 
 1. Create `src/rudechat4/Resources/Macros/<name>.txt`. The file name without `.txt` is the macro name, and it's case-sensitive. Use a single word, because `/mac` reads its argument from a whitespace split.
-2. Put the art in the file as plain UTF-8 text. `load_ascii_art_macros` in `rude_client.py` reads each `*.txt` in that folder with `aiofiles` and stores the whole text in `self.ASCII_ART_MACROS[name]`. Other extensions are ignored.
+2. Put the art in the file as plain UTF-8 text. `load_ascii_art_macros` in `Client/client_lists.py` reads each `*.txt` in that folder with `aiofiles` and stores the whole text in `self.ASCII_ART_MACROS[name]`. Other extensions are ignored.
 3. Colour and format with literal text. `\x03` followed by a colour number, `\x02` for bold, `\x0F` to end formatting. They're written as four visible characters in the file, for example `\x0304`. `escape_color_codes` turns each `\xNN` into the real control character just before sending. The regex decodes one byte as UTF-8, so a value above `\x7F` would raise an error. The shipped `Resources/Splashes` files show the style. Macros such as `fedora.txt` and `Windows.txt` use it too.
 4. Know how it sends. `cmd_mac` splits the text with `splitlines()` and sends one `PRIVMSG` per line, with a 0.4 second pause between lines. Long art takes time to send, and the code doesn't check line length against the IRC limit.
 5. Load it. The macros are read when a client starts (the `load_ascii_art_macros` task that `RudeGui` creates for each client). To pick up a new file without a restart, use Chat > Reload Macros. That menu action calls `RudeGui.reload_macros`, which runs `update_available_macros` on the currently selected client only. With several servers, reload on each one.
@@ -45,7 +45,7 @@ Packaging: `pyproject.toml` ships `Resources/Macros/*`, and `RudeChat.spec` and 
 
 1. Create `src/rudechat4/Resources/Fortunes/<name>.txt`.
 2. Separate entries with a line that holds only `%`. The code does `f.read().strip().split('%')` and picks one entry at random with `random.choice`. A `%` inside an entry splits it, so avoid that character in the text. Look at `dadjoke.txt` for the layout: each entry starts after a `%` line.
-3. Use it. `/fortune <name>` sends one entry, one `PRIVMSG` per line. `/cowsay <name>` sends it inside a cow bubble. `/fortune` and `/cowsay` with no name pick a random file from the folder. `get_fortune_file` in `rude_client.py` does the file choice.
+3. Use it. `/fortune <name>` sends one entry, one `PRIVMSG` per line. `/cowsay <name>` sends it inside a cow bubble. `/fortune` and `/cowsay` with no name pick a random file from the folder. `get_fortune_file` in `Client/client_extras.py` does the file choice.
 4. Beware of name clashes. In `cmd_cowsay`, an argument that matches a fortune file name is treated as a fortune list. Anything else becomes the text for the cow. A list named `hello` would make `/cowsay hello` print a fortune.
 5. The name you type is compared with the `.txt` files that exist in the folder (`fortune_match`), ignoring case, so `/fortune ../x` or a full path matches nothing. A name with no list, an empty list or an unreadable file is reported in the chat and nothing is sent.
 6. Add the list to the "Fun" help text in `display_help` if you want users to find it. The help text names the shipped lists by hand.
@@ -64,7 +64,7 @@ The art appears at the top of the chat view, so check it at your usual window wi
 
 The code doesn't offer a sound-picker. It plays a fixed file.
 
-1. The notification sound is `Resources/Sounds/Notification4.wav` (a 24-bit mono WAV, 48 kHz). `mac_trigger_sound` and `linux_trigger_sound` in `rude_client.py` build the path from that name. To change the sound, replace that file and keep the name and the WAV format, or edit the two functions.
+1. The notification sound is `Resources/Sounds/Notification4.wav` (a 24-bit mono WAV, 48 kHz). `mac_trigger_sound` and `linux_trigger_sound` in `Client/client_alerts.py` build the path from that name. To change the sound, replace that file and keep the name and the WAV format, or edit the two functions.
 2. Turn on `custom_sounds = True` in the `.rudeserver` file. With it off, macOS plays the system `Ping.aiff` and Linux writes a terminal bell.
 3. `use_beep_noise` must be on as well. `trigger_beep_notification` only runs for a mention when it is.
 4. Playback uses `afplay` on macOS and `paplay` on Linux. Both are checked with `shutil.which` first. The Windows path (`win_trigger_sound`) ignores `custom_sounds` and plays a `winsound.Beep` tone. A custom file has no effect there.
@@ -90,7 +90,7 @@ Pop-out windows and other windows read attributes from the main `RudeGui`, for e
 Server settings live in `<name>.rudeserver`, section `[IRC]`. The README lists the keys.
 
 1. **Default file.** Add the key and its default to [`DefaultConfig/libera.rudeserver`](../src/rudechat4/DefaultConfig/libera.rudeserver). This file is the single source of defaults: the client and the editor read it at run time (`Util/server_defaults.py`), so existing files that lack the key get this value. It also seeds an empty config folder. If the key identifies the network or the user and shouldn't be inherited, add it to `NO_DEFAULT_OPTIONS` in that module.
-2. **Read it at connect time.** In `RudeChatClient.read_config` in `rude_client.py`, add `self.my_key = config.getboolean('IRC', 'my_key')` with the right getter. Don't add a `fallback=`: `read_config` starts from the default file's values, so old files still load. That method is a coroutine that runs when the client is set up.
+2. **Read it at connect time.** In `RudeChatClient.read_config` in `Client/client_settings.py`, add `self.my_key = config.getboolean('IRC', 'my_key')` with the right getter. Don't add a `fallback=`: `read_config` starts from the default file's values, so old files still load. That method is a coroutine that runs when the client is set up.
 3. **Reload it when the user clicks Apply.** `RudeChatClient.reload_config` repeats a subset of those reads. `RudeGui.open_client_config_window` calls it after the server editor closes. Add your line there if the setting should take effect without a reconnect. Connection settings such as `server`, `port`, `ssl_enabled`, `nickname` and the NickServ, SASL and ZNC fields are in `_CONNECT_SETTINGS` instead. They are read again at every connect (`refresh_connection_settings`), so a change needs `/reconnect`, not a restart.
 4. **Show it in the editor.** Add the key to `label_map` in `RudeConfigServer.start` in [`GUI/rude_config_server.py`](../src/rudechat4/GUI/rude_config_server.py) and to one of the `GROUPS` lists, or it appears under "Other" as plain text. The types are `bool`, `string`, `password`, `port`, `minutes`, `int`, `color` and `channels`. Add the key to `DEPENDENCIES` if a checkbox should switch it on and off.
 5. **Special case.** `auto_away_minutes` isn't read in `read_config`. The `AutoAway` class in `Client/rude_auto_away.py` opens the file itself, through `layered_server_config`, so it also gets the template default. If your key belongs to a helper class, follow that pattern and make the helper reload it from `reload_config`.

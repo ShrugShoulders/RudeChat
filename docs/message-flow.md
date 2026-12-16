@@ -64,7 +64,7 @@ When the server has acknowledged `echo-message` (see [capabilities](irc-protocol
 
 ### 2. `command_parser`
 
-[`command_parser`](../src/rudechat4/rude_client.py#L2523) splits the line into `args` only when it starts with `/`. For plain text, `args` is empty and `primary_command` is `None`, which matches `case None` and calls `handle_user_input`. A lone `/` also gives empty `args`, so it is sent as chat text.
+[`command_parser`](../src/rudechat4/Client/client_input.py) splits the line into `args` only when it starts with `/`. For plain text, `args` is empty and `primary_command` is `None`, which matches `case None` and calls `handle_user_input`. A lone `/` also gives empty `args`, so it is sent as chat text.
 
 A `/word` that matches no `case` does nothing and prints no error. [commands.md](commands.md) lists the commands. The ones that send chat or raw lines themselves are:
 
@@ -80,12 +80,12 @@ These bypass `handle_user_input`, so they skip the 420 character chunking, the p
 
 ### 3. `handle_user_input`
 
-[`handle_user_input`](../src/rudechat4/rude_client.py#L2842) prepares a normal chat line:
+[`handle_user_input`](../src/rudechat4/Client/client_input.py) prepares a normal chat line:
 
 1. Returns if the text is empty.
 2. If `use_auto_away` is on, calls `watcher.update_last_message_time()` so the auto-away timer restarts.
 3. `remove_away_status()`: if you are marked away, deletes the entry, clears the highlight and sends `AWAY`.
-4. `escape_color_codes` ([line 2916](../src/rudechat4/rude_client.py#L2916)): rewrites a typed `\xNN` (four characters) into the character with that hex value. This is how you type `\x03` to send a color code by hand. The formatting shortcuts in `RudeMessageEntry` insert the real control characters.
+4. `escape_color_codes` ([client_sending.py](../src/rudechat4/Client/client_sending.py)): rewrites a typed `\xNN` (four characters) into the character with that hex value. This is how you type `\x03` to send a color code by hand. The formatting shortcuts in `RudeMessageEntry` insert the real control characters.
 5. If `replace_pronouns` is on, calls `replace_pronouns(text, current_channel)`.
 6. If there's no `current_channel`, prints "No channel selected" and stops.
 7. Chunks the text.
@@ -98,7 +98,7 @@ Chunking is simple. If the first line is longer than 420 characters, the whole s
 
 ### 4. `send_message_chunks`
 
-[`send_message_chunks`](../src/rudechat4/rude_client.py#L2703) loops over chunks, then over `chunk.split('\n')`, skipping empty lines. For each line:
+[`send_message_chunks`](../src/rudechat4/Client/client_sending.py) loops over chunks, then over `chunk.split('\n')`, skipping empty lines. For each line:
 
 1. `replace_emojis`, then `green_texter` (wraps lines that start with `>` or similar arrows in green when `green_text` is on).
 2. `await send_user_message("PRIVMSG <channel> :<line>")`. If it returns `False`, the loop stops and steps 3 to 6 are skipped for this line and the rest.
@@ -109,11 +109,11 @@ Chunking is simple. If the first line is longer than 420 characters, the whole s
 
 The channel versus DM decision is `channel.startswith(...)` against `chantypes` from ISUPPORT.
 
-[`user_input_dm_message`](../src/rudechat4/rude_client.py#L2812) checks `self.current_channel` against `channel_messages` but then creates the list for `channel`. If the current tab isn't in the dict, this would replace the history for the DM target with an empty list. Most of the time the current tab is in the dict, so it rarely matters.
+[`user_input_dm_message`](../src/rudechat4/Client/client_input.py) checks `self.current_channel` against `channel_messages` but then creates the list for `channel`. If the current tab isn't in the dict, this would replace the history for the DM target with an empty list. Most of the time the current tab is in the dict, so it rarely matters.
 
 ### 5. `send_message`
 
-[`send_message`](../src/rudechat4/rude_client.py#L688) is the only place the client writes to the socket. It encodes `f'{message}\r\n'` as UTF-8, writes it, and awaits `drain()` with a 10 second timeout. It returns `True` when the line was written and `False` otherwise (no writer, or a socket error, which also prints a notice). Protocol callers ignore the result. Lines the user typed go through `send_user_message`, which first waits for its turn from the send limiter and, on failure, shows "Not connected. Message not sent." when there is no writer and sets `user_send_failed`. The callers then skip the chat echo, history save and log entry, and `RudeGui.on_enter_key` puts the typed text back in the entry box. There is still no send queue and no retry. A multi-line paste keeps its line breaks in the box (it grows up to five lines), and `on_enter_key` sends each line on its own. If one fails, the lines already sent stay sent and the failed line and those after it return to the box. See [irc-protocol.md](irc-protocol.md#keep-alive-and-timeouts) for what does and doesn't trigger a reconnect.
+[`send_message`](../src/rudechat4/Client/client_sending.py) is the only place the client writes to the socket. It encodes `f'{message}\r\n'` as UTF-8, writes it, and awaits `drain()` with a 10 second timeout. It returns `True` when the line was written and `False` otherwise (no writer, or a socket error, which also prints a notice). Protocol callers ignore the result. Lines the user typed go through `send_user_message`, which first waits for its turn from the send limiter and, on failure, shows "Not connected. Message not sent." when there is no writer and sets `user_send_failed`. The callers then skip the chat echo, history save and log entry, and `RudeGui.on_enter_key` puts the typed text back in the entry box. There is still no send queue and no retry. A multi-line paste keeps its line breaks in the box (it grows up to five lines), and `on_enter_key` sends each line on its own. If one fails, the lines already sent stay sent and the failed line and those after it return to the box. See [irc-protocol.md](irc-protocol.md#keep-alive-and-timeouts) for what does and doesn't trigger a reconnect.
 
 ### Pop-out windows
 
@@ -125,7 +125,7 @@ A pop-out has its own input box. Empty input is ignored. Plain text and `/me` ar
 
 ### 1. Read, decode and frame
 
-[`handle_incoming_message`](../src/rudechat4/rude_client.py#L2143) is a task started by `create_tasks`. Each pass:
+[`handle_incoming_message`](../src/rudechat4/Client/client_dispatch.py) is a task started by `create_tasks`. Each pass:
 
 1. `await asyncio.wait_for(reader.read(4096), 256)`. A timeout, an `OSError` or an empty read triggers `reconnect` (details in [irc-protocol.md](irc-protocol.md#reconnect)). `CancelledError` ends the loop.
 2. `decode_received(data)`, an incremental UTF-8 decoder that lasts for the connection. A character split across two reads is kept until the rest arrives. Bytes that are not UTF-8 are skipped.
@@ -139,7 +139,7 @@ A `match tokens.command` sends the line to a handler. Chat lines go to `prtcl_PR
 
 ### 3. `prtcl_PRIVMSG`
 
-[`prtcl_PRIVMSG`](../src/rudechat4/rude_client.py#L4465) takes the nick, target and text, and applies these steps in order:
+[`prtcl_PRIVMSG`](../src/rudechat4/Client/client_events.py) takes the nick, target and text, and applies these steps in order:
 
 1. `should_ignore_sender`: `rude_ircutil.mask_matches` of the full `nick!user@host` string against every pattern in `ignore_list`. Only `*` and `?` are wildcards, brackets are literal, and case folds with the server's CASEMAPPING. A match drops the line with no trace.
 2. Builds a `[HH:MM:SS] ` timestamp from the local clock. The server's time isn't used because `server-time` isn't requested.
@@ -154,7 +154,7 @@ The same method runs for ZNC playback, with `znc_privmsg=True`. That flag change
 
 ### 4. Channel messages
 
-[`handle_channel_message`](../src/rudechat4/rude_client.py#L1684) has three branches:
+[`handle_channel_message`](../src/rudechat4/Client/client_messages.py) has three branches:
 
 | Branch | When | What it does |
 | --- | --- | --- |
@@ -164,15 +164,15 @@ The same method runs for ZNC playback, with `znc_privmsg=True`. That flag change
 
 The helpers:
 
-- [`save_message`](../src/rudechat4/rude_client.py#L1812) appends a formatted line (`[time] <@nick> text\n`, with the nick colored by `ansi_color_nickname` and known nicknames in the text colored by `color_message_mentions`) to `channel_messages[server][channel]`. For a DM it keys the list by the sender. This list is the source for redrawing a channel when you switch to it.
-- [`log_message`](../src/rudechat4/rude_client.py#L2280) appends to `Logs/irc_log_<server_name>.<channel>.txt` in the config folder, but only when `use_logging` is on. It writes `[date time] <nick> text` using the text before nick coloring. IRC control codes in the text stay in the file. Multi-line text gets continuation lines. The line is queued and a background thread appends it (see `Util/rude_log_writer.py`), so a line can reach the file about 50 ms later. `destroy_client` flushes the queue at shutdown.
-- [`display_message`](../src/rudechat4/rude_client.py#L1859) draws the line only if the target is the current channel and this client is the selected one. It builds `timestamp<symbol nick> text`, colors known nicknames, and calls `gui.insert_text_widget`. If the channel isn't the visible one, it falls to the highlight step.
+- [`save_message`](../src/rudechat4/Client/client_messages.py) appends a formatted line (`[time] <@nick> text\n`, with the nick colored by `ansi_color_nickname` and known nicknames in the text colored by `color_message_mentions`) to `channel_messages[server][channel]`. For a DM it keys the list by the sender. This list is the source for redrawing a channel when you switch to it.
+- [`log_message`](../src/rudechat4/Client/client_history.py) appends to `Logs/irc_log_<server_name>.<channel>.txt` in the config folder, but only when `use_logging` is on. It writes `[date time] <nick> text` using the text before nick coloring. IRC control codes in the text stay in the file. Multi-line text gets continuation lines. The line is queued and a background thread appends it (see `Util/rude_log_writer.py`), so a line can reach the file about 50 ms later. `destroy_client` flushes the queue at shutdown.
+- [`display_message`](../src/rudechat4/Client/client_messages.py) draws the line only if the target is the current channel and this client is the selected one. It builds `timestamp<symbol nick> text`, colors known nicknames, and calls `gui.insert_text_widget`. If the channel isn't the visible one, it falls to the highlight step.
 - `pip_to_pop_out` builds the same line and calls `window.insert_text` on the pop-out window object stored in `gui.pop_out_windows`.
-- [`highlight_channel_if_not_current`](../src/rudechat4/rude_client.py#L1899) marks the entry in the channel list. A mention (the nickname appears anywhere in the text, case-insensitive substring) gets the mention color, other traffic gets the activity color. `save_highlight` remembers the choice in `highlighted_channels` so it survives a redraw of the list. The code skips activity coloring when the entry is already `#ff0000`, which is the default mention color. A custom `mention_note_color` wouldn't be recognised there.
+- [`highlight_channel_if_not_current`](../src/rudechat4/Client/client_messages.py) marks the entry in the channel list. A mention (the nickname appears anywhere in the text, case-insensitive substring) gets the mention color, other traffic gets the activity color. `save_highlight` remembers the choice in `highlighted_channels` so it survives a redraw of the list. The code skips activity coloring when the entry is already `#ff0000`, which is the default mention color. A custom `mention_note_color` wouldn't be recognised there.
 
 ### 5. Direct messages
 
-[`prepare_direct_message`](../src/rudechat4/rude_client.py#L1614) calls `log_message` first, then:
+[`prepare_direct_message`](../src/rudechat4/Client/client_messages.py) calls `log_message` first, then:
 
 1. Ignores lines from your own nick (this matters for ZNC echo).
 2. Makes sure a history list exists for the sender and adds the sender to `cap_who_for_chan` so the auto-WHO pass skips them.
@@ -184,10 +184,10 @@ For a DM, `display_message` takes its second branch: the line is drawn if the se
 
 ### 6. Notifications
 
-[`notify_user_if_mentioned`](../src/rudechat4/rude_client.py#L1525) runs after every non-CTCP `PRIVMSG`, DM or channel. It matches `\b<nickname>\b` (case-insensitive) against the text. Note this is stricter than the highlight test above, which is a plain substring check. On a match:
+[`notify_user_if_mentioned`](../src/rudechat4/Client/client_messages.py) runs after every non-CTCP `PRIVMSG`, DM or channel. It matches `\b<nickname>\b` (case-insensitive) against the text. Note this is stricter than the highlight test above, which is a plain substring check. On a match:
 
-1. `notify_user_of_mention` ([line 1273](../src/rudechat4/rude_client.py#L1273)) colors the channel entry with the mention color (unless it's the current channel), colors the server entry if you're viewing a different server, and, if `use_beep_noise` is on, calls `trigger_beep_notification`.
-2. `trigger_beep_notification` ([line 1350](../src/rudechat4/rude_client.py#L1350)) starts a thread that plays a sound: `afplay` on macOS, `paplay` or a terminal bell on Linux, `winsound.Beep` on Windows. The thread is kept in `ping_threads` and `thread_killer` reaps it. It then calls `gui.trigger_desktop_notification`.
+1. `notify_user_of_mention` ([client_alerts.py](../src/rudechat4/Client/client_alerts.py)) colors the channel entry with the mention color (unless it's the current channel), colors the server entry if you're viewing a different server, and, if `use_beep_noise` is on, calls `trigger_beep_notification`.
+2. `trigger_beep_notification` ([client_alerts.py](../src/rudechat4/Client/client_alerts.py)) starts a thread that plays a sound: `afplay` on macOS, `paplay` or a terminal bell on Linux, `winsound.Beep` on Windows. The thread is kept in `ping_threads` and `thread_killer` reaps it. It then calls `gui.trigger_desktop_notification`.
 3. [`trigger_desktop_notification`](../src/rudechat4/rude_gui.py#L689) shows a tray balloon, but only if `QApplication.activeWindow()` is `None`. The sound plays whether or not the window has focus.
 4. In ZNC mode, a mention in a channel that is detached or unknown calls `auto_attach`, which adds the channel to the list and sends `NAMES` and `TOPIC`.
 5. The line is appended to `mentions[target]`, which `/mentions` shows in the `!MENTIONS!` tab.
@@ -198,7 +198,7 @@ Other notification-like events skip this path. A friend coming online calls `tri
 
 ### 7. Persistence
 
-`channel_messages` is held in memory and written to `channel_messages_<server_name>.json` in the config folder by `auto_save` every 30 seconds ([`save_channel_messages`](../src/rudechat4/rude_client.py#L248), using a per-server `asyncio.Lock` and merging with the file on disk). `auto_trim` cuts each channel to its last 800 entries every 125 seconds. The comment in `trim_messages` says 500, the code keeps 800. The saved strings include the ANSI sequences used for nick coloring. See [data-files.md](data-files.md) for the files.
+`channel_messages` is held in memory and written to `channel_messages_<server_name>.json` in the config folder by `auto_save` every 30 seconds ([`save_channel_messages`](../src/rudechat4/Client/client_history.py), using a per-server `asyncio.Lock` and merging with the file on disk). `auto_trim` cuts each channel to its last 800 entries every 125 seconds. The comment in `trim_messages` says 500, the code keeps 800. The saved strings include the ANSI sequences used for nick coloring. See [data-files.md](data-files.md) for the files.
 
 ## Text decode path into the chat view
 
@@ -252,12 +252,12 @@ main thread (queued signal)
 | Step | Method | File |
 | --- | --- | --- |
 | Enter pressed | `bind_return_key`, `on_enter_key` | `rude_gui.py` |
-| Slash or text split | `command_parser` | `rude_client.py` |
-| Prepare chat text | `handle_user_input` | `rude_client.py` |
-| Send per line | `send_message_chunks`, `send_message` | `rude_client.py` |
-| Read and frame | `handle_incoming_message` | `rude_client.py` |
-| Parse chat line | `prtcl_PRIVMSG` | `rude_client.py` |
-| Store | `save_message`, `log_message`, `save_channel_messages` | `rude_client.py` |
+| Slash or text split | `command_parser` | `Client/client_input.py` |
+| Prepare chat text | `handle_user_input` | `Client/client_input.py` |
+| Send per line | `send_message_chunks`, `send_message` | `Client/client_sending.py` |
+| Read and frame | `handle_incoming_message` | `Client/client_dispatch.py` |
+| Parse chat line | `prtcl_PRIVMSG` | `Client/client_events.py` |
+| Store | `save_message`, `log_message`, `save_channel_messages` | `Client/client_messages.py`, `Client/client_history.py` |
 | Show | `display_message`, `pip_to_pop_out`, `insert_text_widget` | both |
 | Decode | `BatchDecoderWorker`, `decoder` | `rude_gui.py` |
 | Notify | `notify_user_if_mentioned`, `trigger_beep_notification`, `trigger_desktop_notification` | both |

@@ -155,7 +155,7 @@ class AwayUsersFile(Folder):
         client = self.client()
         if text is not None:
             self.write("Example_away_users.json", text, binary)
-        with mock.patch("rudechat4.rude_client.G_CONFIG_DIR", self.dir.name):
+        with mock.patch("rudechat4.Client.client_history.G_CONFIG_DIR", self.dir.name):
             client.load_away_users_from_file()
         return client
 
@@ -186,7 +186,7 @@ class AwayUsersFile(Folder):
     def test_saving_leaves_a_whole_file(self):
         client = self.client()
         client.away_users_dict = {"bob": "lunch"}
-        with mock.patch("rudechat4.rude_client.G_CONFIG_DIR", self.dir.name):
+        with mock.patch("rudechat4.Client.client_history.G_CONFIG_DIR", self.dir.name):
             client.save_away_users_to_file()
             client.away_users_dict = {}
             client.save_away_users_to_file()
@@ -195,7 +195,7 @@ class AwayUsersFile(Folder):
 
     def test_a_save_that_cannot_write_does_not_raise(self):
         client = self.client()
-        with mock.patch("rudechat4.rude_client.G_CONFIG_DIR", os.path.join(self.dir.name, "missing")):
+        with mock.patch("rudechat4.Client.client_history.G_CONFIG_DIR", os.path.join(self.dir.name, "missing")):
             client.save_away_users_to_file()
 
 

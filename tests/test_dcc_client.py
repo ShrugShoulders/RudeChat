@@ -267,7 +267,7 @@ class ChatTab(unittest.TestCase):
         client.history_for("bob").append("a normal dm\n")
         with tempfile.TemporaryDirectory() as folder:
             client.gui.save_lock = lambda name: _Lock()
-            with mock.patch("rudechat4.rude_client.G_CONFIG_DIR", folder):
+            with mock.patch("rudechat4.Client.client_history.G_CONFIG_DIR", folder):
                 asyncio.run(client.save_channel_messages())
             with open(os.path.join(folder, "channel_messages_Example.json")) as f:
                 saved = json.load(f)

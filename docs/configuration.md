@@ -15,51 +15,51 @@ This page lists every key RudeChat reads from `.rudeserver` files and `gui_confi
 
 ## `.rudeserver` keys
 
-All keys live in the `[IRC]` section. `RudeChatClient.read_config` (`rude_client.py` lines 74 to 123) reads them at startup. `RudeChatClient.reload_config` (lines 125 to 152) re-reads a subset after you edit the file. The "Reload" column says whether a key takes effect without a restart. See [Reload after editing](#reload-after-editing).
+All keys live in the `[IRC]` section. `RudeChatClient.read_config` (`Client/client_settings.py`) reads them at startup. `RudeChatClient.reload_config` re-reads a subset after you edit the file. The "Reload" column says whether a key takes effect without a restart. See [Reload after editing](#reload-after-editing).
 
 ### Connection
 
 | Key | Type | Default | What it does | Read at | Reload |
 | --- | --- | --- | --- | --- | --- |
-| `server_name` | string | none (falls back to `Server_<n>`) | Display name of the server. It is the key in `RudeGui.clients`. The config editor also uses it, lower-cased, as the file name. A file whose name is empty after trimming is read as no name. A name with a space, a path separator, a control character, any of `: * ? " < > |`, a leading or trailing dot, more than 64 characters, or a Windows device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1` to `COM9`, `LPT1` to `LPT9`, with or without an extension) is refused when the file loads, and the editor refuses it too. Avoid dots. | `rude_client.py:89`, `rude_gui.py:766` | No |
-| `server` | string | required | Host name passed to `asyncio.open_connection`. | `rude_client.py:77` | No |
-| `port` | int | required | TCP port. | `rude_client.py:78` | No |
-| `ssl_enabled` | bool | required | Wraps the connection in TLS. | `rude_client.py:79`, used at `:297` | No |
-| `ignore_cert` | bool | `False` | Skips certificate and host name checks on a TLS connection. | `rude_client.py:92`, used at `:298` and `:306` | No |
-| `nickname` | string | required | Nickname for `NICK` and `USER`. If the server answers 433, the client adds a random number from 1 to 99 and carries on. | `rude_client.py:80`, `:337`, `:350` | No |
-| `auto_connect_to_networks` | bool | `True` | When `False`, the server is added to the server list but the client doesn't connect on startup. | `rude_client.py:112`, used at `rude_gui.py:771` | No |
+| `server_name` | string | none (falls back to `Server_<n>`) | Display name of the server. It is the key in `RudeGui.clients`. The config editor also uses it, lower-cased, as the file name. A file whose name is empty after trimming is read as no name. A name with a space, a path separator, a control character, any of `: * ? " < > |`, a leading or trailing dot, more than 64 characters, or a Windows device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1` to `COM9`, `LPT1` to `LPT9`, with or without an extension) is refused when the file loads, and the editor refuses it too. Avoid dots. | `read_config`, used by `inform_gui`, `display_server_motd`, `highlight_server`, `show_batch_summary` | No |
+| `server` | string | required | Host name passed to `asyncio.open_connection`. | `read_config`, used by `join_channel`, `adopt_channel_spelling`, `history_for`, `open_search_channel` | No |
+| `port` | int | required | TCP port. | `read_config`, used by `open_stream`, `connect_to_server`, `handle` | No |
+| `ssl_enabled` | bool | required | Wraps the connection in TLS. | `read_config`, used by `sasl_start_next`, `connect_to_server` | No |
+| `ignore_cert` | bool | `False` | Skips certificate and host name checks on a TLS connection. | `read_config`, used by `connect_to_server` | No |
+| `nickname` | string | required | Nickname for `NICK` and `USER`. If the server answers 433, the client adds a random number from 1 to 99 and carries on. | `read_config`, used by `is_own_nick`, `cmd_broadcast`, `cmd_cowsay`, `cmd_fortune` | No |
+| `auto_connect_to_networks` | bool | `True` | When `False`, the server is added to the server list but the client doesn't connect on startup. | `read_config` | No |
 
 ### Joining channels
 
 | Key | Type | Default | What it does | Read at | Reload |
 | --- | --- | --- | --- | --- | --- |
-| `auto_join_channels` | comma-separated list | empty | Channels to join after connecting. The value is split on `,` and each entry is trimmed, so `#a,#b` and `#a, #b` both work. For a channel with a key, add a space and the key: `#secret hunter2,#open`. The key is sent with `JOIN`. A missing key means no channels. | `rude_client.py:83`, `:130` | Yes. New channels are joined. Removed ones aren't left. |
-| `use_auto_join` | bool | `True` | `True`: the client sends `JOIN` for each auto-join channel. `False`: the client waits for the server or bouncer to say which channels you are in. This is the mode for ZNC. See [ZNC setup](#znc-setup). | `rude_client.py:84` | No |
-| `auto_rejoin` | bool | `True` | Rejoin a channel after you're kicked, after 1 s, then 5 s, then 15 s. A fourth kick within two minutes is not followed by a rejoin, and the chat says so (`/join` tries again). If `False`, the kicked channel is removed from your list. | `rude_client.py:85`, used at `:4090` | No |
-| `auto_join_invite` | bool | `False` | Join a channel when someone invites you. Off by default: an invite is only shown, so nobody can pull you into a channel. Set `True` to join automatically. An invite to a name with a space or control character in it is never joined. | `rude_client.py:110`, used at `:3970` | Yes |
+| `auto_join_channels` | comma-separated list | empty | Channels to join after connecting. The value is split on `,` and each entry is trimmed, so `#a,#b` and `#a, #b` both work. For a channel with a key, add a space and the key: `#secret hunter2,#open`. The key is sent with `JOIN`. A missing key means no channels. | `read_config`, used by `automatic_join`, `join_new_channels` | Yes. New channels are joined. Removed ones aren't left. |
+| `use_auto_join` | bool | `True` | `True`: the client sends `JOIN` for each auto-join channel. `False`: the client waits for the server or bouncer to say which channels you are in. This is the mode for ZNC. See [ZNC setup](#znc-setup). | `read_config`, used by `handle`, `finish`, `reset_timer`, `automatic_join` | No |
+| `auto_rejoin` | bool | `True` | Rejoin a channel after you're kicked, after 1 s, then 5 s, then 15 s. A fourth kick within two minutes is not followed by a rejoin, and the chat says so (`/join` tries again). If `False`, the kicked channel is removed from your list. | `read_config`, used by `prtcl_KICK` | No |
+| `auto_join_invite` | bool | `False` | Join a channel when someone invites you. Off by default: an invite is only shown, so nobody can pull you into a channel. Set `True` to join automatically. An invite to a name with a space or control character in it is never joined. | `read_config`, used by `prtcl_INVITE` | Yes |
 
 ### Authentication
 
 | Key | Type | Default | What it does | Read at | Reload |
 | --- | --- | --- | --- | --- | --- |
-| `use_nickserv_auth` | bool | `False` | Send `IDENTIFY` to NickServ after the MOTD. | `rude_client.py:81` | No |
-| `nickserv_password` | string | required when `use_nickserv_auth` is true, otherwise ignored | NickServ password. | `rude_client.py:82` | No |
-| `sasl_enabled` | bool | `False` | Request the `sasl` capability and authenticate with SASL. See [SASL setup](#sasl-setup). | `rude_client.py:86` | No |
-| `sasl_username` | string | `None` | SASL account name. The client sends it as both the authorisation and authentication identity. | `rude_client.py:87`, used at `:3834` | No |
-| `sasl_password` | string | `None` | SASL password. | `rude_client.py:88` | No |
-| `sasl_mechanism` | string | `auto` | `auto`, `PLAIN`, `EXTERNAL`, `ECDSA-NIST256P-CHALLENGE`, `SCRAM-SHA-1`, `SCRAM-SHA-256` or `SCRAM-SHA-512`. The editor shows a drop-down. | `rude_client.py` (`_STARTUP_SETTINGS`) | No |
-| `sasl_cert` | string | empty | PEM client certificate for `EXTERNAL`. Also holds the key when `sasl_key` is empty. | `rude_client.py` (`load_sasl_client_cert`) | No |
-| `sasl_key` | string | empty | PEM private key file, when it isn't in `sasl_cert`. No passphrase. | `rude_client.py` (`load_sasl_client_cert`) | No |
-| `sasl_ecdsa_key` | string | empty | PEM private key file (NIST P-256, no passphrase) for `ECDSA-NIST256P-CHALLENGE`. `sasl_username` is the account name it logs in as. | `rude_client.py` (`load_sasl_ecdsa_key`) | No |
-| `znc_connection` | bool | `False` | Treat the server as a ZNC bouncer. | `rude_client.py:90` | No |
-| `znc_user` | string | `None` | Sent as the `NICK` and `USER` name when `znc_connection` is true. | `rude_client.py:93`, used at `:334` | No |
-| `server_password` | string | empty | Sent as `PASS <value>` right after the socket opens, for a server or bouncer that wants a connection password. Ignored when `znc_connection` is true, which sends `znc_password` instead. Blank means no `PASS` line. A missing key is blank. | `rude_client.py`, `connect_to_server` | No |
-| `proxy_type` | string | `none` | `none`, `socks5` or `http` (HTTP CONNECT). Anything else stops the file from loading. See [Proxy setup](#proxy-setup). | `rude_client.py`, `open_stream` | No |
-| `proxy_host` | string | empty | Proxy address. Required when `proxy_type` is not `none`. | `rude_client.py`, `open_stream` | No |
-| `proxy_port` | int | `9050` | Proxy port, 1 to 65535. | `rude_client.py`, `open_stream` | No |
+| `use_nickserv_auth` | bool | `False` | Send `IDENTIFY` to NickServ after the MOTD. | `read_config`, used by `handle`, `auth_done` | No |
+| `nickserv_password` | string | required when `use_nickserv_auth` is true, otherwise ignored | NickServ password. | `read_config`, used by `handle` | No |
+| `sasl_enabled` | bool | `False` | Request the `sasl` capability and authenticate with SASL. See [SASL setup](#sasl-setup). | `read_config`, used by `load_sasl_client_cert`, `sasl_try_next`, `prtcl_AUTHENTICATE`, `prtcl_CAP` | No |
+| `sasl_username` | string | `None` | SASL account name. The client sends it as both the authorisation and authentication identity. | `read_config`, used by `sasl_start`, `sasl_start_next` | No |
+| `sasl_password` | string | `None` | SASL password. | `read_config`, used by `sasl_start`, `sasl_start_next` | No |
+| `sasl_mechanism` | string | `auto` | `auto`, `PLAIN`, `EXTERNAL`, `ECDSA-NIST256P-CHALLENGE`, `SCRAM-SHA-1`, `SCRAM-SHA-256` or `SCRAM-SHA-512`. The editor shows a drop-down. | `Client/client_settings.py` (`_STARTUP_SETTINGS`) | No |
+| `sasl_cert` | string | empty | PEM client certificate for `EXTERNAL`. Also holds the key when `sasl_key` is empty. | `Client/client_capabilities.py` (`load_sasl_client_cert`) | No |
+| `sasl_key` | string | empty | PEM private key file, when it isn't in `sasl_cert`. No passphrase. | `Client/client_capabilities.py` (`load_sasl_client_cert`) | No |
+| `sasl_ecdsa_key` | string | empty | PEM private key file (NIST P-256, no passphrase) for `ECDSA-NIST256P-CHALLENGE`. `sasl_username` is the account name it logs in as. | `Client/client_capabilities.py` (`load_sasl_ecdsa_key`) | No |
+| `znc_connection` | bool | `False` | Treat the server as a ZNC bouncer. | `read_config`, used by `connect_to_server`, `send_initial_commands`, `reconnect`, `monitor_supported` | No |
+| `znc_user` | string | `None` | Sent as the `NICK` and `USER` name when `znc_connection` is true. | `read_config`, used by `send_initial_commands` | No |
+| `server_password` | string | empty | Sent as `PASS <value>` right after the socket opens, for a server or bouncer that wants a connection password. Ignored when `znc_connection` is true, which sends `znc_password` instead. Blank means no `PASS` line. A missing key is blank. | `Client/client_connection.py`, `connect_to_server` | No |
+| `proxy_type` | string | `none` | `none`, `socks5` or `http` (HTTP CONNECT). Anything else stops the file from loading. See [Proxy setup](#proxy-setup). | `Client/client_connection.py`, `open_stream` | No |
+| `proxy_host` | string | empty | Proxy address. Required when `proxy_type` is not `none`. | `Client/client_connection.py`, `open_stream` | No |
+| `proxy_port` | int | `9050` | Proxy port, 1 to 65535. | `Client/client_connection.py`, `open_stream` | No |
 | `proxy_username` | string | empty | Proxy login. For SOCKS5 it is offered only when this or the password is set. | `Util/proxy.py` | No |
 | `proxy_password` | string | empty | Proxy password. Stored in plain text. | `Util/proxy.py` | No |
-| `znc_password` | string | `None` | Sent as `PASS <value>` right after the socket opens when `znc_connection` is true. | `rude_client.py:91`, used at `:321` | No |
+| `znc_password` | string | `None` | Sent as `PASS <value>` right after the socket opens when `znc_connection` is true. | `read_config`, used by `connect_to_server` | No |
 
 Step-by-step setup is in [SASL setup](#sasl-setup), [NickServ setup](#nickserv-setup), [Proxy setup](#proxy-setup) and [ZNC setup](#znc-setup).
 
@@ -67,22 +67,22 @@ Step-by-step setup is in [SASL setup](#sasl-setup), [NickServ setup](#nickserv-s
 
 | Key | Type | Default | What it does | Read at | Reload |
 | --- | --- | --- | --- | --- | --- |
-| `use_time_stamp` | bool | `True` | Prefix chat lines with `[HH:MM:SS]`. | `rude_client.py:100` | Yes |
-| `show_hostmask` | bool | `True` | Join, part and quit lines show the full `nick!user@host` mask. If `False` they show the coloured nickname only. Stored as `show_full_hostmask`. | `rude_client.py:101`, used at `:4010`, `:4362`, `:4506` | Yes |
-| `show_join_part_quit_nick` | bool | `True` | Show join, part, quit and nick-change lines at all. | `rude_client.py:102` | Yes |
-| `display_user_modes` | bool | `True` | Show the mode symbol (`@`, `+` and so on) next to nicknames in chat. | `rude_client.py:95`, used at `:1845` | Yes |
-| `mention_note_color` | colour string | `#ff0000` | Background of a channel or server entry when someone mentions you. Converted to lowercase `#rrggbb` on read and on reload, so names such as `red` and capitals in hex values are accepted. | `rude_client.py:98`, `:131` | Yes, but see note below |
-| `activity_note_color` | colour string | `#008000` | Background of a channel or server entry that has new activity. | `rude_client.py:99`, `:132` | Yes, but see note below |
-| `use_irc_colors` | bool | `True` | When `False`, the receive loop strips `\x03` colour codes from incoming data before parsing. Bold, italic and the other control codes stay. See [text-formatting.md](text-formatting.md). | `rude_client.py:94`, used at `:2190` | Yes |
-| `use_emojis` | bool | `True` | Master switch for emoji replacement (smileys such as `:)` and `:name:` aliases). When `False` nothing is converted. | `rude_client.py` `_RELOADABLE_SETTINGS` | Yes |
+| `use_time_stamp` | bool | `True` | Prefix chat lines with `[HH:MM:SS]`. | `read_config`, used by `cmd_broadcast`, `cmd_fortune`, `cmd_mac`, `cmd_me` | Yes |
+| `show_hostmask` | bool | `True` | Join, part and quit lines show the full `nick!user@host` mask. If `False` they show the coloured nickname only. Stored as `show_full_hostmask`. | `read_config` | Yes |
+| `show_join_part_quit_nick` | bool | `True` | Show join, part, quit and nick-change lines at all. | `read_config`, used by `show_batch_summary`, `prtcl_JOIN`, `prtcl_NICK`, `prtcl_PART` | Yes |
+| `display_user_modes` | bool | `True` | Show the mode symbol (`@`, `+` and so on) next to nicknames in chat. | `read_config`, used by `get_mode_symbol`, `get_user_mode` | Yes |
+| `mention_note_color` | colour string | `#ff0000` | Background of a channel or server entry when someone mentions you. Converted to lowercase `#rrggbb` on read and on reload, so names such as `red` and capitals in hex values are accepted. | `read_config`, used by `highlight_channel`, `highlight_server`, `restore_channel_bg_colors`, `save_highlight` | Yes, but see note below |
+| `activity_note_color` | colour string | `#008000` | Background of a channel or server entry that has new activity. | `read_config`, used by `highlight_server`, `handle_action_ctcp`, `_highlight_channel_by_name`, `save_highlight` | Yes, but see note below |
+| `use_irc_colors` | bool | `True` | When `False`, the receive loop strips `\x03` colour codes from incoming data before parsing. Bold, italic and the other control codes stay. See [text-formatting.md](text-formatting.md). | `read_config` | Yes |
+| `use_emojis` | bool | `True` | Master switch for emoji replacement (smileys such as `:)` and `:name:` aliases). When `False` nothing is converted. | `Client/client_settings.py` `_RELOADABLE_SETTINGS` | Yes |
 | `emoji_smileys` | bool | `True` | Convert text smileys. Turn off to keep only `:name:` aliases. | same | Yes |
 | `emoji_outgoing` | bool | `True` | Convert in the lines you send (and your own lines shown back to you). | same | Yes |
 | `emoji_incoming` | bool | `False` | Convert in lines other people send. Off by default so their text appears as they typed it. | same | Yes |
-| `green_text` | bool | `False` | Wrap lines that start with `>` or another arrow symbol in green. | `rude_client.py:109`, used at `:1417` | Yes |
-| `replace_pronouns` | bool | `False` | Rewrite gendered pronouns in your outgoing messages, in channels listed in `pronoun_channels`. | `rude_client.py:107`, used at `:2853` | Yes |
-| `pronoun_channels` | comma separated list | empty | Channels where `replace_pronouns` applies. Edited with the **Pronoun Channels** button in the server config window. If empty, nothing is filtered. | `rude_client.py`, used in `handle_user_input` | Yes |
-| `send_ctcp_response` | bool | `True` | Answer incoming CTCP requests such as VERSION and PING. | `rude_client.py:108`, used at `:1141` | Yes |
-| `auto_whois` | bool | `False` | Send `WHOIS` for users who message you, and for tracked away users. | `rude_client.py:104`, used at `:171`, `:1576` | Yes |
+| `green_text` | bool | `False` | Wrap lines that start with `>` or another arrow symbol in green. | `read_config`, used by `green_texter` | Yes |
+| `replace_pronouns` | bool | `False` | Rewrite gendered pronouns in your outgoing messages, in channels listed in `pronoun_channels`. | `read_config`, used by `handle_user_input` | Yes |
+| `pronoun_channels` | comma separated list | empty | Channels where `replace_pronouns` applies. Edited with the **Pronoun Channels** button in the server config window. If empty, nothing is filtered. | `Client/client_input.py`, used in `handle_user_input` | Yes |
+| `send_ctcp_response` | bool | `True` | Answer incoming CTCP requests such as VERSION and PING. | `read_config`, used by `handle_ctcp` | Yes |
+| `auto_whois` | bool | `False` | Send `WHOIS` for users who message you, and for tracked away users. | `read_config`, used by `whois_worker`, `get_direct_message_target` | Yes |
 
 `read_config` and `reload_config` use the same conversion for both colours (`normalize_note_color`) and the same template defaults. An invalid colour value falls back to the template's colour. The highlight code compares these strings with `QColor.name()`, which is lowercase hex, so they have to be in that form.
 
@@ -90,18 +90,18 @@ Step-by-step setup is in [SASL setup](#sasl-setup), [NickServ setup](#nickserv-s
 
 | Key | Type | Default | What it does | Read at | Reload |
 | --- | --- | --- | --- | --- | --- |
-| `use_auto_away` | bool | `True` | Mark you away after you've been idle for `auto_away_minutes`. Sending a message or `/me` resets the timer and clears away. | `rude_client.py:96`, used at `:924`, `:2845` | Yes |
-| `auto_away_minutes` | int (1 to 1440 in the editor) | `30` | Idle minutes before auto away. Read by `AutoAway`, not by the client. A non-numeric value logs an error and uses the template's value. The check runs every 120 seconds, so the real delay can be up to two minutes longer. | `Client/rude_auto_away.py:34`, `rude_client.py:119` | Yes |
+| `use_auto_away` | bool | `True` | Mark you away after you've been idle for `auto_away_minutes`. Sending a message or `/me` resets the timer and clears away. | `read_config`, used by `register_user_activity`, `away_watcher` | Yes |
+| `auto_away_minutes` | int (1 to 1440 in the editor) | `30` | Idle minutes before auto away. Read by `AutoAway`, not by the client. A non-numeric value logs an error and uses the template's value. The check runs every 120 seconds, so the real delay can be up to two minutes longer. | `read_config` | Yes |
 | `send_burst` | int (1 to 50) | `4` | How many lines you type or paste go out at once before pacing starts. See [Send pacing](#send-pacing). Reloads with `/reload`. | `rude_client.py` |
 | `send_interval_ms` | int (0 to 60000) | `1000` | Milliseconds between lines after the burst. `0` turns pacing off. Reloads with `/reload`. | `rude_client.py` |
-| `use_beep_noise` | bool | `True` | Play a sound and show a tray notification when you're mentioned. | `rude_client.py:103`, used at `:1284` | Yes |
-| `custom_sounds` | bool | `False` | Use `Resources/Sounds/Notification4.wav` instead of the system sound. macOS uses `afplay` and Linux uses `paplay`. The README says "Linux Only", but the macOS branch exists too. Windows always uses `winsound.Beep`. | `rude_client.py:105`, used at `:1391`, `:1399` | Yes |
-| `use_logging` | bool | `True` | Write plain text chat logs to `Logs/irc_log_<server>.<channel>.txt`. | `rude_client.py:106`, used at `:2284` | Yes |
-| `log_on` | bool | `False` | Turn on verbose client debug logging. This also lets DEBUG lines into `RudeChat4.log`, which is otherwise INFO and above. Don't confuse it with `use_logging`. | `rude_client.py:111` | Yes |
+| `use_beep_noise` | bool | `True` | Play a sound and show a tray notification when you're mentioned. | `read_config`, used by `notify_user_of_mention` | Yes |
+| `custom_sounds` | bool | `False` | Use `Resources/Sounds/Notification4.wav` instead of the system sound. macOS uses `afplay` and Linux uses `paplay`. The README says "Linux Only", but the macOS branch exists too. Windows always uses `winsound.Beep`. | `read_config`, used by `mac_trigger_sound`, `linux_trigger_sound` | Yes |
+| `use_logging` | bool | `True` | Write plain text chat logs to `Logs/irc_log_<server>.<channel>.txt`. | `read_config`, used by `log_message` | Yes |
+| `log_on` | bool | `False` | Turn on verbose client debug logging. This also lets DEBUG lines into `RudeChat4.log`, which is otherwise INFO and above. Don't confuse it with `use_logging`. | `read_config`, used by `whois_worker`, `handle_ctcp`, `handle_incoming_message`, `prtcl_unhandled` | Yes |
 
 ### Auto away in detail
 
-`AutoAway` in `Client/rude_auto_away.py` keeps a timestamp of your last activity. `away_watcher` in `rude_client.py` wakes every 120 seconds. If the idle time is past `auto_away_minutes` and you aren't already away, it sends `AWAY :Auto Away @ <time>`. When `use_auto_away` is `False` the loop only saves the away-users file every 250 seconds. `reload_config` builds a fresh `AutoAway`, which also resets the idle timer.
+`AutoAway` in `Client/rude_auto_away.py` keeps a timestamp of your last activity. `away_watcher` in `Client/client_tasks.py`, `Client/client_settings.py` wakes every 120 seconds. If the idle time is past `auto_away_minutes` and you aren't already away, it sends `AWAY :Auto Away @ <time>`. When `use_auto_away` is `False` the loop only saves the away-users file every 250 seconds. `reload_config` builds a fresh `AutoAway`, which also resets the idle timer.
 
 ## `gui_config.ini` keys
 
@@ -159,14 +159,14 @@ Values are checked when the file is read (`checked_color` and `checked_font_size
 | `list_channel_needwho_fg` | colour | `#a4a4a4` | Text colour for channels still waiting for their WHO reply. | `rude_gui.py:286` |
 | `list_channel_current_bg` | colour | `blue` | Selection colour in the channel list, and the server-box highlight for the selected server. | `rude_gui.py:284`, used at `:591`, `:1357` |
 | `list_channel_select_bg` | colour | `blue` | Background set on a channel item when you click it. Not in the shipped `gui_config.ini` and not in the editor's label map, so it only works if you add it by hand. | `rude_gui.py:285`, used at `:2106` |
-| `list_server_fg` | colour | `#C0FFEE` | Text colour for server entries when they're highlighted. | `rude_gui.py:280`, `rude_client.py:1325` |
+| `list_server_fg` | colour | `#C0FFEE` | Text colour for server entries when they're highlighted. | `read_config`
 
 ### `[Utility]`
 
 | Key | Type | Default | What it does | Read at |
 | --- | --- | --- | --- | --- |
-| `main_nickname_color` | colour | `#39ff14` | Colour of your own nickname when nickname colouring is on. It always wins over a colour saved for your nick in `nickname_colours.json`, and a change applies to new lines as soon as you apply the settings. Lines already in the history keep the colour they were written with. | `rude_gui.py:289`, `rude_client.py:1741`, `:4679` |
-| `generate_nickname_colors` | bool | `True` | `True`: give each new nickname a random colour. `False`: every nickname uses `window_fg`. See [text-formatting.md](text-formatting.md#nickname-colouring). | `rude_gui.py:290`, `rude_client.py:1736` |
+| `main_nickname_color` | colour | `#39ff14` | Colour of your own nickname when nickname colouring is on. It always wins over a colour saved for your nick in `nickname_colours.json`, and a change applies to new lines as soon as you apply the settings. Lines already in the history keep the colour they were written with. | `read_config`
+| `generate_nickname_colors` | bool | `True` | `True`: give each new nickname a random colour. `False`: every nickname uses `window_fg`. See [text-formatting.md](text-formatting.md#nickname-colouring). | `read_config`
 | `minimize_to_tray` | bool | `True` | Close button hides the window to the tray instead of quitting. With no tray available it minimises the window instead. Cmd+Q, Dock Quit and logging off still quit. | `rude_gui.py:291`, `__main__.py:72` |
 | `turn_logging_on` | bool | `False` | GUI debug logging. Stored as `RudeGui.log_on`. Also lets DEBUG lines into `RudeChat4.log`. | `rude_gui.py:292` |
 | `tab_complete_terminator` | string | `:` | Text added after a nickname that you tab-complete at the start of a line. | `rude_gui.py:293`, used at `:121` |

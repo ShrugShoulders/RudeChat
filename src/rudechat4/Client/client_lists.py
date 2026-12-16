@@ -1,0 +1,162 @@
+"""The ignore list, the DM list and ASCII art macros. Mixed into ``RudeChatClient``."""
+from rudechat4.shared_imports import *
+from rudechat4.global_variables import *
+from rudechat4.Util.atomic_write import write_text_atomically
+
+
+class ListsMixin:
+    """The ignore list, the DM list and ASCII art macros."""
+
+    async def load_ascii_art_macros(self):
+        """Load ASCII art from files into a dictionary asynchronously."""
+        self.show_text("\nLoading ASCII art macros...\n")
+        ASCII_ART_DIRECTORY = os.path.join(G_SOURCE_DIR, 'Resources', 'Macros')
+
+        for file in os.listdir(ASCII_ART_DIRECTORY):
+            if file.endswith(".txt"):
+                file_path = os.path.join(ASCII_ART_DIRECTORY, file)
+                async with aiofiles.open(file_path, 'r', encoding='utf-8') as f:
+                    macro_name, _ = os.path.splitext(file)
+                    self.ASCII_ART_MACROS[macro_name] = await f.read()
+
+    async def update_available_macros(self):
+        """Update the available macros list."""
+        self.show_text("Reloading Macros...\n")
+        self.ASCII_ART_MACROS = {}
+        await self.load_ascii_art_macros()
+        self.show_text("Macros Reloaded!\n")
+        available_macros = ", ".join(self.ASCII_ART_MACROS.keys())
+        self.show_text(f"Available ASCII art macros: {available_macros}\n") 
+
+    async def ignore_user_from_gui(self, nickname):
+        try:
+            if self.known_userhost(nickname) is None:
+                # Nothing seen from this user yet. Ask the server, then look again.
+                await self.send_who(nickname)
+                await asyncio.sleep(0.5)
+            userhost = self.known_userhost(nickname)
+            if userhost is None:
+                return
+            ignore_data = f"*!{userhost[0]}@{userhost[1]}"
+            if ignore_data not in self.ignore_list:
+                self.ignore_list.append(ignore_data)
+                await self.save_ignore_list()
+                self.show_text(f"You've ignored {nickname} - {ignore_data}.\n")
+            else:
+                self.show_text(f"User Already In Ignore List {nickname} - {ignore_data}.\n")
+
+        except Exception as e:
+            logging.error(f"Error in ignore_user_from_gui: {e}")
+
+    async def unignore_user_from_gui(self, nickname):
+        try:
+            if self.known_userhost(nickname) is None:
+                await self.send_who(nickname)
+                await asyncio.sleep(0.5)
+            userhost = self.known_userhost(nickname)
+            if userhost is None:
+                return
+            ignore_data = f"*!{userhost[0]}@{userhost[1]}"
+            if ignore_data in self.ignore_list:
+                self.ignore_list.remove(ignore_data)
+                await self.save_ignore_list()
+                self.show_text(f"You've unignored {nickname} - {ignore_data}.\n")
+            else:
+                self.show_text(f"User Not Found In Ignore List {nickname} - {ignore_data}.\n")
+
+        except Exception as e:
+            logging.error(f"Error in unignore_user_from_gui: {e}")
+
+    def is_valid_hostmask(self, mask: str) -> bool:
+            return bool(HOSTMASK_RE.match(mask))
+
+    async def ignore_user(self, args):
+        if len(args) == 1:
+            ignored_users = "Ignored: " + ", ".join(self.ignore_list)
+            self.show_text(f"{ignored_users}\n")
+            return
+
+        if len(args) != 2 or not self.is_valid_hostmask(args[1]):
+            self.show_text("Usage: /ignore <nick!user@host>\n")
+            return
+
+        user_to_ignore = args[1]
+        if user_to_ignore not in self.ignore_list:
+            self.ignore_list.append(user_to_ignore)
+            self.show_text(f"You've ignored {user_to_ignore}.\n")
+            await self.save_ignore_list()
+        else:
+            self.show_text(f"{user_to_ignore} is already in your ignore list.\n")
+
+    async def unignore_user(self, args):
+        if len(args) != 2 or not self.is_valid_hostmask(args[1]):
+            self.show_text("Usage: /unignore <nick!user@host>\n")
+            return
+
+        user_to_unignore = args[1]
+        if user_to_unignore in self.ignore_list:
+            self.ignore_list.remove(user_to_unignore)
+            self.show_text(f"You've unignored {user_to_unignore}.\n")
+            await self.save_ignore_list()
+        else:
+            self.show_text(f"{user_to_unignore} is not in your ignore list.\n")
+
+    def list_file_key(self):
+        """Name used in this server's own list files, such as <key>_ignore_list.txt."""
+        return self.server_name or self.server
+
+    def ignore_list_path(self):
+        return os.path.join(G_CONFIG_DIR, f'{self.list_file_key()}_ignore_list.txt')
+
+    async def save_ignore_list(self):
+        file_path = self.ignore_list_path()
+
+        # Saves run one at a time and swap in a complete file, so two saves can't interleave
+        # and a crash can't truncate the list. The text is built now, from the list as it is now.
+        content = "".join(f"{user}\n" for user in self.ignore_list)
+        await write_text_atomically(file_path, content, private=True)
+
+    async def save_dm_list(self):
+        file_path = os.path.join(G_CONFIG_DIR, f'{self.server_name}_open_dms.txt')
+
+        # open_dm and close_dm start a save each without waiting. The text is built now, from the
+        # list as it is now, and the saves of this file run one at a time.
+        content = "".join(f"{user}\n" for user in self.dm_list)
+        await write_text_atomically(file_path, content, private=True)
+
+    def load_ignore_list(self):
+        file_path = self.ignore_list_path()
+        # A server with no file yet starts from the old shared ignore_list.txt, so lists made before per-server files aren't lost.
+        legacy_path = os.path.join(G_CONFIG_DIR, 'ignore_list.txt')
+
+        source = file_path if os.path.exists(file_path) else legacy_path
+        if os.path.exists(source):
+            with open(source, "r", encoding='utf-8') as f:
+                self.ignore_list = [line.strip() for line in f if line.strip()]
+        else:
+            self.ignore_list = []
+
+        if not os.path.exists(file_path):
+            with open(file_path, "w", encoding='utf-8') as f:
+                for user in self.ignore_list:
+                    f.write(f"{user}\n")
+
+    def load_dm_list(self):
+        # Construct the full path for the ignore_list.txt
+        file_path = os.path.join(G_CONFIG_DIR, f'{self.server_name}_open_dms.txt')
+
+        if os.path.exists(file_path):
+            with open(file_path, "r", encoding='utf-8') as f:
+                self.dm_list = [line.strip() for line in f.readlines()]
+                for nickname in self.dm_list:
+                    if nickname not in self.cap_who_for_chan:
+                        self.cap_who_for_chan.append(nickname)
+        else:
+            # If the file doesn't exist, create it
+            with open(file_path, "w", encoding='utf-8') as f:
+                pass
+
+    def reload_ignore_list(self):
+        self.ignore_list = []
+        self.load_ignore_list()
+        self.show_text(f"Ignore List reloaded.\n")

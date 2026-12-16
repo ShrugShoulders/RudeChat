@@ -8,7 +8,7 @@ Paths are relative to `src/rudechat4`. "Docstrings" shows how many classes and f
 | --- | --- | --- |
 | `__main__.py` | Entry point. Defines `Window` (menu bar, close handling) and `__main__()` (startup, Qt and asyncio bridge). Installed as the `rudechat` command. | 3 / 9 |
 | `rude_gui.py` | `RudeGui`, the main widget, plus `BatchDecoderWorker`. Builds the layout, loads GUI config, owns the clients dict, handles input, tray icon and nickname colours. | 11 / 104 |
-| `rude_client.py` | `RudeChatClient`, one IRC connection. Connection handling, protocol parsing, slash commands, history, logging, notifications. See [commands.md](commands.md). | 52 / 209 |
+| `rude_client.py` | `RudeChatClient`, one IRC connection, put together from the mixins in `Client/client_*.py`. See [architecture.md](architecture.md#the-irc-client). | 52 / 209 |
 | `global_variables.py` | `G_SOURCE_DIR`, `G_CONFIG_DIR`, IRC format and colour tables, ANSI to IRC colour maps. | none (constants) |
 | `shared_imports.py` | Star-import hub for standard library and PyQt6 names, plus the GPL notice. | none (imports) |
 
@@ -104,4 +104,4 @@ Dialogs and secondary windows.
 
 ## Documentation priority
 
-Suggested order for adding inline docs: `Util/`, `Client/`, `Components/`, `GUI/`, then `rude_gui.py`, `rude_popout.py` and `rude_client.py`. The last three are large, so work through them in sections (connection, receive loop, commands, display).
+Suggested order for adding inline docs: `Util/`, `Client/`, `Components/`, `GUI/`, then `rude_gui.py` and `rude_popout.py`. These two are large, so work through them in sections (connection, receive loop, commands, display).
