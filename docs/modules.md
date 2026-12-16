@@ -42,6 +42,10 @@ Small Qt widget subclasses used by `RudeGui`.
 | `rude_text_browser.py` | `RudeTextBrowser`, the chat view | 1 / 11 |
 | `rude_topic_label.py` | `RudeTopicLabel`, the topic label in the main window and pop-outs. `topic_to_html` strips IRC colour codes, escapes the text, links http, https, ftp and ftps addresses and links channel names. A click on a channel emits `channelClicked`. The text can be selected, and a click on a link calls `webbrowser.open`. | 2 / 2 |
 | `rude_message_entry.py` | `RudeMessageEntry`, the input box | 0 / 6 |
+| `rude_emoji_suggest.py` | `RudeEmojiSuggest`, the list of emoji names shown while typing `:name` | |
+| `rude_format_bar.py` | `RudeFormatBar`, the row of formatting buttons under an entry | |
+| `rude_color_picker.py` | `RudeColorPicker`, the popup grid of the 99 IRC colours with recent picks | |
+| `rude_format_preview.py` | `RudeFormatPreview`, a highlighter that shows codes' effect in the entry while typing | |
 | `rude_color_option.py` | `RudeColorOption`, a label with a colour picker (`pickColor`) | 0 / 5 |
 
 ## GUI/
@@ -73,6 +77,8 @@ Dialogs and secondary windows.
 | `shortcuts.py` | The shortcut actions and their defaults. `read_shortcuts` reads the `[Shortcuts]` section of `gui_config.ini`, and `problem_with`, `conflicts` and `problems_in` check keys for the editor. `help_lines` builds the Key Bindings part of `/help` from the keys in use. | 7 / 7 |
 | `event_loop.py` | `current_loop` returns the running loop, else the loop set for the thread, else makes and sets one. Python 3.14 no longer creates a loop on demand, so nothing calls `get_event_loop()` directly. | 1 / 1 |
 | `dcc.py` | DCC without sockets: `parse_offer` reads an offer, `safe_filename` and `address_problem` decide what is acceptable, and `DccSettings` reads the `[DCC]` section. See [dcc.md](dcc.md). | 0 / 14 |
+| `format_codes.py` | Colour and format codes without Qt: wrap, insert, strip, `scan` (what a line of codes looks like, for the preview) and `shorthand_to_codes`. | 
+| `emoji_filter.py` | Smileys and `:alias:` names to emoji (`convert`) and `suggest` for the name being typed. | 
 | `fonts.py` | Loads the bundled Hack font, checks that a chosen font is installed and monospace (`usable_family`, `monospace_problem`), and builds the font lists (`css_family`, `family_list`, `mono_font`) that end in a monospace face. |
 | `send_limiter.py` | `SendLimiter`, a token bucket that paces the lines the user types (burst 4, then one a second), with cancel and a slowdown after a `263` reply. | 0 / 1 |
 | `background.py` | `spawn` starts a coroutine as a task, keeps it until it ends and logs any exception it raises, so fire-and-forget work cannot fail silently. | 0 / 1 |

@@ -5,7 +5,9 @@ Chat art and aligned columns need every character to be the same width, so a pro
 used for the chat, the lists or the entry box, whatever is installed on the machine. RudeChat ships the Hack
 font (``Resources/Fonts``, MIT licence, see ``LICENSE-Hack.md`` there) and loads it at start-up. A font the user
 names that is missing, or is not monospace, is replaced by Hack. The style sheets and text formats list Hack and
-the generic ``monospace`` after the chosen font, so even a failure to load leaves a monospace face.
+a real monospace font the system has after the chosen font, so even a failure to load leaves a monospace face.
+The generic name ``monospace`` is used only when none is found: it is not an installed family, and asking Qt for it
+makes it search every font alias at start-up (the "Populating font family aliases" warning).
 """
 import logging
 import os
@@ -15,10 +17,19 @@ from PyQt6.QtGui import QFont, QFontDatabase, QGuiApplication
 
 BUNDLED_FAMILY = "Hack"
 FONT_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Resources", "Fonts")
-FALLBACKS = (BUNDLED_FAMILY, "monospace")   # Tried, in this order, after the font the user chose.
+GENERIC = "monospace"
+# Monospace fonts that come with the systems, best first. One of them follows Hack in the font lists.
+SYSTEM_MONOSPACE = ("Menlo", "Monaco", "Consolas", "Courier New", "DejaVu Sans Mono", "Liberation Mono",
+                    "Noto Sans Mono", "Courier")
+# Colour emoji fonts, best first: macOS, Windows, Linux (Noto is the usual one), then others some systems have.
+EMOJI_FAMILIES = ("Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Twemoji Mozilla", "EmojiOne Color",
+                  "JoyPixels", "Symbola")
 
 _loaded = set()      # Font files already given to Qt.
 _warned = set()      # Families already reported, so each is logged once.
+_UNSET = object()
+_emoji = _UNSET      # The emoji family found on this system (or None), looked up once
+_system_mono = _UNSET  # Likewise for the system monospace font
 
 
 def _have_application():
@@ -103,26 +114,67 @@ def usable_family(family):
     spelling = _installed_spelling(BUNDLED_FAMILY)
     if spelling and is_fixed(spelling):
         return spelling
-    return QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont).family() or "monospace"
+    return system_monospace()
+
+
+def emoji_family(refresh=False):
+    """The emoji font installed on this system, as Qt spells it, or None when there is none.
+
+    Without a ``QApplication`` it is None and is not remembered. When no emoji font is found, one warning goes to
+    the log, because emoji would then show as empty boxes.
+    """
+    global _emoji
+    if not _have_application():
+        return None
+    if _emoji is _UNSET or refresh:
+        installed = {name.casefold(): name for name in installed_families()}
+        _emoji = next((installed[name.casefold()] for name in EMOJI_FAMILIES if name.casefold() in installed), None)
+        if _emoji is None:
+            logging.warning("No emoji font was found (looked for " + ", ".join(EMOJI_FAMILIES) + "). Emoji may "
+                            "show as empty boxes. On Linux, install Noto Color Emoji (fonts-noto-color-emoji).")
+    return _emoji
+
+
+def system_monospace(refresh=False):
+    """An installed, fixed-width system font, as Qt spells it, or the generic ``monospace`` when none is found."""
+    global _system_mono
+    if not _have_application():
+        return GENERIC
+    if _system_mono is _UNSET or refresh:
+        installed = {name.casefold(): name for name in installed_families()}
+        found = (installed[n.casefold()] for n in SYSTEM_MONOSPACE if n.casefold() in installed)
+        _system_mono = next((n for n in found if is_fixed(n)), GENERIC)
+    return _system_mono
+
+
+def fallbacks():
+    """The families tried after the font the user chose: Hack, then a system monospace font."""
+    return (BUNDLED_FAMILY, system_monospace())
 
 
 def family_list(family):
-    """The families to try, in order: ``family``, then the fallbacks, without repeats."""
+    """The families to try, in order: ``family``, then the fallbacks, then the emoji font, without repeats.
+
+    The emoji font comes last. Qt tries the list for each character, so letters come from the monospace fonts and
+    only characters they lack come from the emoji font.
+    """
     result = [family] if family else []
-    for name in FALLBACKS:
+    for name in (*fallbacks(), emoji_family()):
+        if not name:
+            continue
         if name.casefold() not in (item.casefold() for item in result):
             result.append(name)
     return result
 
 
 def css_family(family):
-    """A ``font-family`` value for a style sheet: the chosen font, Hack, then the generic monospace family.
+    """A ``font-family`` value for a style sheet: the chosen font, Hack, a system monospace font, then the emoji font.
 
     Characters that could end the declaration are dropped from the name, so a font name read from a file
     can't add rules of its own.
     """
     safe = re.sub(r'[^\w .+\-]', '', family or "").strip()
-    parts = [f'"{name}"' if name != "monospace" else name for name in family_list(safe)]
+    parts = [f'"{name}"' if name != GENERIC else name for name in family_list(safe)]
     return ", ".join(parts)
 
 

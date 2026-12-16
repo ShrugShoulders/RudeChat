@@ -87,7 +87,7 @@ class DmNames(test_commands.CommandTest):
         client.notify_user_if_mentioned = notify_user_if_mentioned
         client.should_ignore_sender = lambda mask: False
         client.get_user_mode = lambda sender, target: None
-        client.replace_emojis = lambda text: text
+        client.replace_emojis = client.replace_incoming_emojis = lambda text: text
         client.green_texter = lambda text: text
         client.is_ctcp_command = lambda text: False
         client.auto_whois = False

@@ -57,6 +57,22 @@ class SaveConfig(unittest.TestCase):
     def leftovers(self):
         return [f for f in os.listdir(self.folder.name) if f.endswith(".tmp")]
 
+    def test_the_config_windows_can_be_resized(self):
+        for name in ("gui_config.ini", "libera.rudeserver"):
+            with self.subTest(name=name):
+                parent = QWidget()
+                self.addCleanup(parent.deleteLater)
+                path = os.path.join(self.folder.name, name)
+                shutil.copy(DEFAULTS / name, path)
+                window = RudeConfigServer if name.endswith(".rudeserver") else RudeConfigGui
+                window(parent, path, lambda: None)
+                self.assertEqual((parent.width(), parent.height()), RudeConfigGui.DEFAULT_SIZE)
+                parent.resize(900, 800)
+                self.assertEqual((parent.width(), parent.height()), (900, 800))
+                parent.resize(10, 10)   # Not smaller than the minimum
+                self.assertEqual((parent.width(), parent.height()), RudeConfigGui.MINIMUM_SIZE)
+                self.assertNotEqual(parent.minimumSize(), parent.maximumSize())
+
     def test_a_server_file_is_saved_private(self):
         editor, path = self.editor("libera.rudeserver")
         os.chmod(path, 0o644)

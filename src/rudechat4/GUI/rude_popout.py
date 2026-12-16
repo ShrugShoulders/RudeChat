@@ -7,6 +7,8 @@ from rudechat4.Components.rude_text_browser import RudeTextBrowser
 from rudechat4.Components.rude_user_list_widget import RudeUserListWidget
 from rudechat4.Components.rude_topic_label import RudeTopicLabel
 from rudechat4.Components.rude_message_entry import RudeMessageEntry
+from rudechat4.Components.rude_format_bar import RudeFormatBar
+from rudechat4.Util.format_codes import shorthand_to_codes
 from rudechat4.Components.rude_input_filters import TabEventFilter, ArrowKeyEventFilter
 from rudechat4.Util.fonts import css_family
 from rudechat4.Util.rude_formatter import RudeFormatter, escape_color_codes, restyle_font
@@ -20,6 +22,8 @@ class EnterFilter(QObject):
         if hasattr(self.gui, 'input'):
             if obj == self.gui.input and event.type() == QEvent.Type.KeyPress:
                 if event.key() in [Qt.Key.Key_Enter, Qt.Key.Key_Return]:
+                    if self.gui.input.emoji_popup_active() and self.gui.input._suggest.navigated:
+                        return False  # The entry takes the emoji picked in the list
                     self.gui.insert_and_send_message()  # Handle Enter key press
                     return True  
         return super().eventFilter(obj, event)  # Let other events pass normally
@@ -99,8 +103,14 @@ class RudePopout(QObject):
         self.input.setSizePolicy(sizePolicy)
         self.input.setObjectName("input_field")
         self.text_input.addWidget(self.input)
+        self.format_bar = RudeFormatBar(self.input, Form)
+        self.input.set_preview_enabled(self.parentGui.format_preview_enabled)
+        self.input.set_emoji_suggestions(self.parentGui.emoji_autocomplete_enabled)
+        self.input.set_preview_colors(self.parentGui.entry_fg, self.parentGui.entry_bg)
+        self.format_bar.setVisible(self.parentGui.format_bar_enabled)
 
         # Add text input field to the content layout
+        self.content.addWidget(self.format_bar)
         self.content.addLayout(self.text_input)
 
         # Add all content (chat + input) to the main horizontal layout
@@ -376,6 +386,8 @@ class RudePopout(QObject):
             text = self.input.text().strip()
             if not text:
                 return
+            if self.parentGui.format_shorthand_enabled:
+                text = shorthand_to_codes(text)
             nickname = self.irc_client.nickname
 
             if self.irc_client.use_time_stamp:

@@ -7,7 +7,7 @@ Line numbers refer to the files under `src/rudechat4`. They drift as the code ch
 ## The pipeline in one pass
 
 1. **Receive.** `handle_incoming_message` in `rude_client.py` reads bytes, decodes them as UTF-8 (bad bytes dropped) and removes four things: the sequences `ESC[?25h` and `ESC[?7h`, `\x06` and the bell character (line 2186). If `use_irc_colors` is `False` (the code's default), it also strips every `\x03` colour code with a regex (line 2190). Bold, italic and the other control codes stay.
-2. **Handle.** `prtcl_PRIVMSG` runs `replace_emojis` and then `green_texter` on the message text (lines 4481 and 4484). Nicknames in the text get wrapped in ANSI colour sequences by `color_message_mentions`, and the sender's name by `ansi_color_nickname`.
+2. **Handle.** `prtcl_PRIVMSG` runs `replace_incoming_emojis` (a no-op unless `emoji_incoming` is on) and then `green_texter` on the message text (lines 4481 and 4484). Nicknames in the text get wrapped in ANSI colour sequences by `color_message_mentions`, and the sender's name by `ansi_color_nickname`.
 3. **Display.** `RudeGui.insert_text_widget` hands the finished string to a `BatchDecoderWorker`. The worker calls `RudeFormatter.decode_message` (turns control codes and ANSI into Qt formats and marks URLs as links) on a decode thread. The GUI thread then inserts the runs with `tag_text`. Pop-outs use the same formatter. The threading model is in [pyqt.md](pyqt.md#threads).
 
 On the way out, `handle_user_input` runs `escape_color_codes` and the pronoun filter. `send_message_chunks` then runs `replace_emojis` and `green_texter` before the line goes to the server.
@@ -162,12 +162,13 @@ It's controlled by `green_text` (code default `True`). It runs on incoming messa
 
 ## Emoji replacement
 
-`replace_emojis` (`rude_client.py:1425`) does two things:
+The rules live in [`Util/emoji_filter.py`](../src/rudechat4/Util/emoji_filter.py) (no Qt). `RudeChatClient.replace_emojis` is used for lines you send and for your own lines shown back; `replace_incoming_emojis` is used for other people's lines. Settings, all per server and reloadable: `use_emojis` (master, off means nothing changes), `emoji_smileys`, `emoji_outgoing` (default on) and `emoji_incoming` (default off).
 
-1. **Smileys.** When `use_emojis` is `True`, it replaces about 70 text emoticons such as `:)`, `:D`, `<3`, `:P` and `xD` with Unicode emoji. A match needs whitespace or the start of the text before it, and whitespace, the end of the text or `.`, `,`, `?`, `!` after it. The patterns run one at a time in dictionary order, so earlier entries win on overlaps.
-2. **Aliases.** It then runs `emoji.emojize(message, language="alias")`, which turns names like `:smile:` into emoji. This step runs even when `use_emojis` is `False`. In that branch, an exception returns `None` (the other branch returns the text unchanged). A `None` would break later string handling.
+1. **Smileys.** A smiley is replaced only when it is a word of its own, with `. , ? !` allowed after it (`ok :).`). It is never replaced inside a longer word, a web address (`https://x/a:D`) or a `` `code span` ``. A bold or underlined smiley still counts. Longer forms such as `:-)))` and `:((` are recognised. Short forms that are also ordinary text are not replaced: `8)`, `B)`, `3:`, `D:`, `DX`, `X3`. The dashed forms `8-)` and `B-)` are.
+2. **Aliases.** `emoji.emojize(text, language="alias")` turns `:smile:` and English names such as `:grinning_face:` into emoji, outside code spans and addresses. Unknown names stay as typed.
+3. **Failures.** `convert` never raises. If a step fails it is logged and the text is returned unchanged, so the result is always a string.
 
-It runs on incoming channel and direct messages and on lines you type. It doesn't run on `/me`, `/mock`, notices or macros.
+It doesn't run on `/mock`, notices or macros. In the entry box, typing `:smi` lists matching names (`emoji_autocomplete` in `gui_config.ini`); accepting one inserts the emoji itself.
 
 ## URL detection and tagging
 
@@ -257,6 +258,5 @@ The `/help` text says macros go in an "Art folder" (line 3375). The code reads `
 - `rude_gui.py:1680` and `GUI/rude_popout.py:523`: `j + 4 <= len(codes)` is off by one for truncated 24-bit sequences.
 - `global_variables.py:17`: comments and values in `ANSI_TO_IRC_MAP` disagree for yellow.
 - `global_variables.py:108`: names for codes 16 to 98 don't match the hex colours in `irc_colors`.
-- `rude_client.py:1425`: `replace_emojis` returns `None` on an alias error when `use_emojis` is `False`.
 - `rude_client.py:3157`: `get_fortune_file` has a `print` after a `return` that never runs, and doesn't check that the file exists.
 - Fortune files shipped with a leading `%` produce an empty first entry when loaded (`rude_client.py:4891`, `:3174`).

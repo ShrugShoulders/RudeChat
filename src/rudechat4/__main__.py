@@ -54,6 +54,10 @@ class Window(QMainWindow):
         self.chat_reload_macros_action = self.chat_menu.addAction("Reload Macros")
 
         self.colors_menu = menu_bar.addMenu("Colors")
+        self.colors_format_bar_action = self.colors_menu.addAction("Show Formatting Buttons")
+        self.colors_format_bar_action.setCheckable(True)
+        self.colors_format_bar_action.setChecked(False)
+        self.colors_menu.addSeparator()
         self.colors_color_selector_action = self.colors_menu.addAction("Color Selector")
         self.colors_save_colors_action = self.colors_menu.addAction("Save Colors")
         self.colors_reset_colors_action = self.colors_menu.addAction("Reset Colors")

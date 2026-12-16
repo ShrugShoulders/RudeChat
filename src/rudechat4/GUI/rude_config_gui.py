@@ -32,7 +32,9 @@ class RudeConfigGui(QScrollArea):
         self.widget.layout = QVBoxLayout(self.widget)
         self.setWidget(self.widget)
 
-        self.parent().setFixedSize(450, 500)
+        # The window opens at this size and can be resized. Below the minimum the fields would be cut off.
+        self.parent().setMinimumSize(*self.MINIMUM_SIZE)
+        self.parent().resize(*self.DEFAULT_SIZE)
 
         self.config = configparser.ConfigParser(interpolation=None)
         self.config.read(config_file)
@@ -47,9 +49,13 @@ class RudeConfigGui(QScrollArea):
 
         self.start()
 
+    DEFAULT_SIZE = (450, 500)
+    MINIMUM_SIZE = (360, 300)
+
     # Options added after the first release, as {section: {option: default}}. A gui_config.ini
     # written by an older version lacks them, so they are added here and the window can show them.
-    NEW_GUI_OPTIONS = {'Entry': {'spellcheck': 'true', 'spellcheck_language': 'en'},
+    NEW_GUI_OPTIONS = {'Entry': {'spellcheck': 'true', 'spellcheck_language': 'en', 'format_bar': 'false',
+                                'format_preview': 'true', 'format_shorthand': 'false', 'emoji_autocomplete': 'true'},
                        shortcuts.SECTION: shortcuts.default_shortcuts(),
                        'DCC': {'dcc_enabled': 'true', 'dcc_download_folder': '', 'dcc_max_file_mb': '2048',
                                'dcc_allow_private': 'false', 'dcc_auto_resume': 'true', 'dcc_max_transfers': '5',
@@ -84,6 +90,10 @@ class RudeConfigGui(QScrollArea):
             'entry_font_size' : ['Entry Font Size', 'int'],
             'spellcheck' : ['Check Spelling', 'bool'],
             'spellcheck_language' : ['Spell Check Language (en, es, fr, de...)', 'string'],
+            'emoji_autocomplete' : ['Suggest Emoji While Typing :name', 'bool'],
+            'format_bar' : ['Show the Formatting Buttons', 'bool'],
+            'format_preview' : ['Show Colours and Formats While Typing', 'bool'],
+            'format_shorthand' : ['Turn *bold*, _italic_, __underline__ and ~~strike~~ into Formatting', 'bool'],
 
             'list_bg' : ['List BG Color', 'color'],
             'list_font_family' : ['List Font Family', 'string'],

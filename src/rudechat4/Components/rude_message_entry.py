@@ -5,6 +5,10 @@ from rudechat4.global_variables import *
 from rudechat4.Util.rude_spellcheck import SpellBackend
 from rudechat4.Util.shortcuts import default_shortcuts
 from rudechat4.Client.rude_ircutil import split_input_lines
+from rudechat4.Components.rude_color_picker import RudeColorPicker
+from rudechat4.Components.rude_format_preview import RudeFormatPreview
+from rudechat4.Components.rude_emoji_suggest import RudeEmojiSuggest
+from rudechat4.Util import emoji_filter, format_codes
 
 
 class RudeMessageEntry(QPlainTextEdit):
@@ -14,8 +18,9 @@ class RudeMessageEntry(QPlainTextEdit):
         line breaks, so misspelled words can carry a native spell-check underline. It offers the ``QLineEdit`` methods the rest of the app uses
         (``text``, ``setText``, ``cursorPosition``, ``returnPressed`` and so on).
 
-        Formatting only applies to selected text. The selection is wrapped in the
-        matching IRC control codes and the cursor moves to the end of it.
+        Formatting wraps the selected text in the matching IRC control codes and moves the cursor after it. With
+        nothing selected the code is put at the cursor and applies to what is typed next. A preview shows the
+        codes' effect in the box. ``format_bar`` is the row of buttons, when one is attached.
     """
     returnPressed = pyqtSignal()
 
@@ -50,8 +55,25 @@ class RudeMessageEntry(QPlainTextEdit):
         self.textChanged.connect(self._spell_timer.start)
         self.textChanged.connect(self._fit_height)
 
+        self.emoji_suggestions = True
+        self._suggest = None
+        self.textChanged.connect(self._update_emoji_suggestions)
+        self.cursorPositionChanged.connect(self._update_emoji_suggestions)
+        self.format_bar = None
+        self.last_color = None   # (number, is_background) of the latest colour used, for the repeat shortcut
+        self._picker = None
+        self.preview = RudeFormatPreview(self.document())
+
         self._format_shortcuts = []
         self.set_format_shortcuts(format_shortcuts)
+
+    def set_preview_enabled(self, enabled):
+        """Show the effect of colour and format codes while typing, or draw the text plainly."""
+        self.preview.setDocument(self.document() if enabled else None)
+
+    def set_preview_colors(self, foreground, background):
+        """Tell the preview the box's own text and background colours."""
+        self.preview.set_base_colors(foreground, background)
 
     # QLineEdit-compatible helpers
 
@@ -131,7 +153,83 @@ class RudeMessageEntry(QPlainTextEdit):
             self._fit_height()
         return super().event(event)
 
+    # Emoji suggestions. Typing ``:smi`` at the start of a word lists emoji names. Tab takes the highlighted one,
+    # Enter takes it only after the arrow keys picked one (so a plain Enter still sends), Esc closes the list.
+
+    EMOJI_PREFIX = re.compile(r"(?<!\S):([A-Za-z0-9_+\-]{2,})$")
+
+    def set_emoji_suggestions(self, enabled):
+        """Turn the suggestion list on or off."""
+        self.emoji_suggestions = enabled
+        if not enabled:
+            self._hide_suggestions()
+
+    def emoji_popup_active(self):
+        """True while the suggestion list is showing. The key filters for history and Tab use this to leave the
+        arrow keys and Tab to the list."""
+        return self._suggest is not None and self._suggest.isVisible()
+
+    def _hide_suggestions(self):
+        if self._suggest is not None:
+            self._suggest.hide()
+
+    def _emoji_word(self):
+        """``(start, prefix)`` of the ``:name`` being typed before the cursor as Python indices, or None."""
+        text = self.text()
+        cursor = self.cursorPosition()
+        found = self.EMOJI_PREFIX.search(text[:cursor])
+        return (found.start(), found.group(1)) if found else None
+
+    def _update_emoji_suggestions(self):
+        if not self.emoji_suggestions or not self.hasFocus():
+            return self._hide_suggestions()
+        word = self._emoji_word()
+        matches = emoji_filter.suggest(word[1]) if word else []
+        if not matches:
+            return self._hide_suggestions()
+        if self._suggest is None:
+            self._suggest = RudeEmojiSuggest(self)
+            self._suggest.itemClicked.connect(lambda item: self.accept_emoji(self._suggest.chosen))
+        rect = self.cursorRect()
+        self._suggest.show_matches(matches, QRect(self.mapToGlobal(rect.topLeft()), rect.size()))
+
+    def accept_emoji(self, char=None):
+        """Replace the ``:name`` before the cursor with ``char``, or with the highlighted suggestion."""
+        word = self._emoji_word()
+        char = char or (self._suggest.current_emoji() if self._suggest is not None else None)
+        self._hide_suggestions()
+        if word is None or not char:
+            return False
+        start, cursor = word[0], self.cursorPosition()
+        text = self.text()
+        self._replace_text(text[:start] + char + text[cursor:], start + len(char))
+        self.setFocus()
+        return True
+
+    def focusOutEvent(self, event):
+        self._hide_suggestions()
+        super().focusOutEvent(event)
+
+    def _suggestion_key(self, event):
+        """Handle a key for the open suggestion list. True when it was used."""
+        key = event.key()
+        if key == Qt.Key.Key_Down:
+            self._suggest.step(1)
+        elif key == Qt.Key.Key_Up:
+            self._suggest.step(-1)
+        elif key == Qt.Key.Key_Tab:
+            self.accept_emoji()
+        elif key in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self._suggest.navigated:
+            self.accept_emoji()
+        elif key == Qt.Key.Key_Escape:
+            self._hide_suggestions()
+        else:
+            return False
+        return True
+
     def keyPressEvent(self, event):
+        if self.emoji_popup_active() and self._suggestion_key(event):
+            return
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             self.returnPressed.emit()
             return
@@ -246,18 +344,20 @@ class RudeMessageEntry(QPlainTextEdit):
         self._format_shortcuts = []
 
         keys = {**default_shortcuts(), **(keys or {})}
-        codes = {
-            'format_bold': "\x02",
-            'format_italic': "\x1D",
-            'format_underline': "\x1F",
-            'format_strike': "\x1E",
-            'format_inverse': "\x16",
+        actions = {
+            'format_bold': lambda: self.apply_irc_format(format_codes.BOLD),
+            'format_italic': lambda: self.apply_irc_format(format_codes.ITALIC),
+            'format_underline': lambda: self.apply_irc_format(format_codes.UNDERLINE),
+            'format_strike': lambda: self.apply_irc_format(format_codes.STRIKE),
+            'format_inverse': lambda: self.apply_irc_format(format_codes.INVERSE),
+            'format_color': self.show_color_picker,
+            'format_last_color': self.apply_last_color,
         }
-        for option, code in codes.items():
+        for option, action in actions.items():
             key = keys.get(option, '')
             if key:
                 self._format_shortcuts.append(
-                    QShortcut(QKeySequence(key), self, activated=lambda code=code: self.apply_irc_format(code)))
+                    QShortcut(QKeySequence(key), self, activated=lambda action=action: action()))
 
     def contextMenuEvent(self, event):
         """Extend the standard menu with spelling fixes plus Colors (grouped by ten) and Formatting submenus."""
@@ -284,41 +384,88 @@ class RudeMessageEntry(QPlainTextEdit):
             action = QAction(label, self)
             action.triggered.connect(lambda checked, c=code: self.apply_irc_format(c))
             format_menu.addAction(action)
+        format_menu.addSeparator()
+        clear = QAction("Clear formatting", self)
+        clear.triggered.connect(self.clear_formatting)
+        format_menu.addAction(clear)
 
         menu.exec(event.globalPos())
 
-    def apply_irc_color(self, color_code):
-        """Wrap the selected text in an IRC colour code.
+    def apply_irc_color(self, color_code, background=False):
+        """Colour the selected text, or put the colour at the cursor when nothing is selected.
 
             Args:
-                color_code: Two-digit IRC colour code, as in ``IRC_COLORS``.
+                color_code: IRC colour number, such as ``"04"`` or ``4``. 99 is the default colour.
+                background: Set the background instead of the text colour.
         """
-        cursor = self.cursorPosition()
-        selected_text = self.selectedText()
-
-        if selected_text:
-            color_tagged = f"\x03{color_code}{selected_text}\x03"
-            current_text = self.text()
+        number = format_codes.color_number(color_code)
+        if number is None:
+            return
+        self.last_color = (int(number), background)
+        text = self.text()
+        selected = self.selectedText()
+        foreground, back = (None, number) if background else (number, None)
+        if selected:
             start = self.selectionStart()
-            end = start + len(selected_text)
-            new_text = current_text[:start] + color_tagged + current_text[end:]
-            self.setText(new_text)
-            self.setCursorPosition(start + len(color_tagged))
+            new_text, cursor = format_codes.wrap_with_color(text, start, start + len(selected), foreground, back)
+        else:
+            new_text, cursor = format_codes.insert_code(text, self.cursorPosition(), format_codes.color_prefix(foreground, back))
+        self._replace_text(new_text, cursor)
 
     def apply_irc_format(self, format_code):
-        """Wrap the selected text in an IRC formatting code, ending with a reset.
+        """Wrap the selected text in an IRC formatting code, ending with a reset. With nothing selected the
+        code goes at the cursor, so the next text typed has the format.
 
             Args:
                 format_code: One control character from ``IRC_FORMAT``, such as
                     the bold code (0x02).
         """
-        selected_text = self.selectedText()
-
-        if selected_text:
-            formatted = f"{format_code}{selected_text}\x0F"
-            current_text = self.text()
+        text = self.text()
+        selected = self.selectedText()
+        if selected:
             start = self.selectionStart()
-            end = start + len(selected_text)
-            new_text = current_text[:start] + formatted + current_text[end:]
-            self.setText(new_text)
-            self.setCursorPosition(start + len(formatted))
+            new_text, cursor = format_codes.wrap_with_format(text, start, start + len(selected), format_code)
+        else:
+            new_text, cursor = format_codes.insert_code(text, self.cursorPosition(), format_code)
+        self._replace_text(new_text, cursor)
+
+    def apply_last_color(self):
+        """Use the colour picked last again, on the selection or at the cursor."""
+        if self.last_color:
+            number, background = self.last_color
+            self.apply_irc_color(number, background)
+
+    def clear_formatting(self):
+        """Remove colour and format codes from the selection, or from the whole line when nothing is selected."""
+        text = self.text()
+        selected = self.selectedText()
+        if selected:
+            start = self.selectionStart()
+            end = start + len(selected)
+            cleaned = format_codes.strip_codes(selected)
+            self._replace_text(text[:start] + cleaned + text[end:], start + len(cleaned))
+        else:
+            cleaned = format_codes.strip_codes(text)
+            if cleaned != text:
+                self._replace_text(cleaned, len(cleaned))
+
+    def show_color_picker(self, anchor=None):
+        """Open the colour grid beside the cursor, or beside ``anchor`` (a ``QRect`` in screen coordinates). It
+        opens below, or above when there is no room below."""
+        if self._picker is None:
+            self._picker = RudeColorPicker(self)
+            self._picker.picked.connect(lambda number, background: (self.apply_irc_color(number, background), self.setFocus()))
+        if anchor is None:
+            rect = self.cursorRect()
+            anchor = QRect(self.mapToGlobal(rect.topLeft()), rect.size())
+        self._picker.open_at(anchor)
+
+    def _replace_text(self, new_text, cursor):
+        """Put ``new_text`` in the box as one undo step and the cursor at the Python index ``cursor``."""
+        whole = self.textCursor()
+        whole.beginEditBlock()
+        whole.select(QTextCursor.SelectionType.Document)
+        whole.insertText(new_text)
+        whole.endEditBlock()
+        self.setTextCursor(whole)
+        self.setCursorPosition(cursor)

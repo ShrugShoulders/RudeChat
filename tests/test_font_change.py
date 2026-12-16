@@ -108,7 +108,7 @@ class AppliedWithTheSettings(unittest.TestCase):
         gui = types.SimpleNamespace(
             highlight_away_users=lambda: called.append("away"), set_gui_theme=lambda: called.append("theme"),
             load_nickname_colors=lambda: {}, reset_nick_colors=lambda: None, apply_spellcheck_settings=lambda: None, set_shortcuts=lambda: None,
-            apply_format_shortcuts=lambda: None)
+            apply_format_shortcuts=lambda: None, apply_format_settings=lambda: None)
         gui.apply_font_change = lambda: called.append("font")
         rude_gui.RudeGui.apply_settings(gui)
         self.assertEqual(called[:3], ["away", "theme", "font"])  # The font follows the theme.

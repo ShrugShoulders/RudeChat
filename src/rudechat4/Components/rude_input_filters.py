@@ -32,6 +32,8 @@ class TabEventFilter(QObject):
 
     def eventFilter(self, obj, event):
         if event.type() == QEvent.Type.KeyPress and event.key() == Qt.Key.Key_Tab:
+            if getattr(self.field, 'emoji_popup_active', lambda: False)():
+                return False  # The entry takes the highlighted emoji
             self.handle_tab_complete()
             return True  # Block TAB behavior
         return super().eventFilter(obj, event)
@@ -107,6 +109,8 @@ class ArrowKeyEventFilter(QObject):
 
     def eventFilter(self, obj, event):
         if obj == self.field and event.type() == QEvent.Type.KeyPress:
+            if getattr(self.field, 'emoji_popup_active', lambda: False)():
+                return False  # The arrow keys move through the emoji list
             if event.key() == Qt.Key.Key_Up:
                 self.show_previous()
                 return True

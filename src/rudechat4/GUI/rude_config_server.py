@@ -22,7 +22,8 @@ class RudeConfigServer(RudeConfigGui):
         ('ZNC', ['znc_connection', 'znc_user', 'znc_password']),
         ('Channels', ['use_auto_join', 'auto_join_channels', 'auto_rejoin', 'auto_join_invite']),
         ('Display', ['use_time_stamp', 'show_hostmask', 'show_join_part_quit_nick', 'display_user_modes',
-                     'use_irc_colors', 'green_text', 'replace_pronouns', 'pronoun_channels', 'use_emojis']),
+                     'use_irc_colors', 'green_text', 'replace_pronouns', 'pronoun_channels', 'use_emojis',
+                     'emoji_smileys', 'emoji_outgoing', 'emoji_incoming']),
         ('Notifications', ['use_beep_noise', 'custom_sounds', 'mention_note_color', 'activity_note_color']),
         ('Behaviour', ['auto_whois', 'send_ctcp_response', 'use_auto_away', 'auto_away_minutes', 'send_burst', 'send_interval_ms']),
         ('Logging', ['use_logging', 'log_on']),
@@ -31,6 +32,9 @@ class RudeConfigServer(RudeConfigGui):
     # option -> the checkbox that switches it on. The field is greyed out while that box is off.
     DEPENDENCIES = {
         'nickserv_password': 'use_nickserv_auth',
+        'emoji_smileys': 'use_emojis',
+        'emoji_outgoing': 'use_emojis',
+        'emoji_incoming': 'use_emojis',
         'sasl_username': 'sasl_enabled',
         'sasl_password': 'sasl_enabled',
         'sasl_mechanism': 'sasl_enabled',
@@ -112,7 +116,10 @@ class RudeConfigServer(RudeConfigGui):
             'send_interval_ms': ['Milliseconds Between Lines After That (0 = no pacing)', 'milliseconds'],
             'auto_join_invite': ['Auto Join On Invite?', 'bool'],
             'log_on': ['Debug Logging (RudeChat4.log)', 'bool'],
-            'use_emojis': ['Turn Emoji filters on/off', 'bool'],
+            'use_emojis': ['Turn Emoji Replacement On/Off', 'bool'],
+            'emoji_smileys': ['Turn Smileys such as :) into Emoji', 'bool'],
+            'emoji_outgoing': ['Replace Emoji in Text You Send', 'bool'],
+            'emoji_incoming': ['Replace Emoji in Text Others Send', 'bool'],
             'auto_connect_to_networks': ['Turn Server auto-connect on/off', 'bool'],
         }
 

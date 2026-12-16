@@ -97,11 +97,26 @@ class Enter(unittest.TestCase):
         gui = RudeGui.__new__(RudeGui)
         gui.irc_client = client
         gui.entry_history = []
+        gui.format_shorthand_enabled = False
         gui.history_index = 0
         gui.scroll_on_channel_click = lambda: None
         gui.text_field = RudeMessageEntry(spell_enabled=False)
         self.addCleanup(gui.text_field.deleteLater)
         return gui, sent
+
+    def test_shorthand_is_sent_as_codes_when_enabled_and_kept_as_typed_in_the_history(self):
+        gui, sent = self.gui()
+        gui.format_shorthand_enabled = True
+        gui.text_field.setText("hi *there*\n/nick *a*")
+        asyncio.run(gui.on_enter_key())
+        self.assertEqual(sent, ["hi \x02there\x02", "/nick *a*"])
+        self.assertEqual(gui.entry_history, ["hi *there*", "/nick *a*"])
+
+    def test_shorthand_is_not_converted_when_off(self):
+        gui, sent = self.gui()
+        gui.text_field.setText("hi *there*")
+        asyncio.run(gui.on_enter_key())
+        self.assertEqual(sent, ["hi *there*"])
 
     def test_each_pasted_line_is_sent_on_its_own(self):
         gui, sent = self.gui()

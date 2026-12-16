@@ -32,6 +32,9 @@ ACTIONS = (
     ('format_underline', 'Underline', _UNDERLINE_DEFAULT),
     ('format_strike', 'Strike-Through', 'Ctrl+S'),
     ('format_inverse', 'Inverse', 'Ctrl+/'),
+    ('format_color', 'Pick a Colour', 'Ctrl+K'),
+    ('format_last_color', 'Use the Last Colour Again', 'Ctrl+Shift+K'),
+    ('toggle_format_bar', 'Show or Hide the Formatting Buttons', 'Ctrl+Shift+F'),
 )
 
 LABELS = {option: label for option, label, _ in ACTIONS}
@@ -146,6 +149,9 @@ _HELP = (
     (('format_underline',), 'Inserts underline formatting into the selected text'),
     (('format_strike',), 'Inserts strike-through formatting into the selected text'),
     (('format_inverse',), 'Inserts inverse formatting into the selected text'),
+    (('format_color',), 'Opens the colour picker'),
+    (('format_last_color',), 'Applies the last colour used again'),
+    (('toggle_format_bar',), 'Shows or hides the formatting buttons'),
     (('open_gui_config',), 'Opens the GUI config'),
     (('open_server_config',), 'Opens the server config'),
 )

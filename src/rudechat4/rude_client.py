@@ -6,6 +6,7 @@ from rudechat4.Util.background import spawn
 from rudechat4.Util.send_limiter import SendLimiter
 from rudechat4.Util.atomic_write import write_text_atomically, write_text_atomically_sync, touch_private, open_private
 from rudechat4.Util.rude_formatter import escape_color_codes
+from rudechat4.Util import emoji_filter
 from rudechat4.Util.rude_log_writer import write_line as write_log_line, log_file_path
 from rudechat4.global_variables import *
 
@@ -181,6 +182,9 @@ class RudeChatClient(DccClientMixin):
         ('display_user_modes', 'display_user_modes', 'bool', _MISSING),
         ('use_auto_away', 'use_auto_away', 'bool', _MISSING),
         ('use_emojis', 'use_emojis', 'bool', _MISSING),
+        ('emoji_smileys', 'emoji_smileys', 'bool', True),
+        ('emoji_outgoing', 'emoji_outgoing', 'bool', True),
+        ('emoji_incoming', 'emoji_incoming', 'bool', False),
         ('use_time_stamp', 'use_time_stamp', 'bool', _MISSING),
         ('show_full_hostmask', 'show_hostmask', 'bool', _MISSING),
         ('show_join_part_quit_nick', 'show_join_part_quit_nick', 'bool', _MISSING),
@@ -2208,98 +2212,21 @@ class RudeChatClient(DccClientMixin):
             return message
 
     def replace_emojis(self, message):
+        """The text of a line we send or show as ours, with smileys and ``:alias:`` names turned into emoji.
+
+            Nothing changes when ``use_emojis`` or ``emoji_outgoing`` is off. ``emoji_smileys`` turns off just the
+            text smileys. The rules are in ``Util/emoji_filter.py``.
         """
-        Replace emoji aliases (e.g., :smile:) and common symbols (e.g., :) ) with Unicode emojis.
-        """
-        LEFT_BOUNDARY = r'(?<!\S)'
-        RIGHT_BOUNDARY = r'(?=\s|$|[.,?!])'
-        
-        if self.use_emojis:
-            # Map common symbols to their Unicode equivalents
-            symbol_to_emoji = {
-                LEFT_BOUNDARY + r'>\:D' + RIGHT_BOUNDARY: "😈",  # Mischievous
-                LEFT_BOUNDARY + r'>\:\)' + RIGHT_BOUNDARY: "😈",
-                LEFT_BOUNDARY + r'>:\(' + RIGHT_BOUNDARY: "😠",  # Angry
-                LEFT_BOUNDARY + r'>:-\(' + RIGHT_BOUNDARY: "😠",
-                LEFT_BOUNDARY + r':\)' + RIGHT_BOUNDARY: "🙂",  # Smiley face
-                LEFT_BOUNDARY + r':-\)' + RIGHT_BOUNDARY: "🙂",
-                LEFT_BOUNDARY + r':D' + RIGHT_BOUNDARY: "😃",  # Big grin
-                LEFT_BOUNDARY + r':-D' + RIGHT_BOUNDARY: "😃",
-                LEFT_BOUNDARY + r':\(' + RIGHT_BOUNDARY: "☹️",  # Sad face
-                LEFT_BOUNDARY + r':-\(' + RIGHT_BOUNDARY: "☹️",
-                LEFT_BOUNDARY + r":'\(" + RIGHT_BOUNDARY: "😢",  # Crying
-                LEFT_BOUNDARY + r';\)' + RIGHT_BOUNDARY: "😉",  # Wink
-                LEFT_BOUNDARY + r';-\)' + RIGHT_BOUNDARY: "😉",
-                LEFT_BOUNDARY + r':p' + RIGHT_BOUNDARY: "😋",  # Yum face
-                LEFT_BOUNDARY + r';p' + RIGHT_BOUNDARY: "😜",
-                LEFT_BOUNDARY + r':P' + RIGHT_BOUNDARY: "😛",  # Tongue out
-                LEFT_BOUNDARY + r':-P' + RIGHT_BOUNDARY: "😛",
-                LEFT_BOUNDARY + r';P' + RIGHT_BOUNDARY: "😜",  # Cheeky tongue out
-                LEFT_BOUNDARY + r';-P' + RIGHT_BOUNDARY: "😜",
-                LEFT_BOUNDARY + r':O' + RIGHT_BOUNDARY: "😮",  # Surprised face
-                LEFT_BOUNDARY + r':-O' + RIGHT_BOUNDARY: "😮",
-                LEFT_BOUNDARY + r':o' + RIGHT_BOUNDARY: "😮",
-                LEFT_BOUNDARY + r':-o' + RIGHT_BOUNDARY: "😮",
-                LEFT_BOUNDARY + r':\|' + RIGHT_BOUNDARY: "😐",  # Neutral face
-                LEFT_BOUNDARY + r':-\|' + RIGHT_BOUNDARY: "😐",
-                LEFT_BOUNDARY + r':/' + RIGHT_BOUNDARY: "😕",  # Confused face
-                LEFT_BOUNDARY + r':-/' + RIGHT_BOUNDARY: "😕",
-                LEFT_BOUNDARY + r':\*' + RIGHT_BOUNDARY: "😘",  # Kiss
-                LEFT_BOUNDARY + r':-\*' + RIGHT_BOUNDARY: "😘",
-                LEFT_BOUNDARY + r'<3' + RIGHT_BOUNDARY: "❤️",  # Heart
-                LEFT_BOUNDARY + r'</3' + RIGHT_BOUNDARY: "💔",  # Broken heart
-                LEFT_BOUNDARY + r':@' + RIGHT_BOUNDARY: "😡",  # Angry face
-                LEFT_BOUNDARY + r':-@' + RIGHT_BOUNDARY: "😡",
-                LEFT_BOUNDARY + r'D:' + RIGHT_BOUNDARY: "😧",  # Horrified face
-                LEFT_BOUNDARY + r'DX' + RIGHT_BOUNDARY: "😱",  # Screaming face
-                LEFT_BOUNDARY + r'xD' + RIGHT_BOUNDARY: "😆",  # Laughing face
-                LEFT_BOUNDARY + r'XD' + RIGHT_BOUNDARY: "😆",
-                LEFT_BOUNDARY + r':\$' + RIGHT_BOUNDARY: "😳",  # Embarrassed
-                LEFT_BOUNDARY + r':-\$' + RIGHT_BOUNDARY: "😳",
-                LEFT_BOUNDARY + r'O:\)' + RIGHT_BOUNDARY: "😇",  # Angel
-                LEFT_BOUNDARY + r'O:-\)' + RIGHT_BOUNDARY: "😇",
-                LEFT_BOUNDARY + r'8\)' + RIGHT_BOUNDARY: "😎",  # Cool face
-                LEFT_BOUNDARY + r'8-\)' + RIGHT_BOUNDARY: "😎",
-                LEFT_BOUNDARY + r'B\)' + RIGHT_BOUNDARY: "😎",
-                LEFT_BOUNDARY + r'B-\)' + RIGHT_BOUNDARY: "😎",
-                LEFT_BOUNDARY + r':S' + RIGHT_BOUNDARY: "😖",  # Frustrated
-                LEFT_BOUNDARY + r':-S' + RIGHT_BOUNDARY: "😖",
-                LEFT_BOUNDARY + r':X' + RIGHT_BOUNDARY: "🤐",  # Zipped mouth
-                LEFT_BOUNDARY + r':-X' + RIGHT_BOUNDARY: "🤐",
-                LEFT_BOUNDARY + r'>\:3' + RIGHT_BOUNDARY: "😼",
-                LEFT_BOUNDARY + r':3' + RIGHT_BOUNDARY: "😺",  # Cat smile
-                LEFT_BOUNDARY + r';3' + RIGHT_BOUNDARY: "😸",
-                LEFT_BOUNDARY + r'=\^_\^=' + RIGHT_BOUNDARY: "😸",
-                LEFT_BOUNDARY + r'X3' + RIGHT_BOUNDARY: "😹",  # Laughing cat with tears
-                LEFT_BOUNDARY + r':\*3' + RIGHT_BOUNDARY: "😻",  # Loving cat with heart eyes
-                LEFT_BOUNDARY + r'D:3' + RIGHT_BOUNDARY: "🙀",  # Shocked/weary cat
-                LEFT_BOUNDARY + r'3:' + RIGHT_BOUNDARY: "😿",  # Crying cat
-                LEFT_BOUNDARY + r'3:<' + RIGHT_BOUNDARY: "😾",  # Angry/pouting cat
-                LEFT_BOUNDARY + r'\(=｀ェ´=\)' + RIGHT_BOUNDARY: "😾",  # Another angry cat
-                LEFT_BOUNDARY + r'\(=；ω；=\)' + RIGHT_BOUNDARY: "😿",  # Crying cat face
-                LEFT_BOUNDARY + r':\^\)' + RIGHT_BOUNDARY: "😏",  # Smug face
-                LEFT_BOUNDARY + r":'D" + RIGHT_BOUNDARY: "😂",  # Laughing with tears
-                LEFT_BOUNDARY + r"D':" + RIGHT_BOUNDARY: "😓",  # Sad but surprised
-            }
-
-            # Replace common symbols using regex
-            for symbol_pattern, emoji_char in symbol_to_emoji.items():
-                message = re.sub(symbol_pattern, emoji_char, message)
-
-            # Replace emoji aliases using the emoji library
-            try:
-                message = emoji.emojize(message, language="alias")
-            except Exception as e:
-                logging.error(f"Error1 in replace_emojis: {e}")
-
+        if not self.use_emojis or not self.emoji_outgoing:
             return message
+        return emoji_filter.convert(message, smileys=self.emoji_smileys)
 
-        else:
-            try:
-                message = emoji.emojize(message, language="alias")
-                return message
-            except Exception as e:
-                logging.error(f"Error2 in replace_emojis: {e}")
+    def replace_incoming_emojis(self, message):
+        """The same for a line someone else sent. Off unless ``emoji_incoming`` is on, so other people's text
+        is shown as they typed it."""
+        if not self.use_emojis or not self.emoji_incoming:
+            return message
+        return emoji_filter.convert(message, smileys=self.emoji_smileys)
 
     def is_ignored(self, tokens):
         """True when the line comes from someone on the ignore list. A line from a server has no hostmask and never is."""
@@ -6351,7 +6278,7 @@ class RudeChatClient(DccClientMixin):
             mode_symbol = self.get_mode_symbol(user_mode) if user_mode else ''
 
             # Replace emojis in the message
-            message_with_emojis = self.replace_emojis(message)
+            message_with_emojis = self.replace_incoming_emojis(message)
 
             # Process green text
             gmessage = self.green_texter(message_with_emojis) 

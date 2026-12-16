@@ -11,6 +11,8 @@ from rudechat4.rude_client import RudeChatClient
 
 from rudechat4.Components.rude_channel_list_widget import RudeChannelListWidget
 from rudechat4.Components.rude_message_entry import RudeMessageEntry
+from rudechat4.Components.rude_format_bar import RudeFormatBar
+from rudechat4.Util.format_codes import shorthand_to_codes
 from rudechat4.Util.shortcuts import read_shortcuts
 from PyQt6.QtWidgets import QInputDialog
 from rudechat4.Util.dcc import DccSettings
@@ -19,7 +21,7 @@ from rudechat4.GUI.dcc_window import DccWindow
 from rudechat4.Components.rude_server_list_widget import RudeServerListWidget
 from rudechat4.Components.rude_server_selector import RudeServerSelector
 from rudechat4.Components.rude_text_browser import RudeTextBrowser
-from rudechat4.Util.config_values import checked_color, checked_font_size
+from rudechat4.Util.config_values import checked_color, checked_font_size, set_ini_value
 from rudechat4.Util.atomic_write import write_text_atomically_sync
 from rudechat4.Components.rude_user_list_widget import RudeUserListWidget
 from rudechat4.Components.rude_topic_label import RudeTopicLabel
@@ -122,6 +124,7 @@ class RudeGui(QWidget):
 
         # Set GUI Theme
         self.set_gui_theme()
+        self.apply_format_settings()
 
         # Initialise client
         self.init_client()
@@ -132,6 +135,7 @@ class RudeGui(QWidget):
         self.master.chat_clear_chat_action.triggered.connect(self.clear_chat_window)
         self.master.chat_reload_macros_action.triggered.connect(self.reload_macros)
         self.master.colors_color_selector_action.triggered.connect(self.open_color_selector)
+        self.master.colors_format_bar_action.toggled.connect(self.set_format_bar)
         self.master.colors_save_colors_action.triggered.connect(self.save_nickname_colors)
         self.master.colors_reset_colors_action.triggered.connect(self.reset_nick_colors)
         self.master.config_edit_servers_action.triggered.connect(self.open_client_config_window)
@@ -194,6 +198,10 @@ class RudeGui(QWidget):
         self.entry_font_size = size('Entry', 'entry_font_size')
         self.spellcheck_enabled = flag('Entry', 'spellcheck', True)
         self.spellcheck_language = config.get('Entry', 'spellcheck_language', fallback='en').strip().lower() or 'en'
+        self.format_bar_enabled = flag('Entry', 'format_bar', False)
+        self.format_preview_enabled = flag('Entry', 'format_preview', True)
+        self.format_shorthand_enabled = flag('Entry', 'format_shorthand', False)
+        self.emoji_autocomplete_enabled = flag('Entry', 'emoji_autocomplete', True)
         self.list_bg = color('Lists', 'list_bg', '#1b1e20')
         self.list_server_fg = color('Lists', 'list_server_fg', '#C0FFEE')
         self.list_channel_fg = color('Lists', 'list_channel_fg', '#C0FFEE')
@@ -261,6 +269,8 @@ class RudeGui(QWidget):
         QTimer.singleShot(0, self.bind_return_key)
 
         self.gridLayout.addWidget(self.text_field, 4, 1, 1, 1)
+        self.format_bar = RudeFormatBar(self.text_field, self)
+        self.gridLayout.addWidget(self.format_bar, 5, 1, 1, 1)
 
         self.user_selector_label = QLabel(self, text="Users (0)")
         self.user_selector_label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
@@ -332,6 +342,7 @@ class RudeGui(QWidget):
             'next_server': self.cycle_server_selection,
             'open_gui_config': self.open_gui_config_window,
             'open_server_config': self.open_client_config_window,
+            'toggle_format_bar': self.toggle_format_bar,
         }
         for option, action in actions.items():
             key = self.shortcut_keys.get(option, '')
@@ -557,6 +568,7 @@ class RudeGui(QWidget):
         self.highlight_away_users()
         self.set_gui_theme()
         self.apply_font_change()
+        self.apply_format_settings()
         self.load_nickname_colors()
         self.reset_nick_colors()
         self.apply_spellcheck_settings()
@@ -575,6 +587,43 @@ class RudeGui(QWidget):
                 ui.apply_font_change()
             except Exception as e:  # A window that is closing must not keep the others from changing.
                 logging.error(f"Error applying the font change to a pop-out: {e}")
+
+    def apply_format_settings(self):
+        """Push the formatting bar and preview options, and the entry colours the preview needs, to the main entry
+        and every open pop-out."""
+        entries = [self.text_field]
+        entries += [ui.input for _, ui in self.pop_out_windows.values() if hasattr(ui, 'input')]
+        for entry in entries:
+            entry.set_preview_enabled(self.format_preview_enabled)
+            entry.set_emoji_suggestions(self.emoji_autocomplete_enabled)
+            entry.set_preview_colors(self.entry_fg, self.entry_bg)
+            if entry.format_bar is not None:
+                entry.format_bar.setVisible(self.format_bar_enabled)
+        action = getattr(self.master, 'colors_format_bar_action', None)
+        if action is not None and action.isChecked() != self.format_bar_enabled:
+            action.blockSignals(True)  # Only the check mark changes. set_format_bar already ran, or the file did.
+            action.setChecked(self.format_bar_enabled)
+            action.blockSignals(False)
+
+    def toggle_format_bar(self):
+        """The shortcut: show the formatting buttons if hidden, hide them if shown."""
+        self.set_format_bar(not self.format_bar_enabled)
+
+    def set_format_bar(self, visible):
+        """Show or hide the formatting buttons now, and remember the choice in ``gui_config.ini``."""
+        visible = bool(visible)
+        self.format_bar_enabled = visible
+        self.apply_format_settings()
+        path = os.path.join(G_CONFIG_DIR, 'gui_config.ini')
+        try:
+            try:
+                with open(path, encoding='utf-8', newline='') as handle:
+                    text = handle.read()
+            except FileNotFoundError:
+                text = ''
+            write_text_atomically_sync(path, set_ini_value(text, 'Entry', 'format_bar', 'true' if visible else 'false'))
+        except (OSError, UnicodeError) as e:
+            logging.error(f"Could not save the formatting buttons setting: {e}")
 
     def apply_format_shortcuts(self):
         """Push the formatting shortcuts to the main entry and every open pop-out."""
@@ -1763,6 +1812,8 @@ class RudeGui(QWidget):
                     if limiter.generation != generation:
                         break  # /cancel
                     client.user_send_failed = False
+                    if self.format_shorthand_enabled:
+                        user_input = shorthand_to_codes(user_input)
                     await client.command_parser(user_input)
                     if len(lines) > 1:
                         limiter.line_done()

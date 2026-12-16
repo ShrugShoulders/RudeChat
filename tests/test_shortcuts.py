@@ -122,16 +122,17 @@ class Widgets(unittest.TestCase):
 
     def test_entry_uses_the_defaults(self):
         entry = RudeMessageEntry()
-        self.assertEqual(len(self.keys(entry)), 5)
+        self.assertEqual(len(self.keys(entry)), 7)
         self.assertIn("Ctrl+B", self.keys(entry))
+        self.assertIn("Ctrl+K", self.keys(entry))
 
     def test_entry_shortcuts_can_be_replaced(self):
         entry = RudeMessageEntry(format_shortcuts={**shortcuts.default_shortcuts(), "format_bold": "Ctrl+Shift+B", "format_inverse": ""})
         self.assertIn("Ctrl+Shift+B", self.keys(entry))
         self.assertNotIn("Ctrl+B", self.keys(entry))
-        self.assertEqual(len(self.keys(entry)), 4)
+        self.assertEqual(len(self.keys(entry)), 6)
         entry.set_format_shortcuts(shortcuts.default_shortcuts())
-        self.assertEqual(len(self.keys(entry)), 5)
+        self.assertEqual(len(self.keys(entry)), 7)
         self.assertIn("Ctrl+B", self.keys(entry))
 
     def test_bold_shortcut_wraps_the_selection(self):

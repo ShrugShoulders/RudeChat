@@ -36,7 +36,7 @@ All keys live in the `[IRC]` section. `RudeChatClient.read_config` (`rude_client
 | `auto_join_channels` | comma-separated list | empty | Channels to join after connecting. The value is split on `,` and each entry is trimmed, so `#a,#b` and `#a, #b` both work. For a channel with a key, add a space and the key: `#secret hunter2,#open`. The key is sent with `JOIN`. A missing key means no channels. | `rude_client.py:83`, `:130` | Yes. New channels are joined. Removed ones aren't left. |
 | `use_auto_join` | bool | `True` | `True`: the client sends `JOIN` for each auto-join channel. `False`: the client waits for the server or bouncer to say which channels you are in. This is the mode for ZNC. See [ZNC setup](#znc-setup). | `rude_client.py:84` | No |
 | `auto_rejoin` | bool | `True` | Rejoin a channel after you're kicked, after 1 s, then 5 s, then 15 s. A fourth kick within two minutes is not followed by a rejoin, and the chat says so (`/join` tries again). If `False`, the kicked channel is removed from your list. | `rude_client.py:85`, used at `:4090` | No |
-| `auto_join_invite` | bool | `True` in the code, `False` in the shipped `libera.rudeserver` | Join a channel when someone invites you. If `False`, the invite is only shown. An invite to a name with a space or control character in it is never joined. | `rude_client.py:110`, used at `:3970` | Yes |
+| `auto_join_invite` | bool | `False` | Join a channel when someone invites you. Off by default: an invite is only shown, so nobody can pull you into a channel. Set `True` to join automatically. An invite to a name with a space or control character in it is never joined. | `rude_client.py:110`, used at `:3970` | Yes |
 
 ### Authentication
 
@@ -74,7 +74,10 @@ Step-by-step setup is in [SASL setup](#sasl-setup), [NickServ setup](#nickserv-s
 | `mention_note_color` | colour string | `#ff0000` | Background of a channel or server entry when someone mentions you. Converted to lowercase `#rrggbb` on read and on reload, so names such as `red` and capitals in hex values are accepted. | `rude_client.py:98`, `:131` | Yes, but see note below |
 | `activity_note_color` | colour string | `#008000` | Background of a channel or server entry that has new activity. | `rude_client.py:99`, `:132` | Yes, but see note below |
 | `use_irc_colors` | bool | `True` | When `False`, the receive loop strips `\x03` colour codes from incoming data before parsing. Bold, italic and the other control codes stay. See [text-formatting.md](text-formatting.md). | `rude_client.py:94`, used at `:2190` | Yes |
-| `use_emojis` | bool | `True` | Turn text smileys such as `:)` into emoji, on both sent and received text. When `False`, `:name:` aliases still convert. | `rude_client.py:97`, used at `:1432` | Yes |
+| `use_emojis` | bool | `True` | Master switch for emoji replacement (smileys such as `:)` and `:name:` aliases). When `False` nothing is converted. | `rude_client.py` `_RELOADABLE_SETTINGS` | Yes |
+| `emoji_smileys` | bool | `True` | Convert text smileys. Turn off to keep only `:name:` aliases. | same | Yes |
+| `emoji_outgoing` | bool | `True` | Convert in the lines you send (and your own lines shown back to you). | same | Yes |
+| `emoji_incoming` | bool | `False` | Convert in lines other people send. Off by default so their text appears as they typed it. | same | Yes |
 | `green_text` | bool | `False` | Wrap lines that start with `>` or another arrow symbol in green. | `rude_client.py:109`, used at `:1417` | Yes |
 | `replace_pronouns` | bool | `False` | Rewrite gendered pronouns in your outgoing messages, in channels listed in `pronoun_channels`. | `rude_client.py:107`, used at `:2853` | Yes |
 | `pronoun_channels` | comma separated list | empty | Channels where `replace_pronouns` applies. Edited with the **Pronoun Channels** button in the server config window. If empty, nothing is filtered. | `rude_client.py`, used in `handle_user_input` | Yes |
@@ -106,7 +109,7 @@ Step-by-step setup is in [SASL setup](#sasl-setup), [NickServ setup](#nickserv-s
 
 Colour values go to Qt style sheets and `QColor`, so any CSS-style name or `#rrggbb` value works. Font sizes go into style sheets as pixels.
 
-**Fonts are always monospace.** RudeChat ships the Hack font (`Resources/Fonts`, MIT licence) and loads it at start-up. Each `*_font_family` key is checked when the file is read (`usable_family` in [`Util/fonts.py`](../src/rudechat4/Util/fonts.py)): a font that isn't installed, or isn't monospace, is replaced by Hack and one warning goes to `RudeChat4.log`. The config editor refuses such a name when you press Apply, and nothing is saved. Every style sheet lists the chosen font, then `Hack`, then the generic `monospace` family, and chat text carries the same list, so a font that fails to load still gives a monospace face. Setting `window_font_family` also styles the topic bar, the nickname and channel label and the list headings.
+**Fonts are always monospace.** RudeChat ships the Hack font (`Resources/Fonts`, MIT licence) and loads it at start-up. Each `*_font_family` key is checked when the file is read (`usable_family` in [`Util/fonts.py`](../src/rudechat4/Util/fonts.py)): a font that isn't installed, or isn't monospace, is replaced by Hack and one warning goes to `RudeChat4.log`. The config editor refuses such a name when you press Apply, and nothing is saved. Every style sheet lists the chosen font, then `Hack`, then a real monospace font the system has (`Menlo`, `Consolas`, `DejaVu Sans Mono` and similar; the generic name `monospace` only if none is found, because asking Qt for it logs a font-alias warning and slows start-up), and chat text carries the same list, so a font that fails to load still gives a monospace face. The system's colour emoji font (`Apple Color Emoji`, `Segoe UI Emoji`, `Noto Color Emoji` and a few others, found by `emoji_family`) is added last, so emoji draw from it and letters never do. If none is installed, one warning goes to the log; on Linux install `fonts-noto-color-emoji`. Setting `window_font_family` also styles the topic bar, the nickname and channel label and the list headings.
 
 Values are checked when the file is read (`checked_color` and `checked_font_size` in [`Util/config_values.py`](../src/rudechat4/Util/config_values.py)). A colour Qt can't parse, such as `#ff00zz`, or a font size that isn't a whole number from 4 to 96, is replaced by its default and one warning naming the key goes to `RudeChat4.log`. Without the check Qt would draw an unreadable colour as black with no error. Valid colours are used as written.
 
@@ -132,6 +135,14 @@ Values are checked when the file is read (`checked_color` and `checked_font_size
 | `entry_selected_bg` | colour | `#C0FFEE` | Selection highlight in the input box. | `rude_gui.py:276` |
 | `entry_font_family` | string | `Hack` | Input box font. | `rude_gui.py:277` |
 | `entry_font_size` | int | `12` | Input box font size. | `rude_gui.py:278` |
+| `format_bar` | bool | `false` | Show the row of buttons under the input box (bold, italic, underline, strike-through, inverse, colour, last colour, clear). Applies to pop-outs too. The **Colors > Show Formatting Buttons** menu item and the `toggle_format_bar` shortcut change it and save the new value here. | `rude_gui.py` `read_config` |
+| `format_preview` | bool | `true` | Show colours and formats in the input box as you type. The codes are dimmed and the text they affect is drawn as it will look in chat. Only the display changes. | `rude_gui.py` `read_config` |
+| `emoji_autocomplete` | bool | `true` | While you type `:smi` at the start of a word, list matching emoji names under the cursor. Tab takes the highlighted one; the arrow keys then Enter pick another; Esc closes the list; a plain Enter still sends. The emoji itself is inserted, so it works whatever the server's emoji settings. | `rude_gui.py` `read_config` |
+| `format_shorthand` | bool | `false` | Turn `*bold*`, `_italic_`, `__underline__` and `~~strike~~` into formatting when a line is sent. | `rude_gui.py` `read_config` |
+
+**Formatting the text you type.** Select text and press a button or shortcut and the selection is wrapped in the code. With nothing selected the code goes at the cursor and applies to what you type next. `Ctrl+K` (or the Colour button) opens a grid of the 99 colours with a Text/Background switch and your last eight picks. `Ctrl+Shift+K` repeats the last colour. Clear removes the codes from the selection, or the whole line. Every change is one undo step.
+
+**Shorthand rules (off by default).** A mark opens at the start of the line or after a space or punctuation, closes before a space, punctuation or the end, and has no space just inside it, so `snake_case`, `2*3*4`, `*.txt` and web addresses are left alone. Put a backslash before a mark (`\*`) to keep it as typed; the backslash is removed. Commands are never converted, except the text of `/me`. The history keeps what you typed, not the codes.
 
 ### `[Lists]`
 
@@ -180,6 +191,9 @@ A key that is missing from the file uses its default. A key that is present and 
 | `format_underline` | `Ctrl+U` on macOS and Windows, `Ctrl+N` elsewhere | Underline the selected text |
 | `format_strike` | `Ctrl+S` | Strike through the selected text |
 | `format_inverse` | `Ctrl+/` | Swap the text colours |
+| `format_color` | `Ctrl+K` | Open the colour picker |
+| `format_last_color` | `Ctrl+Shift+K` | Use the last colour again |
+| `toggle_format_bar` | `Ctrl+Shift+F` | Show or hide the formatting buttons |
 
 `/help` lists the keys you have set, not the defaults. It reads them when you run it, so a change shows as soon as you press Apply. An action that is turned off is left out.
 

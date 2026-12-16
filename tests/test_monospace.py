@@ -76,48 +76,111 @@ class Monospace(unittest.TestCase):
             self.assertEqual(fonts.usable_family("fancy sans"), "Hack")
 
     def test_without_hack_the_system_fixed_font_is_used(self):
-        system = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont).family()
         with mock.patch.object(fonts, "installed_families", lambda: ["Something"]), \
                 mock.patch.object(fonts, "is_fixed", lambda family: False):
-            self.assertEqual(fonts.usable_family("Gone"), system or "monospace")
+            expected = fonts.system_monospace(refresh=True)   # Nothing usable is installed: the generic name
+            self.assertEqual(expected, "monospace")
+            self.assertEqual(fonts.usable_family("Gone"), expected)
+        fonts.system_monospace(refresh=True)
 
     def test_family_list_ends_in_the_fallbacks_without_repeats(self):
-        self.assertEqual(fonts.family_list("Menlo"), ["Menlo", "Hack", "monospace"])
-        self.assertEqual(fonts.family_list("Hack"), ["Hack", "monospace"])
-        self.assertEqual(fonts.family_list("hack"), ["hack", "monospace"])
+        emoji = [fonts.emoji_family()] if fonts.emoji_family() else []
+        mono = fonts.system_monospace()
+        self.assertEqual(fonts.family_list("Fancy Mono"), ["Fancy Mono", "Hack", mono] + emoji)
+        self.assertEqual(fonts.family_list("Hack"), ["Hack", mono] + emoji)
+        self.assertEqual(fonts.family_list("hack"), ["hack", mono] + emoji)
+        self.assertEqual(fonts.family_list(mono)[:2], [mono, "Hack"])   # Not listed twice
+
+    def test_the_generic_monospace_name_is_not_in_the_lists_when_a_real_font_exists(self):
+        # Asking Qt for the family "monospace" makes it scan every font alias, which logged a warning and cost
+        # about 100 ms at start-up.
+        if fonts.system_monospace() == "monospace":
+            self.skipTest("this system has none of the usual monospace fonts")
+        self.assertNotIn("monospace", fonts.family_list("Fancy Mono"))
+        self.assertNotIn("monospace", fonts.css_family("Fancy Mono"))
+        self.assertNotIn("monospace", fonts.mono_font("Fancy Mono", 12).families())
+
+    def test_the_system_monospace_font_is_real_and_fixed_width(self):
+        name = fonts.system_monospace()
+        if name != "monospace":
+            self.assertIn(name, QFontDatabase.families())
+            self.assertTrue(fonts.is_fixed(name))
+
+    def test_the_first_usual_monospace_font_that_is_installed_wins(self):
+        with mock.patch.object(fonts, "installed_families", lambda: ["Courier New", "Consolas", "Hack"]), \
+                mock.patch.object(fonts, "is_fixed", lambda family: True):
+            self.assertEqual(fonts.system_monospace(refresh=True), "Consolas")
+        with mock.patch.object(fonts, "installed_families", lambda: ["Hack"]), \
+                mock.patch.object(fonts, "is_fixed", lambda family: True):
+            self.assertEqual(fonts.system_monospace(refresh=True), "monospace")
+        fonts.system_monospace(refresh=True)
+
+    def test_the_emoji_font_is_found_and_comes_last(self):
+        found = fonts.emoji_family()
+        if found is None:
+            self.skipTest("this system has no emoji font")
+        self.assertIn(found.casefold(), [name.casefold() for name in fonts.EMOJI_FAMILIES])
+        self.assertEqual(fonts.family_list("Fancy Mono")[-1], found)
+        self.assertTrue(fonts.css_family("Fancy Mono").endswith(f'"{found}"'))
+        self.assertEqual(fonts.mono_font("Fancy Mono", 12).families()[-1], found)
+
+    def test_the_first_emoji_font_in_the_list_wins(self):
+        with mock.patch.object(fonts, "installed_families", lambda: ["Noto Color Emoji", "segoe ui emoji", "Hack"]):
+            self.assertEqual(fonts.emoji_family(refresh=True), "segoe ui emoji")
+        with mock.patch.object(fonts, "installed_families", lambda: ["Noto Color Emoji", "Hack"]):
+            self.assertEqual(fonts.emoji_family(refresh=True), "Noto Color Emoji")
+        fonts.emoji_family(refresh=True)   # Back to this system's own answer
+
+    def test_no_emoji_font_gives_no_entry_and_one_warning(self):
+        with mock.patch.object(fonts, "installed_families", lambda: ["Hack"]), \
+                self.assertLogs(level="WARNING") as logged:
+            self.assertIsNone(fonts.emoji_family(refresh=True))
+            self.assertEqual(fonts.family_list("Fancy Mono"), ["Fancy Mono", "Hack", fonts.system_monospace()])
+            self.assertIsNone(fonts.emoji_family())   # Remembered: no second look
+        self.assertEqual(len(logged.records), 1)
+        self.assertIn("Noto Color Emoji", logged.output[0])
+        fonts.emoji_family(refresh=True)
+
+    def test_a_name_listed_as_an_emoji_font_is_not_repeated_if_chosen(self):
+        found = fonts.emoji_family()
+        if found is None:
+            self.skipTest("this system has no emoji font")
+        self.assertEqual(fonts.family_list(found).count(found), 1)
 
     def test_the_style_sheet_family_is_a_list_that_ends_in_monospace(self):
-        self.assertEqual(fonts.css_family("Menlo"), '"Menlo", "Hack", monospace')
-        self.assertEqual(fonts.css_family("Hack"), '"Hack", monospace')
+        tail = f', "{fonts.emoji_family()}"' if fonts.emoji_family() else ""
+        mono = f'"{fonts.system_monospace()}"'
+        self.assertEqual(fonts.css_family("Fancy Mono"), f'"Fancy Mono", "Hack", {mono}' + tail)
+        self.assertEqual(fonts.css_family("Hack"), f'"Hack", {mono}' + tail)
 
     def test_a_font_name_cannot_add_style_rules(self):
         value = fonts.css_family('Courier"; background: red; } QWidget { color: blue')
         for bad in (";", "}", "{", ":"):
             self.assertNotIn(bad, value.replace('", "', ""))
-        self.assertTrue(value.endswith('"Hack", monospace'))
+        self.assertIn('"Hack", ' + f'"{fonts.system_monospace()}"', value)
 
     def test_mono_font_is_fixed_pitch_with_the_monospace_hint(self):
         font = fonts.mono_font("No Such Font Anywhere", 14)
         self.assertTrue(font.fixedPitch())
         self.assertEqual(font.styleHint(), QFont.StyleHint.Monospace)
-        self.assertEqual(font.families()[-2:], ["Hack", "monospace"])
+        self.assertEqual(font.families()[:3], ["No Such Font Anywhere", "Hack", fonts.system_monospace()])
         self.assertEqual(font.pointSize(), 14)
 
     def test_text_formats_carry_the_fallbacks(self):
         edit = QTextEdit()
         edit.setPlainText("x")
-        restyle_font(edit, "Menlo", 13)
+        restyle_font(edit, "Fancy Mono", 13)
         fmt = edit.document().begin().begin().fragment().charFormat()
-        self.assertEqual(fmt.fontFamilies()[-2:], ["Hack", "monospace"])
+        self.assertEqual(fmt.fontFamilies()[:3], ["Fancy Mono", "Hack", fonts.system_monospace()])
         self.assertTrue(fmt.fontFixedPitch())
 
     def test_decoded_chat_runs_carry_the_fallbacks(self):
-        style = types.SimpleNamespace(chat_font_family="Menlo", chat_font_size=12, window_bg="#000000",
+        style = types.SimpleNamespace(chat_font_family="Fancy Mono", chat_font_size=12, window_bg="#000000",
                                       window_fg="#ffffff", url_color="#0000ff")
         runs = RudeFormatter(style).decode_message("hello \x02bold\x02\n")
         self.assertTrue(runs)
         for text, fmt in runs:
-            self.assertEqual(fmt.fontFamilies()[-2:], ["Hack", "monospace"])
+            self.assertEqual(fmt.fontFamilies()[:3], ["Fancy Mono", "Hack", fonts.system_monospace()])
             self.assertTrue(fmt.fontFixedPitch())
 
     def test_the_shipped_defaults_name_the_bundled_font(self):
@@ -131,8 +194,8 @@ class Monospace(unittest.TestCase):
     def test_set_monospace_family_keeps_the_plain_family_too(self):
         from PyQt6.QtGui import QTextCharFormat
         fmt = QTextCharFormat()
-        set_monospace_family(fmt, "Menlo")
-        self.assertEqual(fmt.fontFamily(), "Menlo")
+        set_monospace_family(fmt, "Fancy Mono")
+        self.assertEqual(fmt.fontFamily(), "Fancy Mono")
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"PyQt6 is not available: {IMPORT_ERROR}")
@@ -184,7 +247,7 @@ class InTheWindows(unittest.TestCase):
         gui.list_channel_current_bg = "blue"
         gui.highlight_who_channels = lambda: None
         for key in ("window", "chat", "entry", "list"):
-            setattr(gui, f"{key}_font_family", "Menlo")
+            setattr(gui, f"{key}_font_family", "Fancy Mono")
             setattr(gui, f"{key}_font_size", 12)
         for key in ("window_fg", "window_bg", "chat_fg", "chat_bg", "entry_fg", "entry_bg", "entry_selected_bg",
                     "list_bg", "list_user_fg", "list_channel_fg", "scrollbar_bg"):
@@ -194,7 +257,7 @@ class InTheWindows(unittest.TestCase):
         for name in ("chat_box", "topic_label", "text_field", "user_selector_list", "channel_selector_list",
                      "user_selector_label", "channel_selector_label", "id_label"):
             with self.subTest(widget=name):
-                self.assertIn('font-family: "Menlo", "Hack", monospace;', getattr(gui, name).sheets[-1])
+                self.assertIn(f'font-family: "Fancy Mono", "Hack", "{fonts.system_monospace()}"', getattr(gui, name).sheets[-1])
 
     def test_a_pop_out_names_a_monospace_fallback_too(self):
         from rudechat4.GUI import rude_popout
@@ -207,15 +270,15 @@ class InTheWindows(unittest.TestCase):
                 self.sheets.append(text)
 
         parent = types.SimpleNamespace(chat_fg="#fff", chat_bg="#000", list_user_fg="#fff", list_bg="#000",
-                                       scrollbar_bg="#222", chat_font_family="Menlo", chat_font_size=12,
-                                       list_font_family="Menlo", list_font_size=12, window_font_family="Menlo",
+                                       scrollbar_bg="#222", chat_font_family="Fancy Mono", chat_font_size=12,
+                                       list_font_family="Fancy Mono", list_font_size=12, window_font_family="Fancy Mono",
                                        window_font_size=12)
         ui = types.SimpleNamespace(parentGui=parent, display_text=Widget(), user_list=Widget(), topic_label=Widget(),
                                    user_label=Widget())
         rude_popout.RudePopout.set_theme(ui, Widget())
         for name in ("display_text", "user_list", "topic_label", "user_label"):
             with self.subTest(widget=name):
-                self.assertIn('"Menlo", "Hack", monospace', getattr(ui, name).sheets[-1])
+                self.assertIn(f'"Fancy Mono", "Hack", "{fonts.system_monospace()}"', getattr(ui, name).sheets[-1])
 
 
 if __name__ == "__main__":
