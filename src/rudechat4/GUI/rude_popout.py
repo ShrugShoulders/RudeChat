@@ -108,6 +108,10 @@ class RudePopout(QObject):
         self.input.set_emoji_suggestions(self.parentGui.emoji_autocomplete_enabled)
         self.input.set_preview_colors(self.parentGui.entry_fg, self.parentGui.entry_bg)
         self.format_bar.setVisible(self.parentGui.format_bar_enabled)
+        # The main window's shortcuts don't reach this window, so it needs its own to show or hide the bar.
+        self.bar_shortcut = QShortcut(Form)
+        self.bar_shortcut.activated.connect(lambda: self.parentGui.toggle_format_bar())
+        self.set_bar_shortcut(self.parentGui.shortcut_keys.get('toggle_format_bar', ''))
 
         # Add text input field to the content layout
         self.content.addWidget(self.format_bar)
@@ -185,6 +189,10 @@ class RudePopout(QObject):
         self.input.installEventFilter(self.arrow_key_filter)
         if self.parentGui.log_on:
             logging.info("UI setup complete")
+
+    def set_bar_shortcut(self, key):
+        """Use ``key`` to show or hide the formatting buttons from this window. An empty key turns it off."""
+        self.bar_shortcut.setKey(QKeySequence(key))
 
     def spellcheck_nicknames(self):
         """Return this pop-out's nicknames, without mode prefixes, so spell check skips them."""

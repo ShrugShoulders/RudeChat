@@ -195,7 +195,7 @@ A key that is missing from the file uses its default. A key that is present and 
 | `format_inverse` | `Ctrl+/` | Swap the text colours |
 | `format_color` | `Ctrl+K` | Open the colour picker |
 | `format_last_color` | `Ctrl+Shift+K` | Use the last colour again |
-| `toggle_format_bar` | `Ctrl+Shift+F` | Show or hide the formatting buttons |
+| `toggle_format_bar` | `Ctrl+Shift+F` | Show or hide the formatting buttons, from the main window or a pop-out |
 
 `/help` lists the keys you have set, not the defaults. It reads them when you run it, so a change shows as soon as you press Apply. An action that is turned off is left out.
 

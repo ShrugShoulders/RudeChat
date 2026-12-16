@@ -643,6 +643,9 @@ class RudeGui(QWidget):
         entries += [ui.input for _, ui in self.pop_out_windows.values() if hasattr(ui, 'input')]
         for entry in entries:
             entry.set_format_shortcuts(self.shortcut_keys)
+        for _, ui in self.pop_out_windows.values():
+            if hasattr(ui, 'set_bar_shortcut'):
+                ui.set_bar_shortcut(self.shortcut_keys.get('toggle_format_bar', ''))
 
     def apply_spellcheck_settings(self):
         """Push the spell check options to the main entry and every open pop-out."""
