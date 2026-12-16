@@ -235,7 +235,8 @@ class Settings(unittest.TestCase):
     def test_no_section_gives_the_defaults(self):
         settings = self.read("[Chat]\nx = 1\n")
         self.assertTrue(settings.enabled)
-        self.assertEqual(settings.max_file_mb, 2048)
+        self.assertEqual((settings.max_file_mb, settings.max_transfers, settings.max_bytes), (0, 0, 0))   # No limits
+        self.assertFalse(settings.offer_limits)
         self.assertFalse(settings.allow_private)
 
     def test_values_are_read(self):
@@ -249,11 +250,11 @@ class Settings(unittest.TestCase):
         self.assertEqual(settings.max_transfers, 2)
 
     def test_bad_values_keep_the_defaults(self):
-        settings = self.read("[DCC]\ndcc_enabled = maybe\ndcc_max_file_mb = lots\ndcc_max_transfers = 0\n"
+        settings = self.read("[DCC]\ndcc_enabled = maybe\ndcc_max_file_mb = lots\ndcc_max_transfers = -3\n"
                              "dcc_port_range = 80-90\ndcc_external_ip = nope\ndcc_offer_timeout = 1\n")
         self.assertTrue(settings.enabled)
-        self.assertEqual(settings.max_file_mb, 2048)
-        self.assertEqual(settings.max_transfers, 5)
+        self.assertEqual(settings.max_file_mb, 0)
+        self.assertEqual(settings.max_transfers, 0)
         self.assertEqual((settings.port_min, settings.port_max), (0, 0))
         self.assertEqual(settings.external_ip, "")
         self.assertEqual(settings.offer_timeout, 300)

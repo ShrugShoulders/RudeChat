@@ -17,11 +17,11 @@ DCC lets two users send a file, or chat, over a direct connection between them. 
 
 A new offer opens the transfers window the first time one arrives. Nothing is accepted without your answer, except files from a user you set to auto-accept.
 
-**Many files at once.** At most `dcc_max_transfers` downloads run at the same time. The others you accepted are shown as **Queued** and start by themselves as slots free up, up to 200 queued. A queued download no longer expires. A sender that gives up waiting in the meantime makes it fail with the connection error, and you can ask them again.
+**Many files at once.** There is no limit by default: every download you accept starts at once. To cap it, set `dcc_max_transfers` to a number. Then at most that many run at the same time, and the others you accepted are shown as **Queued** and start by themselves as slots free up, with no limit on the queue's length. A queued download no longer expires. A sender that gives up waiting in the meantime makes it fail with the connection error, and you can ask them again.
 
 **Stale offers.** A sender listens on its port for a short time, often under a minute. If an incoming file offer waited 45 seconds or more before its download started (you answered late, or it sat in the queue), RudeChat says so when it starts and logs a warning. The download is still tried. If it fails, the failure message adds that the sender may have closed its port and to ask them to send the file again.
 
-**Auto-accept is per server, lasts until you quit, and is not saved.** It still applies every rule in the next section (file size, addresses, the ignore list, the download count). It lifts only the limits on offers waiting for an answer (3 per user, 20 in all, 6 a minute), because an accepted file never waits. A chat invitation from the same user is still asked about.
+**Auto-accept is per server, lasts until you quit, and is not saved.** It still applies every rule in the next section (addresses, the ignore list, and the file size and download count if you set them). It also skips the optional limits on offers waiting for an answer, because an accepted file never waits. A chat invitation from the same user is still asked about.
 
 Downloads go to `~/Downloads/RudeChat` unless `dcc_download_folder` says otherwise. A file is written as `name.part` and moved to its final name when it is complete. A name that is already taken gets ` (1)`, ` (2)` and so on, so a download never replaces a file.
 
@@ -40,8 +40,8 @@ Every offer is untrusted input, and it decides where your machine connects and w
 | An address that is this machine, link-local, multicast or reserved is always refused | A hostile offer could otherwise aim you at a service on your own computer |
 | A private address (`192.168.x.x`, `10.x.x.x`, `172.16.x.x`) is refused unless `dcc_allow_private` is on | Same reason. Turn it on for a transfer inside one network |
 | Ports below 1024 | Those are other services |
-| A file over `dcc_max_file_mb` | Refused up front. A download with no size, or one that lies, stops when it passes the limit |
-| More than 3 offers waiting from one user, 20 in all, or 6 offers in a minute from one user | Stops a flood of prompts |
+| A file over `dcc_max_file_mb`, only when that is set (it is `0`, no limit, by default) | Refused up front. A download with no size, or one that lies, stops when it passes the limit |
+| More than 3 offers waiting from one user, 20 in all, or 6 offers in a minute from one user, only when `dcc_offer_limits` is on (off by default) | Stops a flood of prompts |
 | An offer nobody answers within `dcc_offer_timeout` | Expires |
 | Offers sent as a NOTICE, to a channel, or replayed by a bouncer more than 10 minutes late | Not an offer meant for you now |
 | Offers from ignored users | Dropped like their messages |

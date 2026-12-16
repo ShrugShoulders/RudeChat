@@ -523,7 +523,7 @@ class Offers(Base):
 
     def test_one_user_can_only_have_a_few_offers_waiting(self):
         async def go():
-            bob, host = self.manager()
+            bob, host = self.manager(offer_limits=True)
             for number in range(5):
                 await bob.offer_received("alice", f"SEND f{number}.txt {dcc.ip_to_int('8.8.8.8')} 50000 10")
             self.assertEqual(len(bob.waiting_offers("alice")), rude_dcc.MAX_OFFERS_PER_NICK)
@@ -531,10 +531,31 @@ class Offers(Base):
 
     def test_offers_from_one_user_are_rate_limited(self):
         async def go():
-            bob, host = self.manager()
+            bob, host = self.manager(offer_limits=True)
             for number in range(20):
                 await bob.offer_received("alice", "nonsense")
             self.assertEqual(len(host.said), rude_dcc.OFFER_RATE[0])
+        run(go())
+
+    def test_there_is_no_file_size_limit_unless_one_is_set(self):
+        async def go():
+            bob, host = self.manager()
+            await bob.offer_received("alice", f"SEND huge.iso {dcc.ip_to_int('8.8.8.8')} 50000 {50 * 1024 ** 3}")
+            self.assertEqual(len(bob.waiting_offers()), 1)
+            limited, host = self.manager(max_file_mb=10)
+            await limited.offer_received("alice", f"SEND huge.iso {dcc.ip_to_int('8.8.8.8')} 50000 {50 * 1024 ** 3}")
+            self.assertEqual(limited.list(), [])
+            self.assertTrue(any("limit" in text for text in host.said))
+            bob.shutdown()
+        run(go())
+
+    def test_there_are_no_offer_limits_unless_asked_for(self):
+        async def go():
+            bob, host = self.manager()
+            for number in range(40):
+                await bob.offer_received("alice", f"SEND f{number}.txt {dcc.ip_to_int('8.8.8.8')} 50000 10")
+            self.assertEqual(len(bob.waiting_offers("alice")), 40)
+            bob.shutdown()
         run(go())
 
     def test_an_offer_nobody_answers_expires(self):

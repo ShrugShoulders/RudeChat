@@ -43,7 +43,7 @@ Anything that doesn't start with `/` is sent as a message to the current channel
 | `/dcc chat <nick>` | Invite a user to a DCC chat in a `=nick` tab. If they invited you first, this accepts it |
 | `/dcc list` | Show every transfer and the offers waiting for you (`/dcc` alone does the same) |
 | `/dcc accept [number]`, `/dcc reject [number]` | Answer an offer. The number can be left out when only one is waiting |
-| `/dcc accept all [nick]` | Accept every waiting file offer, or just those from `nick`. Downloads beyond `dcc_max_transfers` queue and start as others finish |
+| `/dcc accept all [nick]` | Accept every waiting file offer, or just those from `nick`. With `dcc_max_transfers` set, downloads beyond it queue and start as others finish; by default they all start at once |
 | `/dcc auto [nick]`, `/dcc auto <nick> off` | Accept every file `nick` offers from now until you quit. With no nick, list who is set. Not saved |
 | `/dcc cancel <number>`, `/dcc close <nick>` | Stop a transfer, or end a chat |
 | `/dcc clear`, `/dcc folder`, `/dcc window` | Remove finished transfers, show the download folder, open the transfers window |

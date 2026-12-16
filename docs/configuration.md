@@ -209,10 +209,11 @@ Read by `DccSettings.from_config` in [`Util/dcc.py`](../src/rudechat4/Util/dcc.p
 | --- | --- | --- | --- |
 | `dcc_enabled` | bool | `true` | Turns DCC off completely when `false`. Offers are ignored and `/dcc send` refuses. |
 | `dcc_download_folder` | path | empty | Where downloads go. Empty means `~/Downloads/RudeChat`. |
-| `dcc_max_file_mb` | int | `2048` | Largest file you will accept, 1 to 1000000. An offer over it is refused, and a download that grows past it stops. |
+| `dcc_max_file_mb` | int | `0` | Largest file you will accept, in MB. `0` means no limit. Otherwise 1 to 1000000: an offer over it is refused, and a download that grows past it stops. |
 | `dcc_allow_private` | bool | `false` | Allow offers from private addresses (`192.168.x.x`, `10.x.x.x`) for transfers inside one network. This machine's own address is always refused. |
 | `dcc_auto_resume` | bool | `true` | Continue a partial `.part` download from the same sender when the same file is offered again. |
-| `dcc_max_transfers` | int | `5` | Most transfers and chats running or waiting for a connection at once, 1 to 50. |
+| `dcc_max_transfers` | int | `0` | Most transfers and chats running or waiting for a connection at once. `0` means no limit. Otherwise 1 to 1000, and downloads you accept beyond it queue. |
+| `dcc_offer_limits` | bool | `false` | Turn on the flood limits for offers waiting for an answer: 3 per user, 20 in all, 6 a minute per user. |
 | `dcc_external_ip` | address | empty | The address you tell the other side to connect to. Empty uses the address of your IRC connection. Set it when you are behind NAT and have forwarded a port. |
 | `dcc_port_range` | `low-high` | empty | Ports to listen on, such as `50000-50100`, both 1024 or above. Empty lets the system choose. |
 | `dcc_offer_timeout` | seconds | `300` | How long an offer waits for an answer, either way, 10 to 3600. |

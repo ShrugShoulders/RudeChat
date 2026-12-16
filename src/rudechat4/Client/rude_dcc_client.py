@@ -195,7 +195,7 @@ class DccClientMixin:
         total = sum(t.size for t in taken)
         waiting = sum(1 for t in taken if t.state == "queued")
         size = f", {dcc.format_size(total)} in all" if total else ""
-        queue = f" {waiting} wait for a free slot (at most {self.dcc.settings.max_transfers} run at once)." if waiting else ""
+        queue = f" {waiting} wait for a free slot (at most {self.dcc.settings.max_transfers} run at once)." if waiting and self.dcc.settings.max_transfers else ""
         return f"Accepted {len(taken)} file{'s' if len(taken) != 1 else ''}{size}.{queue}\n"
 
     def dcc_auto(self, args):

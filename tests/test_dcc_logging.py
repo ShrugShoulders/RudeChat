@@ -77,7 +77,7 @@ class Events(Logged):
 
     def test_a_dropped_flood_and_bad_offers_are_logged(self):
         async def go():
-            _, bob = pair(self.dir.name)
+            _, bob = pair(self.dir.name, offer_limits=True)
             await bob.offer_received("alice", "NONSENSE")
             for n in range(8):
                 await bob.offer_received("carol", f"SEND f{n}.txt {PUBLIC} 50000 10")

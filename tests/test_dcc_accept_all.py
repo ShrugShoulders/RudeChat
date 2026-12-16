@@ -108,15 +108,27 @@ class Manager(Base):
                 bob.accept_all()
         run(go())
 
-    def test_the_queue_has_a_limit(self):
+    def test_with_no_limit_set_every_download_starts_at_once(self):
         async def go():
-            _, bob = pair(self.dir.name, max_transfers=1)
-            for n in range(3):
+            _, bob = pair(self.dir.name, max_transfers=0)
+            for n in range(40):
                 await bob.offer_received("alice", f"SEND f{n}.txt {PUBLIC} 50000 10")
-            with mock.patch.object(rude_dcc, "MAX_QUEUED", 2):
-                with self.assertRaises(DccError):
-                    bob.accept_all()
-            self.assertEqual(len(bob.waiting_offers()), 3)   # Nothing was half-accepted
+            taken = bob.accept_all()
+            self.assertEqual(len(taken), 40)
+            self.assertEqual({t.state for t in taken}, {"connecting"})
+            self.assertEqual(bob.queued(), [])
+            bob.shutdown()
+        with mock.patch.object(rude_dcc.DccManager, "_receive", new=_never):
+            run(go())
+
+    def test_a_limit_can_still_be_set_and_the_queue_has_no_length_limit(self):
+        async def go():
+            _, bob = pair(self.dir.name, max_transfers=2)
+            for n in range(250):
+                await bob.offer_received("alice", f"SEND f{n}.txt {PUBLIC} 50000 10")
+            taken = bob.accept_all()
+            self.assertEqual(len(taken), 250)
+            self.assertEqual(len(bob.queued()), 248)
             bob.shutdown()
         with mock.patch.object(rude_dcc.DccManager, "_receive", new=_never):
             run(go())
@@ -152,7 +164,7 @@ class Auto(Base):
 
     def test_an_untrusted_nick_still_has_to_be_answered_and_is_limited(self):
         async def go():
-            alice, bob = pair(self.dir.name)
+            alice, bob = pair(self.dir.name, offer_limits=True)
             for n in range(5):
                 await bob.offer_received("alice", f"SEND f{n}.txt {PUBLIC} 50000 10")
             self.assertEqual(len(bob.waiting_offers()), 3)   # Three per user

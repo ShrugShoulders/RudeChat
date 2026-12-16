@@ -260,10 +260,11 @@ class DccSettings:
     """The ``[DCC]`` section of gui_config.ini, with every value checked."""
     enabled: bool = True
     download_folder: str = ""
-    max_file_mb: int = 2048
+    max_file_mb: int = 0       # 0 means no limit
     allow_private: bool = False
     auto_resume: bool = True
-    max_transfers: int = 5
+    max_transfers: int = 0     # 0 means no limit
+    offer_limits: bool = False  # Flood limits on offers waiting for an answer
     external_ip: str = ""
     port_min: int = 0          # 0 and 0 means any port the system gives
     port_max: int = 0
@@ -274,7 +275,7 @@ class DccSettings:
 
     @property
     def max_bytes(self):
-        return self.max_file_mb * 1024 * 1024
+        return self.max_file_mb * 1024 * 1024   # 0 when there is no limit
 
     def folder(self):
         """Where downloads go. An empty setting means a RudeChat folder inside Downloads."""
@@ -310,10 +311,11 @@ class DccSettings:
 
         settings.enabled = read("dcc_enabled", boolean, True)
         settings.download_folder = read("dcc_download_folder", str, "")
-        settings.max_file_mb = read("dcc_max_file_mb", int, 2048, lambda value: 1 <= value <= 1_000_000)
+        settings.max_file_mb = read("dcc_max_file_mb", int, 0, lambda value: 0 <= value <= 1_000_000)
         settings.allow_private = read("dcc_allow_private", boolean, False)
         settings.auto_resume = read("dcc_auto_resume", boolean, True)
-        settings.max_transfers = read("dcc_max_transfers", int, 5, lambda value: 1 <= value <= 50)
+        settings.max_transfers = read("dcc_max_transfers", int, 0, lambda value: 0 <= value <= 1000)
+        settings.offer_limits = read("dcc_offer_limits", boolean, False)
         settings.offer_timeout = read("dcc_offer_timeout", int, 300, lambda value: 10 <= value <= 3600)
 
         address = read("dcc_external_ip", str, "")

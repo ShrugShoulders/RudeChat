@@ -57,8 +57,8 @@ class RudeConfigGui(QScrollArea):
     NEW_GUI_OPTIONS = {'Entry': {'spellcheck': 'true', 'spellcheck_language': 'en', 'format_bar': 'false',
                                 'format_preview': 'true', 'format_shorthand': 'false', 'emoji_autocomplete': 'true'},
                        shortcuts.SECTION: shortcuts.default_shortcuts(),
-                       'DCC': {'dcc_enabled': 'true', 'dcc_download_folder': '', 'dcc_max_file_mb': '2048',
-                               'dcc_allow_private': 'false', 'dcc_auto_resume': 'true', 'dcc_max_transfers': '5',
+                       'DCC': {'dcc_enabled': 'true', 'dcc_download_folder': '', 'dcc_max_file_mb': '0',
+                               'dcc_allow_private': 'false', 'dcc_auto_resume': 'true', 'dcc_max_transfers': '0', 'dcc_offer_limits': 'false',
                                'dcc_external_ip': '', 'dcc_port_range': '', 'dcc_offer_timeout': '300'}}
 
     def add_new_options(self):
@@ -116,10 +116,11 @@ class RudeConfigGui(QScrollArea):
 
             'dcc_enabled' : ['Allow DCC (direct file transfers and chats)', 'bool'],
             'dcc_download_folder' : ['Download Folder (blank: Downloads/RudeChat)', 'string'],
-            'dcc_max_file_mb' : ['Largest File to Accept (MB)', 'string'],
+            'dcc_max_file_mb' : ['Largest File to Accept (MB, 0 = no limit)', 'string'],
             'dcc_allow_private' : ['Allow Private Network Addresses', 'bool'],
             'dcc_auto_resume' : ['Continue Partial Downloads', 'bool'],
-            'dcc_max_transfers' : ['Most Transfers at Once', 'string'],
+            'dcc_max_transfers' : ['Most Transfers at Once (0 = no limit)', 'string'],
+            'dcc_offer_limits' : ['Limit Offers Waiting for an Answer', 'bool'],
             'dcc_external_ip' : ['Your Public IP (blank: use the connection)', 'string'],
             'dcc_port_range' : ['Listening Ports, e.g. 50000-50100 (blank: any)', 'string'],
             'dcc_offer_timeout' : ['Seconds to Wait for an Answer', 'string']

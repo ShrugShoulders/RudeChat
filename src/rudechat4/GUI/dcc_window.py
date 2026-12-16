@@ -168,13 +168,14 @@ class DccWindow(QWidget):
         total = sum(t.size for _, t in offers)
         lines = [f"  {nick} on {server}: {count} file{'s' if count != 1 else ''}"
                  + (f" ({dcc.format_size(size)})" if size else "") for (server, nick), (count, size) in sorted(by_sender.items())]
-        limit = min(c.dcc.settings.max_transfers for c, _ in offers)
+        limits = [c.dcc.settings.max_transfers for c, _ in offers]
+        limit = 0 if 0 in limits else min(limits)   # 0 is no limit
         answer = QMessageBox.question(
             self, "Accept All",
             f"Accept {len(offers)} file{'s' if len(offers) != 1 else ''}"
             + (f" ({dcc.format_size(total)})" if total else "") + " from:\n\n" + "\n".join(lines[:12])
             + (f"\n  and {len(lines) - 12} more" if len(lines) > 12 else "")
-            + f"\n\nUp to {limit} download at once; the rest wait their turn.",
+            + (f"\n\nUp to {limit} download at once; the rest wait their turn." if limit else "\n\nThey all start at once."),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
         if answer != QMessageBox.StandardButton.Yes:
             return

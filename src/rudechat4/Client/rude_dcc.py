@@ -39,9 +39,9 @@ CONNECT_TIMEOUT = 30
 IDLE_TIMEOUT = 60          # Seconds with no data before a transfer is given up
 FINAL_ACK_TIMEOUT = 30     # How long a sender waits to hear the receiver has everything
 RESUME_WAIT = 8            # How long we wait for ACCEPT before downloading from the start instead
+# Flood limits on offers waiting for an answer. Off unless ``dcc_offer_limits`` is on.
 MAX_OFFERS_PER_NICK = 3    # Offers one user can have waiting for an answer
 MAX_OFFERS_WAITING = 20
-MAX_QUEUED = 200           # Accepted downloads waiting for a free slot
 OFFER_RATE = (6, 60)       # At most 6 offers from one user in 60 seconds
 MAX_CHAT_LINE = 400        # Bytes of one line we send, so a long message is several lines
 CHAT_LINE_LIMIT = 2 * 1024   # Longest line we accept from the other side. We send at most 400 bytes, and IRC lines are 512
@@ -243,7 +243,14 @@ class DccManager:
 
     # ---- offers that arrive ----
 
+    def _slots_full(self):
+        """True when ``dcc_max_transfers`` is set (not 0) and that many transfers are already running."""
+        limit = self.settings.max_transfers
+        return bool(limit) and self.active_count() >= limit
+
     def _rate_limited(self, nick):
+        if not self.settings.offer_limits:
+            return False
         count, seconds = OFFER_RATE
         now = time.monotonic()
         times = self._recent_offers.setdefault(self.fold(nick), deque())
@@ -290,6 +297,8 @@ class DccManager:
         return problem
 
     def _room_for_offer(self, nick):
+        if not self.settings.offer_limits:
+            return
         if len(self.waiting_offers(nick)) >= MAX_OFFERS_PER_NICK or len(self.waiting_offers()) >= MAX_OFFERS_WAITING:
             raise DccError("There are too many offers waiting for an answer.")
 
@@ -318,7 +327,7 @@ class DccManager:
                 return
 
         name = dcc.safe_filename(offer.filename)
-        if offer.size and offer.size > self.settings.max_bytes:
+        if offer.size and self.settings.max_bytes and offer.size > self.settings.max_bytes:
             raise DccError(f"{name} is {dcc.format_size(offer.size)}, over the {self.settings.max_file_mb} MB limit.")
         if not offer.passive:
             problem = self._check_address(offer.host, offer.port)
@@ -327,8 +336,6 @@ class DccManager:
         size = f" ({dcc.format_size(offer.size)})" if offer.size else ""
         renamed = f" (saved as {name})" if name != offer.filename else ""
         if self.is_trusted(nick) and self.enabled:
-            if len(self.queued()) >= MAX_QUEUED:
-                raise DccError(f"There are already {MAX_QUEUED} downloads queued.")
             transfer = self._new(kind="receive", nick=nick, incoming=True, filename=name, size=offer.size,
                                  host=offer.host, port=offer.port, token=offer.token)
             self._queue(transfer)
@@ -442,7 +449,7 @@ class DccManager:
             raise DccError(f"Transfer {transfer_id} is not waiting for an answer.")
         if not self.enabled:
             raise DccError(self.disabled_reason or "DCC is turned off in the settings")
-        if self.active_count() >= self.settings.max_transfers:
+        if self._slots_full():
             raise DccError(f"There are already {self.settings.max_transfers} transfers running.")
         self._log(logging.INFO, "user accepted %s", self._describe(transfer))
         self._warn_if_stale(transfer)
@@ -474,9 +481,6 @@ class DccManager:
         if not self.enabled:
             raise DccError(self.disabled_reason or "DCC is turned off in the settings")
         offers = sorted((t for t in self.waiting_offers(nick) if t.kind == "receive"), key=lambda t: t.id)
-        room = MAX_QUEUED - len(self.queued())
-        if len(offers) > room:
-            raise DccError(f"That would put more than {MAX_QUEUED} downloads in the queue.")
         self._log(logging.INFO, "accept all%s: %d file(s)", f" from {nick}" if nick else "", len(offers))
         for transfer in offers:
             self._queue(transfer)
@@ -500,7 +504,7 @@ class DccManager:
         if self._closing or not self.enabled:
             return
         for transfer in self.queued():
-            if self.active_count() >= self.settings.max_transfers:
+            if self._slots_full():
                 break
             self._warn_if_stale(transfer)
             self._set_state(transfer, "connecting")
@@ -709,7 +713,7 @@ class DccManager:
                 raise DccError("The sender stopped sending data.") from None
             if not data:
                 break
-            if transfer.position + len(data) > limit:
+            if limit and transfer.position + len(data) > limit:
                 raise DccError(f"The file went over the {self.settings.max_file_mb} MB limit.")
             out.write(data)
             transfer.position += len(data)
@@ -741,7 +745,7 @@ class DccManager:
             raise DccError(f"Can't read {path}: {e.strerror or e}") from None
         if size == 0:
             raise DccError("The file is empty.")
-        if self.active_count() >= self.settings.max_transfers:
+        if self._slots_full():
             raise DccError(f"There are already {self.settings.max_transfers} transfers running.")
         name = os.path.basename(path)
         transfer = self._new(kind="send", nick=nick, incoming=False, filename=name, path=path, size=size)
@@ -829,7 +833,7 @@ class DccManager:
             raise DccError(self.disabled_reason or "DCC is turned off in the settings")
         if self.chat_with(nick, LIVE_STATES):
             raise DccError(f"You already have a DCC chat with {nick}.")
-        if self.active_count() >= self.settings.max_transfers:
+        if self._slots_full():
             raise DccError(f"There are already {self.settings.max_transfers} transfers running.")
         transfer = self._new(kind="chat", nick=nick, incoming=False)
         self._set_state(transfer, "waiting")
