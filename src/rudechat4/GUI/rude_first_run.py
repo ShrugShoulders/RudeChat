@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-from rudechat4.shared_imports import *
-from rudechat4.global_variables import *
+import configparser
+import os
+
+from PyQt6.QtCore import QTimer
+from PyQt6.QtWidgets import QComboBox, QLabel, QMessageBox, QPushButton, QVBoxLayout, QWidget
 
 from rudechat4.GUI.rude_config_server import RudeConfigServer
 from rudechat4.GUI.window_theme import apply_window_theme, theme_from_file
+from rudechat4.global_variables import G_CONFIG_DIR
 
 class FirstRun:
     def __init__(self, app):

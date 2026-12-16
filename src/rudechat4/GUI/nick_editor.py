@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-from rudechat4.shared_imports import *
-from rudechat4.global_variables import *
+from PyQt6.QtGui import QColor
+from PyQt6.QtWidgets import (
+    QColorDialog, QGridLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QWidget,
+)
 
 class NickEditor(QWidget):
     def __init__(self, callback, nick = "", color = ""):

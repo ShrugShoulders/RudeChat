@@ -1,33 +1,30 @@
 #!/usr/bin/env python3
-from rudechat4.shared_imports import *
-from rudechat4.Util.background import spawn
-from rudechat4.Util.rude_log_writer import flush_and_stop as flush_log_writer
-from rudechat4.Util.event_loop import current_loop
-from rudechat4.Util.fonts import usable_family, css_family, mono_font
-from rudechat4.Util.rude_formatter import notification_text, restyle_font
-from rudechat4.global_variables import *
+import asyncio
+import configparser
+import json
+import logging
+import os
+import random
+import time
 
-from rudechat4.rude_client import RudeChatClient
+from PyQt6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Qt, pyqtSignal
+from PyQt6.QtGui import (
+    QAction, QColor, QGuiApplication, QIcon, QKeySequence, QShortcut, QTextCursor,
+)
+from PyQt6.QtWidgets import (
+    QAbstractScrollArea, QApplication, QComboBox, QFileDialog, QGridLayout, QInputDialog, QLabel,
+    QMenu, QMessageBox, QPushButton, QSizePolicy, QSystemTrayIcon, QVBoxLayout, QWidget,
+)
 
 from rudechat4.Components.rude_channel_list_widget import RudeChannelListWidget
-from rudechat4.Components.rude_message_entry import RudeMessageEntry
 from rudechat4.Components.rude_format_bar import RudeFormatBar
-from rudechat4.Util.format_codes import shorthand_to_codes
-from rudechat4.Util.shortcuts import read_shortcuts
-from PyQt6.QtWidgets import QInputDialog
-from rudechat4.Util.dcc import DccSettings
-from rudechat4.Util.upload_check import upload_question
-from rudechat4.GUI.dcc_window import DccWindow
-from rudechat4.GUI.window_theme import apply_window_theme
-from rudechat4.Components.rude_server_list_widget import RudeServerListWidget
+from rudechat4.Components.rude_input_filters import ArrowKeyEventFilter, TabEventFilter
+from rudechat4.Components.rude_message_entry import RudeMessageEntry
 from rudechat4.Components.rude_server_selector import RudeServerSelector
 from rudechat4.Components.rude_text_browser import RudeTextBrowser
-from rudechat4.Util.config_values import checked_color, checked_font_size, set_ini_value
-from rudechat4.Util.atomic_write import write_text_atomically_sync
-from rudechat4.Components.rude_user_list_widget import RudeUserListWidget
 from rudechat4.Components.rude_topic_label import RudeTopicLabel
-from rudechat4.Components.rude_input_filters import TabEventFilter, ArrowKeyEventFilter
-
+from rudechat4.Components.rude_user_list_widget import RudeUserListWidget
+from rudechat4.GUI.dcc_window import DccWindow
 from rudechat4.GUI.list_window import ChannelListWindow
 from rudechat4.GUI.rude_colours import RudeColours
 from rudechat4.GUI.rude_config_gui import RudeConfigGui
@@ -35,10 +32,24 @@ from rudechat4.GUI.rude_config_server import RudeConfigServer
 from rudechat4.GUI.rude_popout import RudePopout
 from rudechat4.GUI.rude_shutdown import RudeShutdown
 from rudechat4.GUI.user_data_display import RudeUserData
-
+from rudechat4.GUI.window_theme import apply_window_theme
+from rudechat4.Util.atomic_write import write_text_atomically_sync
+from rudechat4.Util.background import spawn
+from rudechat4.Util.config_values import checked_color, checked_font_size, set_ini_value
+from rudechat4.Util.dcc import DccSettings
+from rudechat4.Util.event_loop import current_loop
+from rudechat4.Util.fonts import css_family, mono_font, usable_family
+from rudechat4.Util.format_codes import shorthand_to_codes
 from rudechat4.Util.nick_cleaner import clean_nicknames
-from rudechat4.Util.rude_formatter import RudeFormatter, escape_color_codes
+from rudechat4.Util.rude_formatter import (
+    RudeFormatter, escape_color_codes, notification_text, restyle_font,
+)
+from rudechat4.Util.rude_log_writer import flush_and_stop as flush_log_writer
 from rudechat4.Util.rude_logger import configure_logging, enable_debug_logging
+from rudechat4.Util.shortcuts import read_shortcuts
+from rudechat4.Util.upload_check import upload_question
+from rudechat4.global_variables import G_CONFIG_DIR, G_SOURCE_DIR, ICON_FILE, UPLOAD_URL
+from rudechat4.rude_client import RudeChatClient
 
 class BatchDecoderWorkerSignals(QObject):
     # Decoded runs for a group of messages, and the display generation they were started under

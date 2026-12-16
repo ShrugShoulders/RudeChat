@@ -1,9 +1,16 @@
 """What the user types, and running slash commands. Mixed into ``RudeChatClient``."""
-from rudechat4.shared_imports import *
-from rudechat4.global_variables import *
+import asyncio
+from datetime import datetime
+import logging
+import os
+import platform
+import shutil
+import subprocess
+
 from rudechat4.Client import rude_ircutil
 from rudechat4.Client.client_common import _pop_out_context
 from rudechat4.Client.rude_pronouns import replace_pronouns
+from rudechat4.global_variables import G_CONFIG_DIR, G_SOURCE_DIR
 
 
 class InputMixin:

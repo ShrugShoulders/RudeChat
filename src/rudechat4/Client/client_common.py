@@ -1,7 +1,9 @@
 """Small helpers shared by the client and its mixins."""
 import contextvars
 import functools
-from rudechat4.shared_imports import *
+import re
+
+from PyQt6.QtGui import QColor
 
 _HEX_COLOR_RE = re.compile(r'^[0-9a-fA-F]{6}$')
 

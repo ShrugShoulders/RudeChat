@@ -1,5 +1,11 @@
 """CTCP requests and replies, and the notices and server lines that go with them. Mixed into ``RudeChatClient``."""
-from rudechat4.shared_imports import *
+from datetime import datetime
+import logging
+import time
+
+from PyQt6.QtGui import QColor
+import pytz
+
 from rudechat4.Client import rude_ircutil
 
 

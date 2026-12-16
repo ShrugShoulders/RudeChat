@@ -1,6 +1,12 @@
 """CAP negotiation, SASL, batches and the other IRCv3 pieces. Mixed into ``RudeChatClient``."""
+import asyncio
 import codecs
-from rudechat4.shared_imports import *
+from datetime import datetime
+import logging
+import os
+import ssl
+import time
+
 from rudechat4.Client import rude_ircutil, rude_sasl
 from rudechat4.Util.send_limiter import SendLimiter
 

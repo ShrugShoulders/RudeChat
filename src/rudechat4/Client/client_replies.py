@@ -1,5 +1,7 @@
 """Server replies about topics, WHO, WHOIS and channel lists. Mixed into ``RudeChatClient``."""
-from rudechat4.shared_imports import *
+from datetime import datetime, timedelta, timezone
+import logging
+
 from rudechat4.Client import rude_ircutil
 
 

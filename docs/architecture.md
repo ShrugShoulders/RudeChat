@@ -91,7 +91,7 @@ Pop-out windows for channels and DMs live in [`GUI/rude_popout.py`](../src/rudec
 
 ## Shared imports and globals
 
-Most modules start with `from rudechat4.shared_imports import *` and `from rudechat4.global_variables import *`. `shared_imports.py` pulls in the standard library and PyQt6 names used across the project. `global_variables.py` defines paths (`G_SOURCE_DIR`, `G_CONFIG_DIR`) and colour tables for IRC and ANSI rendering. Because of the star imports, a name used in one module often comes from one of these two files.
+Each module imports the names it uses, grouped as standard library, third party and then `rudechat4`. There are no star imports. `global_variables.py` defines paths (`G_SOURCE_DIR`, `G_CONFIG_DIR`), shared constants and the colour tables for IRC and ANSI rendering.
 
 ## Cleanup on exit
 

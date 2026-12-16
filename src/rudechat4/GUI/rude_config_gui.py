@@ -1,22 +1,24 @@
 #!/usr/bin/env python3
+import configparser
 import io
+import logging
+import os
 
-from PyQt6.QtGui import QIntValidator, QKeySequence
-from PyQt6.QtWidgets import QKeySequenceEdit
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QColor, QIntValidator, QKeySequence
+from PyQt6.QtWidgets import (
+    QCheckBox, QComboBox, QFrame, QGridLayout, QGroupBox, QKeySequenceEdit, QLabel, QLineEdit,
+    QMessageBox, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget,
+)
 
-from rudechat4.shared_imports import *
-from rudechat4.global_variables import *
-
+from rudechat4.Client import rude_ircutil
 from rudechat4.Components.rude_color_option import RudeColorOption
-
 from rudechat4.GUI.channel_expand import ChannelExp
-
-from rudechat4.Util.rude_logger import configure_logging
-from rudechat4.Util.config_values import FONT_SIZE_RANGE
-from rudechat4.Util.fonts import monospace_problem, BUNDLED_FAMILY
 from rudechat4.Util import shortcuts
 from rudechat4.Util.atomic_write import write_text_atomically_sync
-from rudechat4.Client import rude_ircutil
+from rudechat4.Util.config_values import FONT_SIZE_RANGE
+from rudechat4.Util.fonts import BUNDLED_FAMILY, monospace_problem
+from rudechat4.Util.rude_logger import configure_logging
 
 class RudeConfigGui(QScrollArea):
     def __init__(self, parent, config_file, close_callback):

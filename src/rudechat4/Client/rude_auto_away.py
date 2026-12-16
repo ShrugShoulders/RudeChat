@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Idle timer used to mark a user as away after a period of inactivity."""
-from rudechat4.shared_imports import *
-from rudechat4.global_variables import *
+from datetime import datetime, timedelta
+import logging
+
 from rudechat4.Util.server_defaults import layered_server_config, server_default
 
 class AutoAway:

@@ -16,13 +16,13 @@ The offers are the text of a CTCP message after ``DCC``::
 ``<ip>`` is an IPv4 address written as one decimal number, or an IPv6 address as text.
 """
 import configparser
+from dataclasses import dataclass, field
 import errno
 import ipaddress
 import logging
 import os
 import re
 import secrets
-from dataclasses import dataclass, field
 
 log = logging.getLogger("rudechat4.dcc")  # Written to RudeChat4.log with the rest of the DCC lines.
 

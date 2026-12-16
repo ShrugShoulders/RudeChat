@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Small IRC text helpers that need no socket and no GUI, so they can be tested on their own."""
-import re
 from datetime import datetime, timezone
+import re
 
 # Characters that case-fold together under each CASEMAPPING value from ISUPPORT.
 _ASCII = {ord(c): ord(c.lower()) for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"}

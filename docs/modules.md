@@ -10,7 +10,6 @@ Paths are relative to `src/rudechat4`. "Docstrings" shows how many classes and f
 | `rude_gui.py` | `RudeGui`, the main widget, plus `BatchDecoderWorker`. Builds the layout, loads GUI config, owns the clients dict, handles input, tray icon and nickname colours. | 11 / 104 |
 | `rude_client.py` | `RudeChatClient`, one IRC connection, put together from the mixins in `Client/client_*.py`. See [architecture.md](architecture.md#the-irc-client). | 52 / 209 |
 | `global_variables.py` | `G_SOURCE_DIR`, `G_CONFIG_DIR`, IRC format and colour tables, ANSI to IRC colour maps. | none (constants) |
-| `shared_imports.py` | Star-import hub for standard library and PyQt6 names, plus the GPL notice. | none (imports) |
 
 ## Client/
 

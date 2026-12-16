@@ -1,8 +1,16 @@
 """Saving and loading message history, away users and the chat logs. Mixed into ``RudeChatClient``."""
-from rudechat4.shared_imports import *
-from rudechat4.global_variables import *
+import asyncio
+from datetime import datetime
+import json
+import logging
+import os
+import re
+
+import aiofiles
+
 from rudechat4.Util.atomic_write import touch_private, write_text_atomically_sync
 from rudechat4.Util.rude_log_writer import log_file_path, write_line as write_log_line
+from rudechat4.global_variables import G_CONFIG_DIR
 
 
 class HistoryMixin:

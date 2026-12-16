@@ -2,10 +2,15 @@
 """Topic label whose text can be selected and whose links open in the system browser."""
 import html
 import re
+import webbrowser
 
-from rudechat4.shared_imports import *
-from rudechat4.global_variables import *
-from rudechat4.Util.rude_formatter import URL_PATTERN, JOIN_PREFIX, openable_url, DEFAULT_CHANTYPES, find_channels
+from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtGui import QColor, QPalette
+from PyQt6.QtWidgets import QLabel
+
+from rudechat4.Util.rude_formatter import (
+    DEFAULT_CHANTYPES, JOIN_PREFIX, URL_PATTERN, find_channels, openable_url,
+)
 
 _CONTROL_CODES = re.compile(r'\x03(?:\d{1,2}(?:,\d{1,2})?)?|\x04[0-9a-fA-F]{0,6}|[\x00-\x08\x0a-\x1f\x7f]')
 

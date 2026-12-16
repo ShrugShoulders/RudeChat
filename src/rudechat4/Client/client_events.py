@@ -1,9 +1,13 @@
 """Handlers for what users and the server do: JOIN, PART, MODE, PRIVMSG and the rest. Mixed into ``RudeChatClient``."""
-from rudechat4.shared_imports import *
-from rudechat4.global_variables import *
+import logging
+import os
+import re
+import time
+
 from rudechat4.Client import rude_ircutil
 from rudechat4.Client.client_common import _mention_regex
 from rudechat4.Util.background import spawn
+from rudechat4.global_variables import G_CONFIG_DIR
 
 
 class EventsMixin:

@@ -1,5 +1,11 @@
 """What happens between the socket opening and the channels being joined. Mixed into ``RudeChatClient``."""
-from rudechat4.shared_imports import *
+import asyncio
+import logging
+import random
+import time
+
+import irctokens
+
 from rudechat4.Client import rude_ircutil
 
 

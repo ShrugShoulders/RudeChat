@@ -7,9 +7,8 @@ this file turns what it reports into chat text and what the user types into call
 A DCC chat has a tab named ``=nick``. A nickname can't start with ``=``, so it never clashes with a user
 or a channel. The tab is not saved in the DM list, since a chat can't be reopened without the other side.
 """
-import logging
-import os
 from datetime import datetime
+import logging
 
 from rudechat4.Client import rude_ircutil
 from rudechat4.Client.rude_dcc import DccManager, LIVE_STATES

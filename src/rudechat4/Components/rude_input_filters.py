@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Key handling shared by the main window and the pop-out windows' message boxes."""
-from rudechat4.shared_imports import *
-from rudechat4.global_variables import *
+import logging
+
+from PyQt6.QtCore import QEvent, QObject, Qt
 
 # Slash commands the TAB key completes. Keep in step with ``command_parser``.
 COMMAND_LIST = [

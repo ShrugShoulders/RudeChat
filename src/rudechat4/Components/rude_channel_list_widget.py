@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Channel list widget with a right-click menu for leaving, closing or popping out a channel."""
-from rudechat4.shared_imports import *
+from PyQt6.QtCore import QPoint, Qt
+from PyQt6.QtGui import QAction
+from PyQt6.QtWidgets import QListWidget, QMenu
+
 from rudechat4.Util.background import spawn
-from rudechat4.global_variables import *
 
 class RudeChannelListWidget(QListWidget):
     """List of joined channels, DMs and info tabs for one server.

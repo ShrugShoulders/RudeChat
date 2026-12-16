@@ -1,9 +1,16 @@
 #!/usr/bin/env python3
-from rudechat4.shared_imports import *
-from rudechat4.global_variables import *
+import json
+import logging
+import os
+
+from PyQt6.QtWidgets import (
+    QHBoxLayout, QLineEdit, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
+    QWidget,
+)
 
 from rudechat4.GUI.nick_editor import NickEditor
 from rudechat4.Util.atomic_write import write_text_atomically_sync
+from rudechat4.global_variables import G_CONFIG_DIR
 
 class RudeColours(QWidget):
     def __init__(self, reset_colors):

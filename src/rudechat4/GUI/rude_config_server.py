@@ -1,11 +1,7 @@
 #!/usr/bin/env python3
-from rudechat4.shared_imports import *
-from rudechat4.global_variables import *
-
-from rudechat4.GUI.rude_config_gui import RudeConfigGui
 from rudechat4.Client.rude_sasl import SETTING_CHOICES
+from rudechat4.GUI.rude_config_gui import RudeConfigGui
 from rudechat4.Util.proxy import PROXY_TYPES
-
 from rudechat4.Util.rude_logger import configure_logging
 from rudechat4.Util.server_defaults import default_server_options
 

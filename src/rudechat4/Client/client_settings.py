@@ -1,5 +1,8 @@
 """Reading a server's config file, at start and on reload. Mixed into ``RudeChatClient``."""
-from rudechat4.shared_imports import *
+import configparser
+import logging
+import os
+
 from rudechat4.Client import rude_ircutil
 from rudechat4.Client.client_common import normalize_note_color
 from rudechat4.Client.rude_auto_away import AutoAway

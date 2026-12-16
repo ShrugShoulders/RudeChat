@@ -1,5 +1,10 @@
 """Showing and storing chat messages, nickname colours and user order. Mixed into ``RudeChatClient``."""
-from rudechat4.shared_imports import *
+from datetime import datetime
+import logging
+import re
+
+from PyQt6.QtGui import QColor
+
 from rudechat4.Client import rude_ircutil
 from rudechat4.Client.client_common import _ansi_color_start
 from rudechat4.Util import emoji_filter

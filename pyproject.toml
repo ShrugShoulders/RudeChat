@@ -28,6 +28,7 @@ dependencies = [
     "PyQt6",
     "requests",
     "cryptography",
+    "certifi",
     "pyobjc-core; sys_platform == 'darwin'",
 ]
 

@@ -1,7 +1,15 @@
 #!/usr/bin/env python3
-from rudechat4.shared_imports import *
+import asyncio
+
+from PyQt6.QtCore import QTimer, Qt
+from PyQt6.QtGui import QIcon
+from PyQt6.QtWidgets import (
+    QDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu, QPushButton, QScrollBar,
+    QTreeWidget, QTreeWidgetItem, QVBoxLayout,
+)
+
 from rudechat4.Util.background import spawn
-from rudechat4.global_variables import *
+from rudechat4.global_variables import ICON_FILE
 
 class ChannelListWindow(QDialog):
     def __init__(self, gui, *args, **kwargs):

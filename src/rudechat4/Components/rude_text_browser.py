@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """The main chat view: a text browser that opens clicked links in the system browser."""
-from rudechat4.shared_imports import *
-from rudechat4.global_variables import *
+import webbrowser
+
+from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtGui import QKeyEvent, QMouseEvent, QTextCursor
+from PyQt6.QtWidgets import QTextBrowser
+
 from rudechat4.Util.rude_formatter import JOIN_PREFIX, openable_url
 
 class RudeTextBrowser(QTextBrowser):

@@ -1,5 +1,12 @@
 """Reading each server line and passing it to its handler. Mixed into ``RudeChatClient``."""
-from rudechat4.shared_imports import *
+import asyncio
+from datetime import datetime
+import logging
+import re
+import time
+
+import irctokens
+
 from rudechat4.Client import rude_ircutil
 
 

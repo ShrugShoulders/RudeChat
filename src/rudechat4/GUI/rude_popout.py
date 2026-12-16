@@ -1,17 +1,25 @@
 #!/usr/bin/env python3
-from rudechat4.shared_imports import *
-from rudechat4.Util.background import spawn
-from rudechat4.global_variables import *
+from datetime import datetime
+import logging
 
-from rudechat4.Components.rude_text_browser import RudeTextBrowser
-from rudechat4.Components.rude_user_list_widget import RudeUserListWidget
-from rudechat4.Components.rude_topic_label import RudeTopicLabel
-from rudechat4.Components.rude_message_entry import RudeMessageEntry
+from PyQt6.QtCore import QCoreApplication, QEvent, QMetaObject, QObject, Qt
+from PyQt6.QtGui import QColor, QIcon, QKeySequence, QShortcut, QTextCursor
+from PyQt6.QtWidgets import (
+    QAbstractItemView, QAbstractScrollArea, QHBoxLayout, QLabel, QListView, QPushButton,
+    QSizePolicy, QVBoxLayout,
+)
+
 from rudechat4.Components.rude_format_bar import RudeFormatBar
-from rudechat4.Util.format_codes import shorthand_to_codes
-from rudechat4.Components.rude_input_filters import TabEventFilter, ArrowKeyEventFilter
+from rudechat4.Components.rude_input_filters import ArrowKeyEventFilter, TabEventFilter
+from rudechat4.Components.rude_message_entry import RudeMessageEntry
+from rudechat4.Components.rude_text_browser import RudeTextBrowser
+from rudechat4.Components.rude_topic_label import RudeTopicLabel
+from rudechat4.Components.rude_user_list_widget import RudeUserListWidget
+from rudechat4.Util.background import spawn
 from rudechat4.Util.fonts import css_family
+from rudechat4.Util.format_codes import shorthand_to_codes
 from rudechat4.Util.rude_formatter import RudeFormatter, escape_color_codes, restyle_font
+from rudechat4.global_variables import ICON_FILE
 
 class EnterFilter(QObject):
     def __init__(self, gui):

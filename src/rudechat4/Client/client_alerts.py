@@ -1,6 +1,15 @@
 """Mention highlighting, notifications and sounds. Mixed into ``RudeChatClient``."""
-from rudechat4.shared_imports import *
-from rudechat4.global_variables import *
+import logging
+import os
+import shutil
+import subprocess
+import sys
+import threading
+
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QColor
+
+from rudechat4.global_variables import G_SOURCE_DIR
 
 
 class AlertsMixin:

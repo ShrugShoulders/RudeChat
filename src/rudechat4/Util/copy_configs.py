@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Copies the default config files into the user's config folder on first run."""
-from rudechat4.shared_imports import *
-from rudechat4.global_variables import *
+import os
+import shutil
+
+from rudechat4.global_variables import G_CONFIG_DIR, G_SOURCE_DIR
 
 def CopyConfigs():
     """Seed the config folder with the files from DefaultConfig.

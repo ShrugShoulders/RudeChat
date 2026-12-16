@@ -1,14 +1,20 @@
 #!/usr/bin/env python3
 """The input box, with keyboard shortcuts, spell check and menus for IRC colour and formatting codes."""
-from rudechat4.shared_imports import *
-from rudechat4.global_variables import *
-from rudechat4.Util.rude_spellcheck import SpellBackend
-from rudechat4.Util.shortcuts import default_shortcuts
+import logging
+import re
+
+from PyQt6.QtCore import QEvent, QRect, QTimer, Qt, pyqtSignal
+from PyQt6.QtGui import QAction, QColor, QKeySequence, QShortcut, QTextCharFormat, QTextCursor
+from PyQt6.QtWidgets import QFrame, QPlainTextEdit, QTextEdit
+
 from rudechat4.Client.rude_ircutil import split_input_lines
 from rudechat4.Components.rude_color_picker import RudeColorPicker
-from rudechat4.Components.rude_format_preview import RudeFormatPreview
 from rudechat4.Components.rude_emoji_suggest import RudeEmojiSuggest
+from rudechat4.Components.rude_format_preview import RudeFormatPreview
 from rudechat4.Util import emoji_filter, format_codes
+from rudechat4.Util.rude_spellcheck import SpellBackend
+from rudechat4.Util.shortcuts import default_shortcuts
+from rudechat4.global_variables import IRC_COLORS, IRC_FORMAT
 
 
 class RudeMessageEntry(QPlainTextEdit):

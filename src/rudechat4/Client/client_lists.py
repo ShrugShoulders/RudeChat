@@ -1,7 +1,12 @@
 """The ignore list, the DM list and ASCII art macros. Mixed into ``RudeChatClient``."""
-from rudechat4.shared_imports import *
-from rudechat4.global_variables import *
+import asyncio
+import logging
+import os
+
+import aiofiles
+
 from rudechat4.Util.atomic_write import write_text_atomically
+from rudechat4.global_variables import G_CONFIG_DIR, G_SOURCE_DIR, HOSTMASK_RE
 
 
 class ListsMixin:

@@ -2,7 +2,7 @@
 
 This page covers only the Qt side of the code: widgets, layouts, signals, threads, styling and platform quirks. For the IRC side, see [architecture.md](architecture.md).
 
-RudeChat uses PyQt6. All Qt names come in through `from rudechat4.shared_imports import *`, which imports from `PyQt6.QtWidgets`, `PyQt6.QtCore` and `PyQt6.QtGui`. If a Qt class looks undefined in a module, check [`shared_imports.py`](../src/rudechat4/shared_imports.py) first, and add the import there if it's missing.
+RudeChat uses PyQt6. Each module imports the Qt classes it uses from `PyQt6.QtWidgets`, `PyQt6.QtCore` and `PyQt6.QtGui`.
 
 ## Window structure
 
@@ -143,7 +143,7 @@ Theme values come from `gui_config.ini`, which `RudeGui.read_config` reads. `Rud
 
 ## Platform notes
 
-- **macOS:** `shared_imports.py` imports `lookUpClass` from `objc` only when `platform.system() == "Darwin"`. The package that provides it, `pyobjc-core`, is in the dependency lists for macOS. `Window.show_mac_about_panel` uses it to show the native About panel. The menu bar uses `setNativeMenuBar(True)`. The app builds as a `.app` with py2app. Clicking the app in the Dock doesn't reopen a hidden window yet (listed in the README to-do).
+- **macOS:** `__main__.py` imports `lookUpClass` from `objc` only when `platform.system() == "Darwin"`. The package that provides it, `pyobjc-core`, is in the dependency lists for macOS. `Window.show_mac_about_panel` uses it to show the native About panel. The menu bar uses `setNativeMenuBar(True)`. The app builds as a `.app` with py2app. Clicking the app in the Dock doesn't reopen a hidden window yet (listed in the README to-do).
 - **Windows and Linux:** the underline shortcut differs (Ctrl+U or Ctrl+N), and `ICON_FILE` in `global_variables.py` picks an `.ico` or `.png` by platform.
 - **Window size:** `RudeGui.set_screen_size` starts the window at half the primary screen's width and height, falling back to 800 x 600.
 
@@ -152,4 +152,3 @@ Theme values come from `gui_config.ini`, which `RudeGui.read_config` reads. `Rud
 - Keep references to top-level widgets you create (pop-outs, config windows, dialogs). Qt doesn't keep Python objects alive for you.
 - Don't block inside a coroutine. The Qt event loop and the asyncio loop share one thread, so a blocking call freezes the whole UI.
 - Don't touch widgets from `BatchDecoderWorker.run`. Emit a signal instead.
-- `shared_imports` is a star import. Adding a Qt class to a module without adding it there causes a `NameError` at runtime, not at import.

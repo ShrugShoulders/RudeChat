@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Server list widget with a right-click menu to connect or disconnect a server."""
-from rudechat4.shared_imports import *
+from PyQt6.QtCore import QPoint, Qt
+from PyQt6.QtGui import QAction
+from PyQt6.QtWidgets import QListWidget, QMenu
+
 from rudechat4.Util.background import spawn
-from rudechat4.global_variables import *
 
 class RudeServerListWidget(QListWidget):
     """List of configured servers.

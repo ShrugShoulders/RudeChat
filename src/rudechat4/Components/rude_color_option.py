@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Colour input row: a text field plus a Pick button that opens the colour dialog."""
-from rudechat4.shared_imports import *
-from rudechat4.global_variables import *
+from PyQt6.QtGui import QColor
+from PyQt6.QtWidgets import QColorDialog, QHBoxLayout, QLineEdit, QSizePolicy, QToolButton, QWidget
 
 class RudeColorOption(QWidget):
     """Widget for editing one colour value.

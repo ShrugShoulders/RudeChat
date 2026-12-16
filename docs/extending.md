@@ -102,16 +102,16 @@ Existing `.rudeserver` files won't have the new key. The server editor shows it 
 
 `Components/` holds small Qt subclasses used by `RudeGui`. See [pyqt.md](pyqt.md) for the existing ones.
 
-1. Create `Components/rude_<name>.py`. Start with the shebang, then a module docstring, then the two star imports the other modules use:
+1. Create `Components/rude_<name>.py`. Start with the shebang, then a module docstring, then import each name the module uses:
 
    ```python
    #!/usr/bin/env python3
    """One line on what the widget is for."""
-   from rudechat4.shared_imports import *
-   from rudechat4.global_variables import *
-   ```
+   from PyQt6.QtCore import Qt
+   from PyQt6.QtWidgets import QWidget
 
-   If a Qt class you need isn't exported, add it to the matching `from PyQt6...` block in [`shared_imports.py`](../src/rudechat4/shared_imports.py).
+   from rudechat4.global_variables import ICON_FILE
+   ```
 2. Subclass the Qt widget. Follow the list widgets: take `parent=None`, call `super().__init__(parent)`, and store the main window as `self.gui` when you need the active client (`self.gui.irc_client`). Use `Qt.ContextMenuPolicy.CustomContextMenu` and `customContextMenuRequested` for a right-click menu, as `RudeChannelListWidget` does.
 3. Indent docstrings inside the class or function body, as [contributing-docs.md](contributing-docs.md) shows. The docstring commit on this branch left docstrings at column 0 in the existing `Components/`, `Client/` and `Util/` files, and those files don't parse. See [development.md](development.md). Don't copy that layout.
 4. Import the class in `rude_gui.py`, next to the other `from rudechat4.Components...` lines.
@@ -119,6 +119,6 @@ Existing `.rudeserver` files won't have the new key. The server editor shows it 
 6. Style it in `RudeGui.set_gui_theme` with `setStyleSheet`, using the existing config attributes or a new GUI config key (see above). Anything that needs the theme must be styled there, because `apply_settings` re-runs it after the user applies GUI settings.
 7. Update the `Components/` table in [modules.md](modules.md) and the widgets table in [pyqt.md](pyqt.md).
 
-Packaging: `setup.py` lists `rudechat4.Components` in `PKGS`, `pyproject.toml` ships `Components/*`, and `RudeChat.spec` copies `Components/*`. A new file in the existing folder needs no changes. A new subfolder (a new package) would need edits to all three, and a new folder under `Resources` needs an entry in the spec's `datas` and the `pyproject.toml` `package-data` list. CI copies all of `Resources` in one `--add-data`, so it needs no edit.
+Packaging: `pyproject.toml` ships `Components/*`, and `RudeChat.spec` copies `Components/*`. A new file in the existing folder needs no changes. A new subfolder (a new package) would need edits to both, and a new folder under `Resources` needs an entry in the spec's `datas` and the `pyproject.toml` `package-data` list. CI copies all of `Resources` in one `--add-data`, so it needs no edit.
 
 If the widget is used by pop-out windows too, pop-outs are built in `GUI/rude_popout.py` through `setupUi`, not through `init_layout`. You'd add it there separately.

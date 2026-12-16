@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 """The DCC transfers window: every offer, download, upload and chat of every server in one table."""
-import asyncio
 import logging
 import os
 
-from PyQt6.QtCore import QUrl
+from PyQt6.QtCore import QTimer, QUrl
 from PyQt6.QtGui import QDesktopServices
+from PyQt6.QtWidgets import (
+    QAbstractItemView, QHBoxLayout, QHeaderView, QLabel, QMessageBox, QPushButton, QTableWidget,
+    QTableWidgetItem, QVBoxLayout, QWidget,
+)
 
-from rudechat4.shared_imports import *
+from rudechat4.GUI.window_theme import apply_window_theme
 from rudechat4.Util import dcc
 from rudechat4.Util.dcc import DccError
-from rudechat4.GUI.window_theme import apply_window_theme
 
 # State words a person understands
 STATE_TEXT = {"offered": "Waiting for you", "queued": "Queued", "resuming": "Resuming", "waiting": "Waiting for them", "connecting": "Connecting",

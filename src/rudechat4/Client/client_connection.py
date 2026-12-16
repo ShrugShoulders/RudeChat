@@ -1,9 +1,14 @@
 """Opening, closing and reopening the connection. Mixed into ``RudeChatClient``."""
-from rudechat4.shared_imports import *
-from rudechat4.global_variables import *
+import asyncio
+import logging
+import os
+import ssl
+import sys
+
 from rudechat4.Client import rude_ircutil
 from rudechat4.Util.background import spawn
 from rudechat4.Util.proxy import PROXY_NONE, connect_through_proxy
+from rudechat4.global_variables import G_CONFIG_DIR
 
 
 class ConnectionMixin:

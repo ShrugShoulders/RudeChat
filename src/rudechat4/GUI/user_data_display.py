@@ -1,7 +1,14 @@
 #!/usr/bin/env python3
-from rudechat4.shared_imports import * 
 import html
-from rudechat4.global_variables import *
+
+from PyQt6.QtCore import QCoreApplication, QMetaObject, QRect, Qt
+from PyQt6.QtGui import QIcon
+from PyQt6.QtWidgets import (
+    QApplication, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea,
+    QSizePolicy, QVBoxLayout, QWidget,
+)
+
+from rudechat4.global_variables import ICON_FILE
 
 class RudeUserData(object):
     def __init__(self, parent):

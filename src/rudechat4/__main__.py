@@ -1,18 +1,23 @@
 #!/usr/bin/env python3
-from rudechat4.shared_imports import *
+import platform
+import sys
+
+from PyQt6.QtCore import QTimer
+from PyQt6.QtGui import QIcon
+from PyQt6.QtWidgets import QApplication, QMainWindow
+
+from rudechat4.Client.init_clients import initialize_clients  # Client Initialiser
+from rudechat4.GUI.rude_first_run import FirstRun  # First Run Config Window
 from rudechat4.Util.background import spawn
-from rudechat4.global_variables import *
+from rudechat4.Util.copy_configs import CopyConfigs  # Config Copy Function
+from rudechat4.Util.event_loop import LoopWatch, current_loop  # Finds or creates the asyncio loop, and times its passes
+from rudechat4.Util.fonts import load_bundled_fonts  # Gives Qt the bundled monospace font
+from rudechat4.Util.rude_logger import configure_logging  # Logging Initialiser
+from rudechat4.global_variables import ICON_FILE
+from rudechat4.rude_gui import RudeGui  # GUI
 
-from rudechat4.rude_gui import RudeGui # GUI
-
-from rudechat4.Client.init_clients import initialize_clients # Client Initialiser
-
-from rudechat4.GUI.rude_first_run import FirstRun # First Run Config Window
-
-from rudechat4.Util.copy_configs import CopyConfigs # Config Copy Function
-from rudechat4.Util.rude_logger import configure_logging # Logging Initialiser
-from rudechat4.Util.fonts import load_bundled_fonts # Gives Qt the bundled monospace font
-from rudechat4.Util.event_loop import current_loop, LoopWatch # Finds or creates the asyncio loop, and times its passes
+if platform.system() == "Darwin":
+    from objc import lookUpClass
 """
 GPL-3.0 License
 

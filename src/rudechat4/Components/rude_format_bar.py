@@ -3,7 +3,7 @@
 from PyQt6.QtCore import QRect, Qt
 from PyQt6.QtWidgets import QHBoxLayout, QToolButton, QWidget
 
-from rudechat4.Util.format_codes import BOLD, ITALIC, UNDERLINE, STRIKE, INVERSE
+from rudechat4.Util.format_codes import BOLD, INVERSE, ITALIC, STRIKE, UNDERLINE
 
 
 class RudeFormatBar(QWidget):

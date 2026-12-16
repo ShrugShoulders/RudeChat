@@ -11,6 +11,7 @@ from unittest import mock
 import irctokens
 
 from test_capabilities import make_client, RudeChatClient
+from rudechat4.Client import client_common
 from rudechat4.Client.rude_ircutil import chunked, search_lines, strip_formatting
 
 
@@ -138,12 +139,12 @@ class SendingFromTabs(CommandTest):
         from rudechat4 import rude_client
         client = self.client()
         client.current_channel = "!SEARCH!"  # What the main window has selected
-        token = rude_client._pop_out_context.set(("#popped", object()))
+        token = client_common._pop_out_context.set(("#popped", object()))
         try:
             asyncio.run(client._run_command("/me waves"))
             asyncio.run(client._run_command("/mac cat"))
         finally:
-            rude_client._pop_out_context.reset(token)
+            client_common._pop_out_context.reset(token)
         self.assertEqual(client.sent, ["PRIVMSG #popped :\x01ACTION waves\x01", "PRIVMSG #popped :meow\n"])
         self.assertEqual(client.shown[0], "* rude waves\n")
         self.assertEqual(list(client.channel_messages["irc.example.net"]), ["#popped"])

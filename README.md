@@ -136,7 +136,7 @@ git clone https://github.com/ShrugShoulders/RudeChat.git
 cd RudeChat
 python3 -m venv .venv
 . .venv/bin/activate
-pip install -r requirements.txt .
+pip install .
 rudechat
 ```
 
@@ -151,7 +151,7 @@ On Linux, Qt needs a few system libraries. If the app fails to start with a mess
 **macOS app:**
 
 ```sh
-pip3 install -r requirements.txt
+pip3 install .
 python3 setup.py py2app
 ```
 

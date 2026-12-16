@@ -4,9 +4,10 @@
     The ``/watch`` command and the user list use this to flag friends who
     are online. Each server's client has its own RudeFriends and its own file.
 """
-from rudechat4.shared_imports import *
-from rudechat4.global_variables import *
+import os
+
 from rudechat4.Client import rude_ircutil
+from rudechat4.global_variables import G_CONFIG_DIR
 
 class RudeFriends:
     """Holds one server's friend list and the subset of friends currently online.

@@ -1,5 +1,8 @@
 """The loops that run for the life of a connection. Mixed into ``RudeChatClient``."""
-from rudechat4.shared_imports import *
+import asyncio
+from datetime import datetime
+import logging
+import time
 
 
 class TasksMixin:

@@ -1,10 +1,21 @@
 """Cowsay, fortune and paste uploads. Mixed into ``RudeChatClient``."""
+import asyncio
+from datetime import datetime
 import http.client
+import json
+import os
+import random
+import ssl
+import textwrap
 import urllib.parse
-from rudechat4.shared_imports import *
-from rudechat4.global_variables import *
+
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import QMessageBox
+import requests
+
 from rudechat4.Client.client_common import UploadError
 from rudechat4.Util.proxy import PROXY_NONE, connect_through_proxy
+from rudechat4.global_variables import G_SOURCE_DIR
 
 
 class ExtrasMixin:

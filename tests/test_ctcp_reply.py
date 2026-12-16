@@ -20,7 +20,7 @@ class CtcpReply(unittest.TestCase):
         return client.prtcl_NOTICE(irctokens.tokenise(f":{source} NOTICE rude :{text}"))
 
     def ping(self, client, user, at=1000.0):
-        with mock.patch("rudechat4.rude_client.time.time", return_value=at):
+        with mock.patch("time.time", return_value=at):
             asyncio.run(client.ping_user(user))
         return client.sent[-1]
 
@@ -67,7 +67,7 @@ class CtcpReply(unittest.TestCase):
     def test_the_reply_reports_the_round_trip_time(self):
         client = self.client()
         self.ping(client, "bob", at=1000.0)
-        with mock.patch("rudechat4.rude_client.time.time", return_value=1000.25):
+        with mock.patch("time.time", return_value=1000.25):
             self.reply(client, "\x01PING 1000.000\x01")
         self.assertEqual(client.shown, ["\nPing reply from bob: 250ms\n"])
         self.assertEqual(client.ctcp_pings, {})
@@ -75,7 +75,7 @@ class CtcpReply(unittest.TestCase):
     def test_the_nick_is_matched_in_any_case(self):
         client = self.client()
         self.ping(client, "Bob", at=1000.0)
-        with mock.patch("rudechat4.rude_client.time.time", return_value=1000.1):
+        with mock.patch("time.time", return_value=1000.1):
             self.reply(client, "\x01PING 1000.000\x01", source="BOB!u@h")
         self.assertIn("Ping reply from BOB: 100ms", client.shown[0])
 
@@ -98,7 +98,7 @@ class CtcpReply(unittest.TestCase):
         client.znc_connection = False
         client.ping_start_time = 100.0
         self.ping(client, "bob", at=1000.0)
-        with mock.patch("rudechat4.rude_client.time.time", return_value=100.5):
+        with mock.patch("time.time", return_value=100.5):
             client.prtcl_PONG(irctokens.tokenise(":irc.example.net PONG irc.example.net :irc.example.net"))
         self.assertEqual(pings, ["500ms"])
 

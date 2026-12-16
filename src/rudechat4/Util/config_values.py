@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Checks for values read from ``gui_config.ini``, so a typo can't break drawing."""
-from rudechat4.shared_imports import *
-from rudechat4.global_variables import *
+import logging
+
+from PyQt6.QtGui import QColor
 
 FONT_SIZE_RANGE = (4, 96)
 

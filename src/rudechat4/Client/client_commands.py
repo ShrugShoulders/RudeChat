@@ -1,5 +1,8 @@
 """The slash commands and their help. Mixed into ``RudeChatClient``."""
-from rudechat4.shared_imports import *
+from datetime import datetime
+import logging
+import os
+
 from rudechat4.Client import rude_ircutil, rude_sasl
 from rudechat4.Client.client_common import _pop_out_context
 from rudechat4.Client.rude_mock import RudeMock

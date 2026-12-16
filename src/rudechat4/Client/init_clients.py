@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Startup helper that creates one IRC client per server config file."""
-from rudechat4.shared_imports import *
-from rudechat4.global_variables import *
+import logging
+import os
+
+from rudechat4.global_variables import G_CONFIG_DIR
 
 async def initialize_clients(app):
     # Construct absolute paths for *.rudeserver files

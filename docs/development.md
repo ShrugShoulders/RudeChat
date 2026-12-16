@@ -4,7 +4,7 @@ How to run RudeChat from source, where it keeps its files, and how to check a ch
 
 ## Python version
 
-- The project requires Python 3.13 or newer, set by `requires-python` in `pyproject.toml`, `python_requires` in `setup.py`, `python-version` in `build-installers.yml` and a check in `macBuild.sh`. The code itself uses `match` statements (3.10), and `Client/client_commands.py` has f-strings that reuse the same quote character and put a backslash inside the braces, for example `{formatted_message.strip("\n")}` in `cmd_mac`, which only 3.12 and later accept. The container jobs in the workflow (Fedora, Arch, Alpine) use the image's own Python and fail with a clear message if it is older than 3.13.
+- The project requires Python 3.13 or newer, set by `requires-python` in `pyproject.toml`, `python-version` in `build-installers.yml` and a check in `macBuild.sh`. The code itself uses `match` statements (3.10), and `Client/client_commands.py` has f-strings that reuse the same quote character and put a backslash inside the braces, for example `{formatted_message.strip("\n")}` in `cmd_mac`, which only 3.12 and later accept. The container jobs in the workflow (Fedora, Arch, Alpine) use the image's own Python and fail with a clear message if it is older than 3.13.
 - `qt_update()` in `__main__()` drives asyncio from a 100 ms Qt timer. [architecture.md](architecture.md) explains why a blocking call in a coroutine freezes the window.
 
 ## Set up from source
@@ -16,18 +16,18 @@ Clone the repo and work from its root. The commands below make a virtual environ
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install -e .
 PYTHONPATH=src python -m rudechat4
 ```
 
-On macOS, `shared_imports.py` runs `from objc import lookUpClass` at import time. `requirements.txt` lists `pyobjc-core` for macOS, which provides `objc`. If the import fails, run `pip install pyobjc-core`.
+On macOS only, `__main__.py` runs `from objc import lookUpClass` at import time. `pip install -e .` installs `pyobjc-core` there, which provides `objc`.
 
 ### Linux
 
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install -e .
 PYTHONPATH=src python -m rudechat4
 ```
 
@@ -38,14 +38,14 @@ The CI installs these Debian and Ubuntu packages before it builds: `libegl1`, `l
 ```powershell
 py -m venv .venv
 .venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+pip install -e .
 $env:PYTHONPATH = "src"
 python -m rudechat4
 ```
 
 ### Installing into the environment instead
 
-`pip install -r requirements.txt .` is the README's Linux install command, and it works for development if you reinstall after each change.
+`-e` installs the dependencies and links the package to `src`, so your edits take effect without reinstalling. `pip install .` is the README's install command, and it copies the code, so reinstall after each change.
 
 ## Run the app
 

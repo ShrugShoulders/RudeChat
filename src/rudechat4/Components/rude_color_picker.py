@@ -2,11 +2,13 @@
 """A popup grid of the 99 IRC colours, for the entry box."""
 from PyQt6.QtCore import QPoint, Qt, pyqtSignal
 from PyQt6.QtGui import QGuiApplication
-from PyQt6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QRadioButton, QToolButton, QVBoxLayout
+from PyQt6.QtWidgets import (
+    QFrame, QGridLayout, QHBoxLayout, QLabel, QRadioButton, QToolButton, QVBoxLayout,
+)
 
-from rudechat4.global_variables import IRC_COLORS as COLOR_NAMES
 from rudechat4.Util.format_codes import DEFAULT_COLOR
 from rudechat4.Util.rude_formatter import IRC_COLORS as COLOR_HEX
+from rudechat4.global_variables import IRC_COLORS as COLOR_NAMES
 
 COLUMNS = 16          # The 16 classic colours fill the first row.
 RECENT_LIMIT = 8      # Colours used lately, shown above the grid.

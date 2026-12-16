@@ -6,9 +6,8 @@ This page covers how RudeChat gets packaged and shipped. It reads the build file
 
 | File | Role |
 | --- | --- |
-| [`setup.py`](../setup.py) | setuptools script. Also configures py2app, but only when it runs on macOS. |
-| [`pyproject.toml`](../pyproject.toml) | setuptools metadata, package data and the `rudechat` script. |
-| [`requirements.txt`](../requirements.txt) | Runtime dependencies, plus `pyinstaller`. |
+| [`setup.py`](../setup.py) | Settings for the py2app macOS build, used only when it runs on macOS. |
+| [`pyproject.toml`](../pyproject.toml) | Package metadata, the runtime dependencies, package data and the `rudechat` command. |
 | [`Manifest.in`](../Manifest.in) | Include rules for source distributions. See the filename note below. |
 | [`RudeChat.spec`](../RudeChat.spec) | PyInstaller spec file. Nothing in the repo calls it. |
 | [`macBuild.sh`](../macBuild.sh) | Two-line helper that runs py2app and zips the result. |
@@ -22,29 +21,24 @@ This page covers how RudeChat gets packaged and shipped. It reads the build file
 The README gives this for Linux:
 
 ```sh
-pip install -r requirements.txt .
+pip install .
 ```
 
-After it finishes, `rudechat` starts the app. Two files define that command and they don't agree:
+After it finishes, `rudechat` starts the app. The command comes from `[project.scripts]` in `pyproject.toml`.
 
-- `pyproject.toml` sets `rudechat = "rudechat4.__main__:__main__"` under `[project.scripts]`. That function exists in [`__main__.py`](../src/rudechat4/__main__.py).
-- `setup.py` sets `rudechat=rudechat4.__main__:__main__` under `console_scripts`.
+Dependencies are listed once, in `pyproject.toml`:
 
-`setup.py` also passes `scripts=["src/rudechat4/__main__.py"]`, which installs a second script literally named `__main__.py` into the environment's `bin` folder.
-
-Packaging differences worth knowing:
-
-- `pyproject.toml` lists `packages = ["rudechat4"]` only. `setup.py` uses `find_namespace_packages(where='src')`. Which list setuptools ends up using when both exist isn't something the files settle. The `package-data` globs in `pyproject.toml` (`GUI/*`, `Client/*`, `Components/*`, `Util/*`, `Resources/*/*` and so on) cover the subfolders either way.
-- `pyproject.toml` has no `dependencies` field. `setup.py` has `install_requires`. The README tells you to install `requirements.txt` first, which sidesteps the question.
-- `requirements.txt` includes `pyinstaller`, which is a build tool. A plain developer install pulls it in too. This is here for GitHub Workflows to build with.
-- On macOS, `shared_imports.py` imports `objc`, which `pyobjc-core` provides. `requirements.txt`, `setup.py` and `pyproject.toml` list `pyobjc-core` with the marker `sys_platform == 'darwin'`, so other systems skip it. Without it, a PyInstaller build starts and closes at once, because `--windowed` shows no error.
+- `setup.py` adds none. It only carries the py2app settings.
+- [`flake.nix`](../flake.nix) repeats the list under the nixpkgs names (`pythonDeps`), and the Alpine job in the workflow installs some of them from `apk` and the rest with pip. Add a new dependency to both as well.
+- `pyinstaller` is a build tool, not a dependency. The workflow installs it next to the package.
+- On macOS, `__main__.py` imports `objc`, which `pyobjc-core` provides. It is listed with the marker `sys_platform == 'darwin'`, so other systems skip it. Without it, a PyInstaller build starts and closes at once, because `--windowed` shows no error.
 
 ### macOS app with py2app
 
 From the README:
 
 ```sh
-pip3 install -r requirements.txt
+pip3 install .
 python3 setup.py py2app
 ```
 
@@ -56,7 +50,7 @@ What `setup.py` configures for py2app:
 - Icon: `Resources/Icons/rude.icns`.
 - Excludes `rubicon` and `setuptools`.
 - Bundle ID `io.github.ShrugShoulders.rudechat`, with `CFBundleVersion` and `CFBundleShortVersionString` both set from `VERSION` (`4.2.0`).
-- `isMac()` gates the `app`, `options` and `setup_requires` arguments, so on macOS even a plain `pip install .` asks for py2app through `setup_requires`. That's an inference from reading `setup.py`, not something I ran.
+- `setup.py` passes `app`, `options` and `setup_requires` only on macOS, so there even a plain `pip install .` asks for py2app.
 
 The README says the app isn't signed and that you may have to authorize it. Nothing in the repo signs or notarizes it.
 
@@ -69,7 +63,7 @@ CI doesn't use `RudeChat.spec`. Every job in the workflow writes a small launche
 3. `--add-data` copies `src/rudechat4/Resources` and `src/rudechat4/DefaultConfig` into the bundle under `rudechat4/`.
 4. The icon comes from `Resources/Icons`, and it varies by target: `rude.icns` on macOS, `rude.ico` on Windows, `rude_icon_round.png` on Linux.
 
-Each job runs `pip install -r requirements.txt pyinstaller` and then `pip install .` before PyInstaller. Which copy of `rudechat4` PyInstaller bundles, the one in `src` (from `--paths=src`) or the installed one, isn't stated in the workflow. They should be identical.
+Each job runs `pip install . pyinstaller` before PyInstaller, except the Alpine job. Which copy of `rudechat4` PyInstaller bundles, the one in `src` (from `--paths=src`) or the installed one, isn't stated in the workflow. They should be identical.
 
 ### PyInstaller (local, with RudeChat.spec)
 
@@ -143,7 +137,7 @@ Nothing derives one version from another. The values below were read from the fi
 | Where | Value | What it controls |
 | --- | --- | --- |
 | `pyproject.toml`, line 7 | `4.2.0` | Package metadata |
-| `setup.py`, line 12 (`VERSION`) | `4.2.0` | py2app bundle version fields only |
+| `setup.py` (`VERSION`) | `4.2.2` | py2app bundle version fields only |
 | `flake.nix`, `version` | `4.2.0` | Nix package version |
 | `src/rudechat4/__main__.py`, line 105 | `4.2.0` | `app.setApplicationVersion(...)`, which Qt reports as the app version |
 | `src/rudechat4/rude_client.py`, lines 1149, 1153 and 1162 | `RudeChat4.2.0` | Replies to CTCP `VERSION`, the cow greeting and `FINGER` |

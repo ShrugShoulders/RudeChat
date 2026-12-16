@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """User list widget with a right-click menu of per-user actions."""
-from rudechat4.shared_imports import *
+import logging
+
+from PyQt6.QtCore import QPoint, Qt
+from PyQt6.QtGui import QAction
+from PyQt6.QtWidgets import QListWidget, QMenu
+
 from rudechat4.Util.background import spawn
-from rudechat4.global_variables import *
 
 class RudeUserListWidget(QListWidget):
     """List of users in a channel, with a context menu for actions on one of them.

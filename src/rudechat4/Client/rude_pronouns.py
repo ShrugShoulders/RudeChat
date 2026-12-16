@@ -5,9 +5,7 @@
     ``pronoun_channels`` option of the server's ``.rudeserver`` file, which
     the server config window edits. URLs are never modified.
 """
-from rudechat4.shared_imports import *
-from rudechat4.global_variables import *
-import os, re
+import re
 
 _URL_RE = re.compile(r'(https?://\S+)')
 

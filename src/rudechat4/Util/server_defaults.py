@@ -5,10 +5,12 @@ The shipped template, ``DefaultConfig/libera.rudeserver``, is the single source 
 defaults. The client, the idle timer and the server editor all read it, so a key
 missing from a user's file behaves the same everywhere.
 """
+import configparser
 import functools
+import logging
+import os
 
-from rudechat4.shared_imports import *
-from rudechat4.global_variables import *
+from rudechat4.global_variables import G_SOURCE_DIR
 
 DEFAULT_SERVER_FILE = os.path.join(G_SOURCE_DIR, "DefaultConfig", "libera.rudeserver")
 

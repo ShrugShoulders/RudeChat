@@ -10,9 +10,11 @@ reaches the window the next time ``RudeGui.apply_window_themes`` runs.
 The colours that ``RudeGui`` holds were checked when the file was read, so they are always valid. A ``gui`` that lacks one
 (a test double) gets the default from ``gui_config.ini``.
 """
+import configparser
 import types
 
-from rudechat4.shared_imports import *
+from PyQt6.QtGui import QColor, QPalette
+
 from rudechat4.Util.config_values import checked_color, checked_font_size
 from rudechat4.Util.fonts import css_family
 

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Application-wide logging setup."""
-from rudechat4.shared_imports import *
-from rudechat4.global_variables import *
 import logging.handlers
+import os
+
+from rudechat4.global_variables import G_CONFIG_DIR
 
 FILE_HANDLER_NAME = "rudechat_file"
 

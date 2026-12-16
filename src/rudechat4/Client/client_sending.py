@@ -1,5 +1,8 @@
 """Writing lines to the server, and keeping secrets out of what is shown or logged. Mixed into ``RudeChatClient``."""
-from rudechat4.shared_imports import *
+import asyncio
+import logging
+import ssl
+
 from rudechat4.Client import rude_sasl
 from rudechat4.Util.rude_formatter import escape_color_codes
 

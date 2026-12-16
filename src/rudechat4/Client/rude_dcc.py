@@ -17,15 +17,15 @@ What the rules in ``Util/dcc.py`` refuse is refused here before anything is open
 overwrites a file: a download is written to ``<name>.part`` and moved to a free name when it is complete.
 """
 import asyncio
+from collections import deque
 import contextlib
+from dataclasses import dataclass, field
 import json
 import logging
 import os
 import random
 import struct
 import time
-from collections import deque
-from dataclasses import dataclass, field
 
 from rudechat4.Util import dcc
 

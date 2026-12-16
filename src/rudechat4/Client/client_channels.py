@@ -1,10 +1,16 @@
 """Joining and leaving channels, DM tabs, and the lists shown beside the chat. Mixed into ``RudeChatClient``."""
+import asyncio
+import logging
+import os
+import time
 import unicodedata
-from rudechat4.shared_imports import *
-from rudechat4.global_variables import *
+
+from PyQt6.QtGui import QColor
+
 from rudechat4.Client.client_common import _pop_out_context
 from rudechat4.Util.atomic_write import open_private
 from rudechat4.Util.background import spawn
+from rudechat4.global_variables import G_CONFIG_DIR
 
 
 class ChannelMixin:

@@ -6,7 +6,7 @@ All code lives in [`rude_client.py`](../src/rudechat4/rude_client.py) unless not
 
 ## Parsing and framing
 
-The client reads bytes, splits them into lines, and hands each line to `irctokens.tokenise` (imported in [`shared_imports.py`](../src/rudechat4/shared_imports.py)). A token object gives `.command`, `.params`, `.source` and `.hostmask` (with `.nickname`). Message tags are parsed by `irctokens` but the client never reads them.
+The client reads bytes, splits them into lines, and hands each line to `irctokens.tokenise` (from the `irctokens` package). A token object gives `.command`, `.params`, `.source` and `.hostmask` (with `.nickname`). Message tags are parsed by `irctokens` but the client never reads them.
 
 Two details are easy to miss:
 

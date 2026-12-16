@@ -7,11 +7,14 @@ window) and reads its font, colours and URL colour each time it formats, so a th
 on the next line without rebuilding the formatter.
 """
 import functools
+import logging
+import re
+from typing import List, Tuple
+
+from PyQt6.QtGui import QColor, QFont, QTextCharFormat, QTextCursor
 
 from rudechat4.Util.fonts import family_list
-
-from rudechat4.shared_imports import *
-from rudechat4.global_variables import *
+from rudechat4.global_variables import ANSI_256_COLOR_MAP, ANSI_TO_IRC_MAP
 
 IRC_COLORS = {
     '00': '#ffffff', '01': '#000000', '02': '#0000AA', '03': '#00AA00',

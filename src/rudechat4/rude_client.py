@@ -1,30 +1,31 @@
 #!/usr/bin/env python3
-from rudechat4.shared_imports import *
-from rudechat4.Client import rude_ircutil
+import asyncio
+import logging
+
+from tzlocal import get_localzone
+
+from rudechat4.Client.client_alerts import AlertsMixin
+from rudechat4.Client.client_capabilities import CapabilitiesMixin
+from rudechat4.Client.client_channels import ChannelMixin
+from rudechat4.Client.client_commands import CommandsMixin
+from rudechat4.Client.client_connection import ConnectionMixin
+from rudechat4.Client.client_ctcp import CtcpMixin
+from rudechat4.Client.client_dispatch import DispatchMixin
+from rudechat4.Client.client_events import EventsMixin
+from rudechat4.Client.client_extras import ExtrasMixin
+from rudechat4.Client.client_history import HistoryMixin
+from rudechat4.Client.client_input import InputMixin
+from rudechat4.Client.client_lists import ListsMixin
+from rudechat4.Client.client_messages import MessagesMixin
+from rudechat4.Client.client_registration import RegistrationMixin
+from rudechat4.Client.client_replies import RepliesMixin
+from rudechat4.Client.client_sending import SendingMixin
+from rudechat4.Client.client_settings import SettingsMixin
+from rudechat4.Client.client_tasks import TasksMixin
+from rudechat4.Client.rude_dcc_client import DccClientMixin
 from rudechat4.Client.rude_friends import RudeFriends
 from rudechat4.Util.event_loop import current_loop
 from rudechat4.Util.rude_logger import configure_logging
-from rudechat4.global_variables import *
-from rudechat4.Client.rude_dcc_client import DccClientMixin
-from rudechat4.Client.client_common import _pop_out_context
-from rudechat4.Client.client_settings import SettingsMixin
-from rudechat4.Client.client_history import HistoryMixin
-from rudechat4.Client.client_connection import ConnectionMixin
-from rudechat4.Client.client_registration import RegistrationMixin
-from rudechat4.Client.client_tasks import TasksMixin
-from rudechat4.Client.client_sending import SendingMixin
-from rudechat4.Client.client_channels import ChannelMixin
-from rudechat4.Client.client_ctcp import CtcpMixin
-from rudechat4.Client.client_alerts import AlertsMixin
-from rudechat4.Client.client_messages import MessagesMixin
-from rudechat4.Client.client_dispatch import DispatchMixin
-from rudechat4.Client.client_input import InputMixin
-from rudechat4.Client.client_lists import ListsMixin
-from rudechat4.Client.client_extras import ExtrasMixin
-from rudechat4.Client.client_replies import RepliesMixin
-from rudechat4.Client.client_capabilities import CapabilitiesMixin
-from rudechat4.Client.client_events import EventsMixin
-from rudechat4.Client.client_commands import CommandsMixin
 
 
 class RudeChatClient(

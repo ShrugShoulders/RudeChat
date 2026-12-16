@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Text transform behind the ``/mock`` command."""
-from rudechat4.shared_imports import *
-from rudechat4.global_variables import *
+import logging
 
 from rudechat4.Util.rude_logger import configure_logging
 
