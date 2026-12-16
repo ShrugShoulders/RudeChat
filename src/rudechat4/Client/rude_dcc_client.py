@@ -169,7 +169,8 @@ class DccClientMixin:
         self.show_text(f"DCC send {transfer.id}: offering {transfer.filename} ({dcc.format_size(transfer.size)}) to {nick}.\n")
 
     DCC_USAGE = ("Usage: /dcc send <nick> <file>, /dcc chat <nick>, /dcc list, /dcc accept [number], "
-                 "/dcc reject [number], /dcc cancel <number>, /dcc clear, /dcc folder\n")
+                 "/dcc accept all [nick], /dcc auto [nick|nick off], /dcc reject [number], /dcc cancel <number>, "
+                 "/dcc clear, /dcc folder\n")
 
     def dcc_pick(self, args, what):
         """The offer a command means: the number given, or the only one waiting. Raises DccError otherwise."""
@@ -182,6 +183,32 @@ class DccClientMixin:
             return waiting[0].id
         raise DccError(f"Say which one to {what}: /dcc {what} <number>. See /dcc list." if waiting
                        else "There is nothing waiting for an answer.")
+
+    def dcc_accepted_text(self, taken):
+        """One line for a batch of accepted offers: how many, how big, and how many wait for a free slot."""
+        total = sum(t.size for t in taken)
+        waiting = sum(1 for t in taken if t.state == "queued")
+        size = f", {dcc.format_size(total)} in all" if total else ""
+        queue = f" {waiting} wait for a free slot (at most {self.dcc.settings.max_transfers} run at once)." if waiting else ""
+        return f"Accepted {len(taken)} file{'s' if len(taken) != 1 else ''}{size}.{queue}\n"
+
+    def dcc_auto(self, args):
+        """``/dcc auto`` lists the users whose files are accepted at once. ``/dcc auto <nick>`` adds one, and
+        ``/dcc auto <nick> off`` removes it. Only this session; nothing is saved."""
+        if len(args) < 3:
+            nicks = sorted(self.dcc.trusted.values(), key=str.lower)
+            self.show_text(("Files are accepted automatically from: " + ", ".join(nicks) + ".\n") if nicks
+                           else "No one is set to be accepted automatically. Use /dcc auto <nick>.\n")
+            return
+        nick = args[2]
+        if len(args) > 3 and args[3].lower() in ("off", "stop", "no"):
+            self.show_text(f"No longer accepting files from {nick} automatically.\n" if self.dcc.untrust(nick)
+                           else f"{nick} was not set to be accepted automatically.\n")
+            return
+        taken = self.dcc.trust(nick)
+        extra = " " + self.dcc_accepted_text(taken).strip() if taken else ""
+        self.show_text(f"Every file {nick} offers will be accepted automatically until you quit "
+                       f"(/dcc auto {nick} off to stop).{extra}\n")
 
     async def cmd_dcc(self, args):
         if self.dcc is None:
@@ -207,6 +234,15 @@ class DccClientMixin:
                         return
                     transfer = await self.dcc.start_chat(args[2])
                     self.show_text(f"DCC chat {transfer.id}: inviting {args[2]}. Waiting for them to accept.\n")
+                case "accept" | "get" if len(args) > 2 and args[2].lower() == "all":
+                    nick = args[3] if len(args) > 3 else None
+                    taken = self.dcc.accept_all(nick)
+                    if not taken:
+                        raise DccError("There are no file offers waiting." if nick is None
+                                       else f"There are no file offers waiting from {nick}.")
+                    self.show_text(self.dcc_accepted_text(taken))
+                case "auto":
+                    self.dcc_auto(args)
                 case "accept" | "get":
                     transfer_id = self.dcc_pick(args, "accept")
                     await self.dcc.accept(transfer_id)

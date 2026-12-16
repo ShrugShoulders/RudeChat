@@ -8,12 +8,18 @@ DCC lets two users send a file, or chat, over a direct connection between them. 
 | --- | --- |
 | Send a file | `/dcc send <nick> <file>`, or right-click the user and pick **DCC Send File...**, or **DCC > Send File...** in the menu bar |
 | Receive a file | An offer shows in the chat as `bob offers you the file 'photo.jpg' (2.0 MB)...`. Type `/dcc accept` (or `/dcc accept <number>` when several are waiting), or press **Accept** in the transfers window |
+| Accept many | **Accept All** in the transfers window, or `/dcc accept all [nick]`. It takes every file offer waiting, after one question that names who is offering how much. Chat invitations are not included |
+| Accept everything from one user | Select one of their rows and press **Auto-Accept From <nick>**, or type `/dcc auto <nick>`. Every file they offer from then on is accepted at once, until you quit RudeChat. `/dcc auto` lists who is set, and `/dcc auto <nick> off` stops |
 | Decline | `/dcc reject [number]`. The sender is told |
 | Chat | `/dcc chat <nick>`, or right-click the user and pick **DCC Chat**. If they invited you first, the same command accepts. The chat opens in a tab named `=nick`. Closing the tab ends the chat |
 | See everything | `/dcc list`, or **DCC > Transfers...** |
 | Stop one | `/dcc cancel <number>`. For a chat, `/dcc close <nick>` also works |
 
-A new offer opens the transfers window the first time one arrives. Nothing is ever accepted without your answer.
+A new offer opens the transfers window the first time one arrives. Nothing is accepted without your answer, except files from a user you set to auto-accept.
+
+**Many files at once.** At most `dcc_max_transfers` downloads run at the same time. The others you accepted are shown as **Queued** and start by themselves as slots free up, up to 200 queued. A queued download no longer expires. A sender that gives up waiting in the meantime makes it fail with the connection error, and you can ask them again.
+
+**Auto-accept is per server, lasts until you quit, and is not saved.** It still applies every rule in the next section (file size, addresses, the ignore list, the download count). It lifts only the limits on offers waiting for an answer (3 per user, 20 in all, 6 a minute), because an accepted file never waits. A chat invitation from the same user is still asked about.
 
 Downloads go to `~/Downloads/RudeChat` unless `dcc_download_folder` says otherwise. A file is written as `name.part` and moved to its final name when it is complete. A name that is already taken gets ` (1)`, ` (2)` and so on, so a download never replaces a file.
 

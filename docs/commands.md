@@ -43,6 +43,8 @@ Anything that doesn't start with `/` is sent as a message to the current channel
 | `/dcc chat <nick>` | Invite a user to a DCC chat in a `=nick` tab. If they invited you first, this accepts it |
 | `/dcc list` | Show every transfer and the offers waiting for you (`/dcc` alone does the same) |
 | `/dcc accept [number]`, `/dcc reject [number]` | Answer an offer. The number can be left out when only one is waiting |
+| `/dcc accept all [nick]` | Accept every waiting file offer, or just those from `nick`. Downloads beyond `dcc_max_transfers` queue and start as others finish |
+| `/dcc auto [nick]`, `/dcc auto <nick> off` | Accept every file `nick` offers from now until you quit. With no nick, list who is set. Not saved |
 | `/dcc cancel <number>`, `/dcc close <nick>` | Stop a transfer, or end a chat |
 | `/dcc clear`, `/dcc folder`, `/dcc window` | Remove finished transfers, show the download folder, open the transfers window |
 | `/broadcast #a,#b <message>` | Send a message to every listed channel |
@@ -66,6 +68,7 @@ Anything that doesn't start with `/` is sent as a message to the current channel
 | Command | Purpose |
 | --- | --- |
 | `/connect <server_name>` | Connect to a configured server |
+| `/reconnect [server]` | Disconnect and connect again, reading the server's settings file afresh, so address, port, SSL, certificate, proxy and login changes apply. Without a name, the current server. |
 | `/disconnect <server_name>` | Disconnect from one server. Without a name it prints "Please Enter a Server Name". |
 | `/quit [message]` | Close the connection and the client, with an optional quit message |
 | `/motd [server]`, `/admin [server]`, `/info [server]`, `/version [server]` | Ask the server for its message of the day, admin details, info or version |

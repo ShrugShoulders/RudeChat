@@ -37,12 +37,13 @@ FINAL_ACK_TIMEOUT = 30     # How long a sender waits to hear the receiver has ev
 RESUME_WAIT = 8            # How long we wait for ACCEPT before downloading from the start instead
 MAX_OFFERS_PER_NICK = 3    # Offers one user can have waiting for an answer
 MAX_OFFERS_WAITING = 20
+MAX_QUEUED = 200           # Accepted downloads waiting for a free slot
 OFFER_RATE = (6, 60)       # At most 6 offers from one user in 60 seconds
 MAX_CHAT_LINE = 400        # Bytes of one line we send, so a long message is several lines
 CHAT_LINE_LIMIT = 2 * 1024   # Longest line we accept from the other side. We send at most 400 bytes, and IRC lines are 512
 PROGRESS_INTERVAL = 0.25
 
-LIVE_STATES = ("offered", "resuming", "waiting", "connecting", "active")
+LIVE_STATES = ("offered", "queued", "resuming", "waiting", "connecting", "active")
 BUSY_STATES = ("resuming", "waiting", "connecting", "active")  # Using a socket or a port
 
 
@@ -127,6 +128,8 @@ class DccManager:
         self.disabled_reason = ""             # Set by the owner, such as "a proxy is in use"
         self._recent_offers = {}
         self._tasks = set()
+        self.trusted = {}                     # folded nick -> nick, whose file offers are accepted at once (this session only)
+        self._closing = False
 
     # ---- state ----
 
@@ -146,6 +149,13 @@ class DccManager:
     def waiting_offers(self, nick=None):
         return [t for t in self.transfers.values()
                 if t.state == "offered" and (nick is None or self.fold(t.nick) == self.fold(nick))]
+
+    def queued(self):
+        """Accepted downloads that are waiting for a free slot, oldest first."""
+        return sorted((t for t in self.transfers.values() if t.state == "queued"), key=lambda t: t.id)
+
+    def is_trusted(self, nick):
+        return self.fold(nick) in self.trusted
 
     def chat_with(self, nick, states=("active",)):
         for transfer in self.transfers.values():
@@ -214,7 +224,7 @@ class DccManager:
             reason = self.disabled_reason or "DCC is turned off in the settings"
             self._say(f"DCC from {nick} ignored: {reason}.\n")
             return
-        if self._rate_limited(nick):
+        if not self.is_trusted(nick) and self._rate_limited(nick):
             return
         try:
             offer = dcc.parse_offer(text)
@@ -271,12 +281,21 @@ class DccManager:
             problem = self._check_address(offer.host, offer.port)
             if problem:
                 raise DccError(problem)
+        size = f" ({dcc.format_size(offer.size)})" if offer.size else ""
+        renamed = f" (saved as {name})" if name != offer.filename else ""
+        if self.is_trusted(nick) and self.enabled:
+            if len(self.queued()) >= MAX_QUEUED:
+                raise DccError(f"There are already {MAX_QUEUED} downloads queued.")
+            transfer = self._new(kind="receive", nick=nick, incoming=True, filename=name, size=offer.size,
+                                 host=offer.host, port=offer.port, token=offer.token)
+            self._queue(transfer)
+            self._say(f"Accepted {offer.filename!r}{size}{renamed} from {nick} automatically.\n")
+            self._start_queued()
+            return
         self._room_for_offer(nick)
         transfer = self._new(kind="receive", nick=nick, incoming=True, filename=name, size=offer.size,
                              host=offer.host, port=offer.port, token=offer.token)
         self._expire_later(transfer)
-        size = f" ({dcc.format_size(offer.size)})" if offer.size else ""
-        renamed = f" (saved as {name})" if name != offer.filename else ""
         self._say(f"{nick} offers you the file {offer.filename!r}{size}{renamed}. "
                   f"Use /dcc accept {transfer.id} to take it, or /dcc reject {transfer.id}.\n")
 
@@ -392,6 +411,50 @@ class DccManager:
             self._set_state(transfer, "connecting")
             self._spawn(transfer, lambda: self._receive(transfer))
 
+    # ---- accepting many ----
+
+    def _queue(self, transfer):
+        """Mark an offer as accepted. It starts when there is a free slot (``dcc_max_transfers``)."""
+        if transfer.timer is not None:
+            transfer.timer.cancel()
+            transfer.timer = None
+        self._set_state(transfer, "queued")
+
+    def accept_all(self, nick=None):
+        """Accept every file offer waiting for an answer, or just those from ``nick``. Returns the transfers.
+
+        Chat invitations are left for the user to answer one by one. Downloads beyond ``dcc_max_transfers`` wait in
+        the queue and start by themselves as others finish.
+        """
+        if not self.enabled:
+            raise DccError(self.disabled_reason or "DCC is turned off in the settings")
+        offers = sorted((t for t in self.waiting_offers(nick) if t.kind == "receive"), key=lambda t: t.id)
+        room = MAX_QUEUED - len(self.queued())
+        if len(offers) > room:
+            raise DccError(f"That would put more than {MAX_QUEUED} downloads in the queue.")
+        for transfer in offers:
+            self._queue(transfer)
+        self._start_queued()
+        return offers
+
+    def trust(self, nick):
+        """Accept every file this user offers from now until the client closes, and take the ones waiting."""
+        self.trusted[self.fold(nick)] = nick
+        return self.accept_all(nick) if self.enabled else []
+
+    def untrust(self, nick):
+        return self.trusted.pop(self.fold(nick), None) is not None
+
+    def _start_queued(self):
+        """Start queued downloads while there are free slots."""
+        if self._closing or not self.enabled:
+            return
+        for transfer in self.queued():
+            if self.active_count() >= self.settings.max_transfers:
+                break
+            self._set_state(transfer, "connecting")
+            self._spawn(transfer, lambda t=transfer: self._receive(t))
+
     # ---- sockets ----
 
     async def _listen(self, transfer, on_connection):
@@ -475,6 +538,7 @@ class DccManager:
             self._say(f"DCC {transfer.kind} with {transfer.nick} failed: {e}\n")
         finally:
             self._close_resources(transfer)
+            self._start_queued()
 
     # ---- receiving a file ----
 
@@ -806,6 +870,7 @@ class DccManager:
 
     def shutdown(self):
         """Stop everything: tasks, listeners, sockets and timers. Partial downloads stay on disk for a later resume."""
+        self._closing = True
         for transfer in list(self.transfers.values()):
             if transfer.live:
                 self._finish_cancelled(transfer, "cancelled", "The client was closed.")

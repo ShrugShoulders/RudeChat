@@ -12,7 +12,7 @@ from rudechat4.Util import dcc
 from rudechat4.Util.dcc import DccError
 
 # State words a person understands
-STATE_TEXT = {"offered": "Waiting for you", "resuming": "Resuming", "waiting": "Waiting for them", "connecting": "Connecting",
+STATE_TEXT = {"offered": "Waiting for you", "queued": "Queued", "resuming": "Resuming", "waiting": "Waiting for them", "connecting": "Connecting",
               "active": "Active", "done": "Done", "failed": "Failed", "rejected": "Declined", "cancelled": "Cancelled",
               "expired": "Expired"}
 KIND_TEXT = {"receive": "Download", "send": "Upload", "chat": "Chat"}
@@ -41,17 +41,24 @@ class DccWindow(QWidget):
 
         buttons = QHBoxLayout()
         self.accept_button = QPushButton("Accept")
+        self.accept_all_button = QPushButton("Accept All")
+        self.auto_button = QPushButton("Auto-Accept From Nick")
         self.decline_button = QPushButton("Decline")
         self.cancel_button = QPushButton("Cancel")
         self.clear_button = QPushButton("Clear Finished")
         self.folder_button = QPushButton("Open Downloads Folder")
-        for button in (self.accept_button, self.decline_button, self.cancel_button, self.clear_button, self.folder_button):
+        self.accept_all_button.setToolTip("Accept every file offer waiting for you, from every server. Chat invitations are not included.")
+        self.auto_button.setToolTip("Accept every file the selected user offers, now and until you quit.")
+        for button in (self.accept_button, self.accept_all_button, self.auto_button, self.decline_button,
+                       self.cancel_button, self.clear_button, self.folder_button):
             buttons.addWidget(button)
         layout.addLayout(buttons)
         self.note = QLabel("")
         layout.addWidget(self.note)
 
         self.accept_button.clicked.connect(self.accept_selected)
+        self.accept_all_button.clicked.connect(self.accept_all)
+        self.auto_button.clicked.connect(self.toggle_auto)
         self.decline_button.clicked.connect(self.decline_selected)
         self.cancel_button.clicked.connect(self.cancel_selected)
         self.clear_button.clicked.connect(self.clear_finished)
@@ -119,8 +126,16 @@ class DccWindow(QWidget):
         self.decline_button.setEnabled(bool(transfer and transfer.state == "offered"))
         self.cancel_button.setEnabled(bool(transfer and transfer.live and transfer.state != "offered"))
         self.clear_button.setEnabled(any(not t.live for _, t in self.rows))
+        self.accept_all_button.setEnabled(bool(self.file_offers()))
+        trusted = bool(picked and picked[0].dcc.is_trusted(picked[1].nick))
+        self.auto_button.setEnabled(bool(transfer and transfer.nick and transfer.kind != "chat"))
+        self.auto_button.setText(f"Stop Auto-Accepting {transfer.nick}" if trusted else
+                                 (f"Auto-Accept From {transfer.nick}" if transfer and transfer.kind != "chat" else "Auto-Accept From Nick"))
         waiting = sum(1 for _, t in self.rows if t.state == "offered")
-        self.note.setText(f"{waiting} offer(s) waiting for you." if waiting else "")
+        queued = sum(1 for _, t in self.rows if t.state == "queued")
+        parts = ([f"{waiting} offer(s) waiting for you."] if waiting else []) + \
+                ([f"{queued} queued for a free slot."] if queued else [])
+        self.note.setText(" ".join(parts))
 
     # ---- buttons ----
 
@@ -133,6 +148,69 @@ class DccWindow(QWidget):
         if picked:
             client, transfer = picked
             self.run(client, client.dcc.accept(transfer.id))
+
+    def file_offers(self):
+        """(client, transfer) for every file offer waiting for an answer."""
+        return [(c, t) for c, t in self.rows if t.state == "offered" and t.kind == "receive"]
+
+    def accept_all(self):
+        """After one question that names who is offering what, accept every waiting file offer."""
+        offers = self.file_offers()
+        if not offers:
+            return
+        by_sender = {}
+        for client, transfer in offers:
+            entry = by_sender.setdefault((client.server_name or "", transfer.nick), [0, 0])
+            entry[0] += 1
+            entry[1] += transfer.size
+        total = sum(t.size for _, t in offers)
+        lines = [f"  {nick} on {server}: {count} file{'s' if count != 1 else ''}"
+                 + (f" ({dcc.format_size(size)})" if size else "") for (server, nick), (count, size) in sorted(by_sender.items())]
+        limit = min(c.dcc.settings.max_transfers for c, _ in offers)
+        answer = QMessageBox.question(
+            self, "Accept All",
+            f"Accept {len(offers)} file{'s' if len(offers) != 1 else ''}"
+            + (f" ({dcc.format_size(total)})" if total else "") + " from:\n\n" + "\n".join(lines[:12])
+            + (f"\n  and {len(lines) - 12} more" if len(lines) > 12 else "")
+            + f"\n\nUp to {limit} download at once; the rest wait their turn.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        clients = {id(c): c for c, _ in offers}
+        for client in clients.values():
+            self.run(client, self.accept_everything(client))
+        self.note.setText(f"Accepted {len(offers)} file{'s' if len(offers) != 1 else ''}.")
+
+    @staticmethod
+    async def accept_everything(client):
+        taken = client.dcc.accept_all()
+        client.show_text(client.dcc_accepted_text(taken))
+
+    def toggle_auto(self):
+        picked = self.selected()
+        if not picked or picked[1].kind == "chat" or not picked[1].nick:
+            return
+        client, transfer = picked
+        nick = transfer.nick
+        if client.dcc.is_trusted(nick):
+            client.dcc.untrust(nick)
+            self.tell(client, f"No longer accepting files from {nick} automatically.")
+            self.refresh()
+            return
+        answer = QMessageBox.question(
+            self, "Auto-Accept",
+            f"Accept every file {nick} offers on {client.server_name or 'this server'}, without asking, until you quit RudeChat?\n\n"
+            "The usual limits still apply: file size, addresses, the ignore list and the number of downloads at once.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self.run(client, self.trust_nick(client, nick))
+
+    @staticmethod
+    async def trust_nick(client, nick):
+        taken = client.dcc.trust(nick)
+        extra = " " + client.dcc_accepted_text(taken).strip() if taken else ""
+        client.show_text(f"Every file {nick} offers will be accepted automatically until you quit.{extra}\n")
 
     def decline_selected(self):
         picked = self.selected()

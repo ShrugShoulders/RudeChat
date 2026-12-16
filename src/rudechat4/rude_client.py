@@ -176,6 +176,11 @@ class RudeChatClient(DccClientMixin):
         ('auto_connect_to_networks', 'auto_connect_to_networks', 'bool', _MISSING),
     )
 
+    # The startup options that are read again each time the client connects, so a change made in the config window
+    # or the file applies at the next connect or reconnect, with no restart. The name stays as loaded
+    # (``server_name`` keys the client and its files), and so does auto-connect, which only matters at start-up.
+    _CONNECT_SETTINGS = tuple(row for row in _STARTUP_SETTINGS if row[0] not in ('server_name', 'auto_connect_to_networks'))
+
     # The same, for the options that /reload and the config window can change while connected.
     _RELOADABLE_SETTINGS = (
         ('use_colors', 'use_irc_colors', 'bool', _MISSING),
@@ -294,15 +299,70 @@ class RudeChatClient(DccClientMixin):
         """Split a comma separated channel list, trimming spaces and dropping blanks."""
         return [channel.strip() for channel in (raw or '').split(',') if channel.strip()]
 
+    def _connection_settings(self, config_file):
+        """The connection options in ``config_file`` as ``{attribute: value}``, checked, with nothing applied.
+
+            Raises:
+                ValueError: The file is missing or has a bad option.
+        """
+        config = self._load_config(config_file)
+        values = self._read_settings(config, self._CONNECT_SETTINGS)
+        values['proxy_type'] = values['proxy_type'].strip().lower()
+        problem = check_proxy_settings(values['proxy_type'], values['proxy_host'], values['proxy_port'])
+        if problem:
+            raise ValueError(problem)
+        values['nickserv_password'] = config.get('IRC', 'nickserv_password') if values['use_nickserv_auth'] else None
+        return values
+
+    def pending_connection_changes(self, config_file):
+        """The names of the connection options whose value in the file differs from the one in use."""
+        values = self._connection_settings(config_file)
+        return [name for name, value in values.items() if getattr(self, name, None) != value]
+
+    def refresh_connection_settings(self, config_file):
+        """Read the connection options from the file again, just before connecting. Returns the names that changed.
+
+            A file that can't be read, or has a bad option, leaves the settings in use and says so, so a
+            reconnect still goes ahead with what worked before.
+        """
+        try:
+            values = self._connection_settings(config_file)
+        except Exception as e:
+            logging.error(f"Could not re-read the connection settings from {config_file}: {e}")
+            self.show_text(f"Could not re-read the settings from {os.path.basename(str(config_file))}: {e}\n"
+                           "Connecting with the settings already loaded.\n", store=False)
+            return []
+        changed = [name for name, value in values.items() if getattr(self, name, None) != value]
+        for attribute, value in values.items():
+            setattr(self, attribute, value)
+        if changed:
+            self.show_text("Using the new connection settings: " + ", ".join(changed) + "\n", store=False)
+        return changed
+
     def reload_config(self, config_file):
         """Apply the changeable options from a server file.
+
+            Connection options (address, port, SSL, certificates, proxy, login) are not applied to a live
+            connection. They are read again at the next connect, and the user is told how to do that now.
 
             Raises:
                 ValueError: The file is missing or has a bad option. Nothing is changed then.
         """
         config = self._load_config(config_file)
+        pending = []
+        try:
+            pending = self.pending_connection_changes(config_file) if self.is_connected else []
+        except ValueError as e:
+            self.show_text(f"The connection settings in {os.path.basename(str(config_file))} have a problem: {e}\n", store=False)
         for attribute, value in self._reloadable_settings(config).items():
             setattr(self, attribute, value)
+        if pending:
+            name = self.server_name or self.server
+            note = (f"Connection settings changed for {name}: {', '.join(pending)}. "
+                    f"They apply the next time it connects. Type /reconnect {name} to apply them now.\n")
+            self.add_server_message(note)
+            if self.gui.irc_client is self:
+                self.show_text(note, store=False)
 
         self.watcher = AutoAway(self.config)
         self.watcher.reload_config()
@@ -484,6 +544,7 @@ class RudeChatClient(DccClientMixin):
         if self.proxy_type != PROXY_NONE:
             self.show_text(f'Using the {self.proxy_type} proxy at {self.proxy_host}:{self.proxy_port}\n')
         self.sasl_cert_loaded = False
+        self.refresh_connection_settings(config_file)
 
         # Close this client's previous socket (if any) before opening a new one.
         await self.close_connection()
@@ -3448,6 +3509,18 @@ class RudeChatClient(DccClientMixin):
         else:
             self.show_text(f"{data}\n")
 
+    async def cmd_reconnect(self, args):
+        """``/reconnect [server]``: drop the connection and connect again, reading the server file afresh."""
+        name = args[1] if len(args) > 1 else (self.server_name or "")
+        key = next((k for k in self.gui.clients if k.lower() == name.lower()), None)
+        if key is None:
+            self.show_text(f"No client found for server {name or '(none)'}\n")
+            return
+        client = self.gui.clients[key]
+        if client.is_connected or client.reconnecting:
+            await self.disconnect(key)
+        await self.gui.client_connect(key)
+
     async def disconnect(self, server_name=None):
         if server_name:
             normalized_server_name = server_name.split(" ")[0]
@@ -3713,6 +3786,7 @@ class RudeChatClient(DccClientMixin):
 
                 lserver_name = args[1].lower()
                 await self.gui.client_connect(lserver_name)
+            case "reconnect": await self.cmd_reconnect(args)
             case "disconnect":
                 server = args[1] if len(args) > 1 else None
                 if server:
@@ -4481,6 +4555,7 @@ class RudeChatClient(DccClientMixin):
                 "/dcc chat <nick> - Starts a direct chat in a =nick tab, or accepts one they offered",
                 "/dcc list - Shows DCC transfers and the offers waiting for you",
                 "/dcc accept [number] - Takes a file or chat offer. /dcc reject [number] declines it",
+                "/dcc accept all [nick] - Takes every waiting file offer. /dcc auto <nick> takes all of a user's files from now on (/dcc auto <nick> off stops)",
                 "/dcc cancel <number> - Stops a transfer. /dcc close <nick> ends a chat",
                 "/dcc clear - Removes finished transfers from the list. /dcc folder shows where downloads go",
                 "_________",
@@ -4521,6 +4596,7 @@ class RudeChatClient(DccClientMixin):
                 "/quit [message] - Closes connection and client, with an optional quit message",
                 "/help - Redisplays this message",
                 "/disconnect - Will disconnect you from the given server name",
+                "/reconnect [server] - Disconnects and connects again, reading the server's settings file afresh (address, SSL, certificates, proxy and login changes apply)",
                 "/connect <server_name> - Will connect you to the given server",
                 "_________",
             ],
