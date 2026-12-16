@@ -3,6 +3,7 @@ from rudechat4.shared_imports import *
 from rudechat4.global_variables import *
 
 from rudechat4.GUI.rude_config_server import RudeConfigServer
+from rudechat4.GUI.window_theme import apply_window_theme, theme_from_file
 
 class FirstRun:
     def __init__(self, app):
@@ -96,6 +97,7 @@ class FirstRun:
 
         self.main_window.layout.addWidget(config_window)
 
+        apply_window_theme(self.main_window, theme_from_file(os.path.join(G_CONFIG_DIR, 'gui_config.ini')))
         save_button = QPushButton("Start Client")
         save_button.clicked.connect(config_window.save_config)
         self.main_window.layout.addWidget(save_button)

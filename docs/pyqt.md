@@ -121,6 +121,10 @@ Theme values come from `gui_config.ini`, which `RudeGui.read_config` reads. `Rud
 
 `IRC_COLORS` in `Util/rude_formatter.py` maps IRC colour codes `00` to `98` to hex values. The decoder uses it when it builds `QTextCharFormat` objects.
 
+**Pop-out windows** are themed by `RudePopout.set_theme`, piece for piece as the main window is: `window_*` for the window, topic and user labels, `chat_*` for the chat, `entry_*` (with `entry_selected_bg` and the entry font) for the message box, the format preview and the Pop In button, `list_*` for the user list, `scrollbar_bg` and `url_color` for scroll bars and topic links. `apply_font_change` runs it again for every open pop-out whenever the settings are applied, so a changed theme shows at once.
+
+**Separate windows.** The DCC transfers window and the two settings windows (and the first-run window) have no parent to inherit the main window's style sheet from, so on their own they draw with the operating system's theme. `GUI/window_theme.py` gives them the configured colours: `apply_window_theme(window, gui)` sets a `QPalette` (for check marks, arrows and anything a style sheet misses) and one style sheet covering labels, fields, combo boxes, buttons, tables, lists, headers, scroll bars, tooltips and the dialogs they open. It uses `window_*` for the window and its font, `entry_*` for fields and buttons, `list_*` for tables and lists, `list_channel_current_bg` for selections (with black or white text, whichever reads better), `scrollbar_bg` and `url_color`. A missing or invalid colour falls back to the default. `RudeGui.set_gui_theme` ends with `apply_window_themes`, so Apply in the GUI settings restyles windows that are already open. A new separate window should call `apply_window_theme` when it is made and be added to `RudeGui.THEMED_WINDOWS`. The first-run window runs before `RudeGui` exists, so it reads the file with `theme_from_file`.
+
 ## System tray
 
 `create_tray_icon` builds a `QSystemTrayIcon` with a Show and Quit menu.

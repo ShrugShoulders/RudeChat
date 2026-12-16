@@ -195,34 +195,62 @@ class RudePopout(QObject):
         return [self.user_list.item(i).text().lstrip(prefixes) for i in range(self.user_list.count())]
 
     def set_theme(self, Form):
-        label_font = f"font-family: {css_family(self.parentGui.window_font_family)}; font-size: {self.parentGui.window_font_size}px;"
-        self.topic_label.setStyleSheet(label_font)
-        self.user_label.setStyleSheet(label_font)
+        """Give this window the colours and fonts the main window has, piece for piece as ``RudeGui.set_gui_theme`` does."""
+        g = self.parentGui
+        label_font = f"font-family: {css_family(g.window_font_family)}; font-size: {g.window_font_size}px;"
+        label_style = f"color: {g.window_fg}; background-color: {g.window_bg}; {label_font}"
+        self.topic_label.setStyleSheet(label_style)
+        self.topic_label.set_link_color(g.url_color)
+        self.user_label.setStyleSheet(label_style)
         self.display_text.setStyleSheet(f"""
-            color: {self.parentGui.chat_fg};
-            background-color: {self.parentGui.chat_bg};
-            font-family: {css_family(self.parentGui.chat_font_family)};
-            font-size: {self.parentGui.chat_font_size}px;
+            color: {g.chat_fg};
+            background-color: {g.chat_bg};
+            font-family: {css_family(g.chat_font_family)};
+            font-size: {g.chat_font_size}px;
         """)
+
+        # The message entry, like the main window's
+        self.input.setStyleSheet(f"""
+            color: {g.entry_fg};
+            background-color: {g.entry_bg};
+            selection-background-color: {g.entry_selected_bg};
+            font-family: {css_family(g.entry_font_family)};
+            font-size: {g.entry_font_size}px;
+        """)
+        self.input.set_preview_colors(g.entry_fg, g.entry_bg)
 
         # Apply User List Theme
         self.user_list.setStyleSheet(f"""
-            color: {self.parentGui.list_user_fg};
-            background-color: {self.parentGui.list_bg};
-            font-family: {css_family(self.parentGui.list_font_family)};
-            font-size: {self.parentGui.list_font_size}px;
+            color: {g.list_user_fg};
+            background-color: {g.list_bg};
+            font-family: {css_family(g.list_font_family)};
+            font-size: {g.list_font_size}px;
         """)
 
+        # The window itself (what the main window's ``master`` has), the Pop In button and the scroll bars
         Form.setStyleSheet(f"""
+            QWidget {{
+                color: {g.window_fg};
+                background-color: {g.window_bg};
+            }}
+
+            QPushButton {{
+                color: {g.entry_fg};
+                background-color: {g.entry_bg};
+                border: 1px solid {g.window_fg};
+                border-radius: 3px;
+                padding: 3px 10px;
+            }}
+
             QScrollBar:vertical {{
                 border: none;
-                background: {self.parentGui.scrollbar_bg };
+                background: {g.scrollbar_bg };
                 width: 12px;
                 margin: 0px 0px 0px 0px;
             }}
 
             QScrollBar::handle:vertical {{
-                background: {self.parentGui.scrollbar_bg };
+                background: {g.scrollbar_bg };
                 min-height: 20px;
                 border-radius: 5px;
             }}
@@ -234,13 +262,13 @@ class RudePopout(QObject):
 
             QScrollBar:horizontal {{
                 border: none;
-                background: {self.parentGui.scrollbar_bg };
+                background: {g.scrollbar_bg };
                 height: 12px;
                 margin: 0px 0px 0px 0px;
             }}
 
             QScrollBar::handle:horizontal {{
-                background: {self.parentGui.scrollbar_bg };
+                background: {g.scrollbar_bg };
                 min-width: 20px;
                 border-radius: 5px;
             }}

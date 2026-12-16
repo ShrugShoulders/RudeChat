@@ -10,6 +10,7 @@ from PyQt6.QtGui import QDesktopServices
 from rudechat4.shared_imports import *
 from rudechat4.Util import dcc
 from rudechat4.Util.dcc import DccError
+from rudechat4.GUI.window_theme import apply_window_theme
 
 # State words a person understands
 STATE_TEXT = {"offered": "Waiting for you", "queued": "Queued", "resuming": "Resuming", "waiting": "Waiting for them", "connecting": "Connecting",
@@ -27,6 +28,7 @@ class DccWindow(QWidget):
         self.gui = gui
         self.setWindowTitle("DCC Transfers")
         self.resize(940, 360)
+        apply_window_theme(self, gui)   # The configured colours, not the system's. RudeGui.apply_window_themes keeps it current.
         layout = QVBoxLayout(self)
 
         self.table = QTableWidget(0, len(self.COLUMNS), self)

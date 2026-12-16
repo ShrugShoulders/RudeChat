@@ -58,6 +58,7 @@ Dialogs and secondary windows.
 | `rude_config_gui.py` | `RudeConfigGui`, base class for the config editors | 0 / 7 |
 | `rude_config_server.py` | `RudeConfigServer`, the `.rudeserver` editor. Extends `RudeConfigGui`. | 0 / 4 |
 | `rude_first_run.py` | `FirstRun`, first-launch detection and the setup window | 0 / 10 |
+| `window_theme.py` | `apply_window_theme`: the configured colours and font for the DCC and settings windows | 0 / 0 |
 | `dcc_window.py` | `DccWindow`, the table of every transfer and chat on every server, with Accept, Decline and Cancel | 0 / 1 |
 | `rude_colours.py` | `RudeColours`, the window for viewing, saving and resetting nickname colours | 0 / 12 |
 | `rude_shutdown.py` | `RudeShutdown`, a small window that shows a random goodbye message while the app closes | 0 / 5 |

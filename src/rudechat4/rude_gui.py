@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import QInputDialog
 from rudechat4.Util.dcc import DccSettings
 from rudechat4.Util.upload_check import upload_question
 from rudechat4.GUI.dcc_window import DccWindow
+from rudechat4.GUI.window_theme import apply_window_theme
 from rudechat4.Components.rude_server_list_widget import RudeServerListWidget
 from rudechat4.Components.rude_server_selector import RudeServerSelector
 from rudechat4.Components.rude_text_browser import RudeTextBrowser
@@ -536,6 +537,17 @@ class RudeGui(QWidget):
         # self.server_selector_list.setStyleSheet(self.server_selector_list.styleSheet() + f"selection-background-color: {self.list_channel_current_bg};")
         self.channel_selector_list.setStyleSheet(self.channel_selector_list.styleSheet() + f"selection-background-color: {self.list_channel_current_bg};")
         self.highlight_who_channels()
+        self.apply_window_themes()
+
+    # The separate windows that are kept: the DCC transfers window and the two settings windows.
+    THEMED_WINDOWS = ("dcc_window", "server_settings_window", "gui_settings_window")
+
+    def apply_window_themes(self):
+        """Give the windows that exist the current colours and font. Called whenever the theme is applied."""
+        for name in self.THEMED_WINDOWS:
+            window = getattr(self, name, None)
+            if window is not None:
+                apply_window_theme(window, self)
 
     def set_misc_variables(self):
         self.nickname_colors = self.load_nickname_colors()
@@ -1507,6 +1519,7 @@ class RudeGui(QWidget):
         save_button.clicked.connect(config_window.save_config)
         window.layout.addWidget(save_button)
 
+        apply_window_theme(window, self)
         window.show()
 
     def open_gui_config_window(self):
@@ -1547,6 +1560,7 @@ class RudeGui(QWidget):
         save_button.clicked.connect(config_window.save_config)
         window.layout.addWidget(save_button)
 
+        apply_window_theme(window, self)
         window.show()
 
     def show_channel_list_window(self):

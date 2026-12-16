@@ -246,6 +246,7 @@ class InTheWindows(unittest.TestCase):
         gui.url_color = "#3d85c6"
         gui.list_channel_current_bg = "blue"
         gui.highlight_who_channels = lambda: None
+        gui.apply_window_themes = lambda: None
         for key in ("window", "chat", "entry", "list"):
             setattr(gui, f"{key}_font_family", "Fancy Mono")
             setattr(gui, f"{key}_font_size", 12)
@@ -269,14 +270,24 @@ class InTheWindows(unittest.TestCase):
             def setStyleSheet(self, text):
                 self.sheets.append(text)
 
+        class Entry(Widget):
+            def set_preview_colors(self, foreground, background):
+                pass
+
+        class Label(Widget):
+            def set_link_color(self, color):
+                pass
+
         parent = types.SimpleNamespace(chat_fg="#fff", chat_bg="#000", list_user_fg="#fff", list_bg="#000",
                                        scrollbar_bg="#222", chat_font_family="Fancy Mono", chat_font_size=12,
                                        list_font_family="Fancy Mono", list_font_size=12, window_font_family="Fancy Mono",
-                                       window_font_size=12)
-        ui = types.SimpleNamespace(parentGui=parent, display_text=Widget(), user_list=Widget(), topic_label=Widget(),
-                                   user_label=Widget())
+                                       window_font_size=12, window_fg="#fff", window_bg="#000", entry_fg="#fff",
+                                       entry_bg="#111", entry_selected_bg="#0ff", entry_font_family="Fancy Mono",
+                                       entry_font_size=12, url_color="#38c")
+        ui = types.SimpleNamespace(parentGui=parent, display_text=Widget(), user_list=Widget(), topic_label=Label(),
+                                   user_label=Widget(), input=Entry())
         rude_popout.RudePopout.set_theme(ui, Widget())
-        for name in ("display_text", "user_list", "topic_label", "user_label"):
+        for name in ("display_text", "user_list", "topic_label", "user_label", "input"):
             with self.subTest(widget=name):
                 self.assertIn(f'"Fancy Mono", "Hack", "{fonts.system_monospace()}"', getattr(ui, name).sheets[-1])
 
