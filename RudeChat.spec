@@ -19,6 +19,7 @@ a = Analysis(
         ('src/rudechat4/Resources/Macros/*', 'rudechat4/Resources/Macros'),
         ('src/rudechat4/Resources/Icons/*', 'rudechat4/Resources/Icons'),
         ('src/rudechat4/Resources/Fortunes/*', 'rudechat4/Resources/Fortunes'),
+        ('src/rudechat4/Resources/Fonts/*', 'rudechat4/Resources/Fonts'),
     ] + collect_data_files('spellchecker'),
     hiddenimports=['emoji', 'spellchecker'],
     hookspath=[],

@@ -73,6 +73,7 @@ Dialogs and secondary windows.
 | `shortcuts.py` | The shortcut actions and their defaults. `read_shortcuts` reads the `[Shortcuts]` section of `gui_config.ini`, and `problem_with`, `conflicts` and `problems_in` check keys for the editor. `help_lines` builds the Key Bindings part of `/help` from the keys in use. | 7 / 7 |
 | `event_loop.py` | `current_loop` returns the running loop, else the loop set for the thread, else makes and sets one. Python 3.14 no longer creates a loop on demand, so nothing calls `get_event_loop()` directly. | 1 / 1 |
 | `dcc.py` | DCC without sockets: `parse_offer` reads an offer, `safe_filename` and `address_problem` decide what is acceptable, and `DccSettings` reads the `[DCC]` section. See [dcc.md](dcc.md). | 0 / 14 |
+| `fonts.py` | Loads the bundled Hack font, checks that a chosen font is installed and monospace (`usable_family`, `monospace_problem`), and builds the font lists (`css_family`, `family_list`, `mono_font`) that end in a monospace face. |
 | `send_limiter.py` | `SendLimiter`, a token bucket that paces the lines the user types (burst 4, then one a second), with cancel and a slowdown after a `263` reply. | 0 / 1 |
 | `background.py` | `spawn` starts a coroutine as a task, keeps it until it ends and logs any exception it raises, so fire-and-forget work cannot fail silently. | 0 / 1 |
 | `upload_check.py` | The text of the upload confirmation (`upload_question`) and `looks_secret`, which flags file names that usually hold keys or passwords. | 0 / 3 |

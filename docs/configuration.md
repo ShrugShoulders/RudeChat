@@ -106,6 +106,8 @@ Step-by-step setup is in [SASL setup](#sasl-setup), [NickServ setup](#nickserv-s
 
 Colour values go to Qt style sheets and `QColor`, so any CSS-style name or `#rrggbb` value works. Font sizes go into style sheets as pixels.
 
+**Fonts are always monospace.** RudeChat ships the Hack font (`Resources/Fonts`, MIT licence) and loads it at start-up. Each `*_font_family` key is checked when the file is read (`usable_family` in [`Util/fonts.py`](../src/rudechat4/Util/fonts.py)): a font that isn't installed, or isn't monospace, is replaced by Hack and one warning goes to `RudeChat4.log`. The config editor refuses such a name when you press Apply, and nothing is saved. Every style sheet lists the chosen font, then `Hack`, then the generic `monospace` family, and chat text carries the same list, so a font that fails to load still gives a monospace face. Setting `window_font_family` also styles the topic bar, the nickname and channel label and the list headings.
+
 Values are checked when the file is read (`checked_color` and `checked_font_size` in [`Util/config_values.py`](../src/rudechat4/Util/config_values.py)). A colour Qt can't parse, such as `#ff00zz`, or a font size that isn't a whole number from 4 to 96, is replaced by its default and one warning naming the key goes to `RudeChat4.log`. Without the check Qt would draw an unreadable colour as black with no error. Valid colours are used as written.
 
 ### `[Chat]`
@@ -114,11 +116,11 @@ Values are checked when the file is read (`checked_color` and `checked_font_size
 | --- | --- | --- | --- | --- |
 | `window_bg` | colour | `#1b1e20` | Main window, labels and topic bar background. Also the default background in the text decoder. | `rude_gui.py:266`, used at `:505` and others |
 | `window_fg` | colour | `#C0FFEE` | Text colour for the same widgets. Also the colour given to nicknames when nickname colours are off. | `rude_gui.py:267` |
-| `window_font_family` | string | `Courier` | Font for the topic bar. | `rude_gui.py:268`, used at `:506` |
+| `window_font_family` | string | `Hack` | Font for the topic bar. | `rude_gui.py:268`, used at `:506` |
 | `window_font_size` | int | `12` | Font size (px) for the topic bar. | `rude_gui.py:269`, used at `:507` |
 | `chat_bg` | colour | `#1b1e20` | Chat view background. | `rude_gui.py:270`, used at `:518` |
 | `chat_fg` | colour | `#C0FFEE` | Default chat text colour. | `rude_gui.py:271`, used at `:517` |
-| `chat_font_family` | string | `Courier` | Chat view font. Also used by pop-out windows and by the text decoder. | `rude_gui.py:272`, `GUI/rude_popout.py:345` |
+| `chat_font_family` | string | `Hack` | Chat view font. Also used by pop-out windows and by the text decoder. | `rude_gui.py:272`, `GUI/rude_popout.py:345` |
 | `chat_font_size` | int | `12` | Chat view font size. Used as pixels in the style sheet and as points in the decoder. | `rude_gui.py:273`, `:1787` |
 
 ### `[Entry]`
@@ -128,7 +130,7 @@ Values are checked when the file is read (`checked_color` and `checked_font_size
 | `entry_bg` | colour | `#1b1e20` | Input box background. | `rude_gui.py:274` |
 | `entry_fg` | colour | `#C0FFEE` | Input box text. | `rude_gui.py:275` |
 | `entry_selected_bg` | colour | `#C0FFEE` | Selection highlight in the input box. | `rude_gui.py:276` |
-| `entry_font_family` | string | `Courier` | Input box font. | `rude_gui.py:277` |
+| `entry_font_family` | string | `Hack` | Input box font. | `rude_gui.py:277` |
 | `entry_font_size` | int | `12` | Input box font size. | `rude_gui.py:278` |
 
 ### `[Lists]`
@@ -136,7 +138,7 @@ Values are checked when the file is read (`checked_color` and `checked_font_size
 | Key | Type | Default | What it does | Read at |
 | --- | --- | --- | --- | --- |
 | `list_bg` | colour | `#1b1e20` | Background of the user and channel lists. Also the background for server entries that aren't highlighted. | `rude_gui.py:279` |
-| `list_font_family` | string | `Courier` | Font for the lists. | `rude_gui.py:282` |
+| `list_font_family` | string | `Hack` | Font for the lists. | `rude_gui.py:282` |
 | `list_font_size` | int | `12` | Font size for the lists. | `rude_gui.py:283` |
 | `list_user_fg` | colour | `#C0FFEE` | User list text. | `rude_gui.py:287` |
 | `list_user_away_fg` | colour | `#4c6c3b` | Text colour for users who are away. | `rude_gui.py:288` |
@@ -282,7 +284,7 @@ How they work:
 
 Both windows call a close callback after saving. The callback waits 100 ms, reloads, waits another 100 ms and closes the window (`QTimer.singleShot(100, ...)` and `(200, ...)`).
 
-**After the GUI editor:** `RudeGui.open_gui_config_window` calls `read_config()` and then `apply_settings()`. That re-reads every key in the tables above, rebuilds the style sheets (`set_gui_theme`), reloads `nickname_colours.json` and re-highlights away users. Text already in the chat view keeps the formatting it was drawn with. Open pop-out windows read their colours and fonts from the main window when they are built (`GUI/rude_popout.py:343` to `:354`).
+**After the GUI editor:** `RudeGui.open_gui_config_window` calls `read_config()` and then `apply_settings()`. That re-reads every key in the tables above, rebuilds the style sheets (`set_gui_theme`), reloads `nickname_colours.json` and re-highlights away users. `apply_font_change` then gives the chat font family and size to the text already in the chat view and in every open pop-out (`restyle_font` in `Util/rude_formatter.py`), keeping each run's colour, bold and links, and each pop-out re-applies its own style sheet (`RudePopout.apply_font_change`). A font change therefore shows at once and needs no restart. Chat colours already drawn in old lines are not rebuilt: new lines use the new colours.
 
 **After the server editor:** `open_client_config_window` does two things.
 

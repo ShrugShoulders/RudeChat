@@ -13,6 +13,7 @@ from rudechat4.GUI.channel_expand import ChannelExp
 
 from rudechat4.Util.rude_logger import configure_logging
 from rudechat4.Util.config_values import FONT_SIZE_RANGE
+from rudechat4.Util.fonts import monospace_problem, BUNDLED_FAMILY
 from rudechat4.Util import shortcuts
 from rudechat4.Util.atomic_write import write_text_atomically_sync
 from rudechat4.Client import rude_ircutil
@@ -339,6 +340,12 @@ class RudeConfigGui(QScrollArea):
                         value = entry.text()
                     case _:
                         value = entry.text()
+                        if option.endswith('_font_family'):
+                            problem = monospace_problem(value)
+                            if problem:
+                                QMessageBox.warning(self, "Invalid Font",
+                                                    f"'{label_text}': {problem}\n\nUse a monospace font, such as {BUNDLED_FAMILY}, which comes with RudeChat.\n\nNothing was saved.")
+                                return
 
                 # Add the entry to the new configuration
                 if not new_config.has_section(section):

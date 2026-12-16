@@ -8,6 +8,8 @@ on the next line without rebuilding the formatter.
 """
 import functools
 
+from rudechat4.Util.fonts import family_list
+
 from rudechat4.shared_imports import *
 from rudechat4.global_variables import *
 
@@ -50,6 +52,34 @@ URL_PATTERN = re.compile(r'(?<!\w)(\w+://[^\s()<>]*\([^\s()<>]*\)[^\s()<>]*(?<![
 _LINE_BREAKERS = {ord(c): " " for c in "\r\u2028\u2029\ufdd0\ufdd1"}
 _BIDI_CONTROLS = {c: None for c in list(range(0x202A, 0x202F)) + list(range(0x2066, 0x206A))}
 _NEUTRALISE = {**_LINE_BREAKERS, **_BIDI_CONTROLS}
+
+
+def set_monospace_family(fmt, family):
+    """Set ``family`` on a text format, followed by the monospace fallbacks, and mark the face fixed-width, so a
+    missing font gives another monospace face and never a proportional one."""
+    fmt.setFontFamily(family)
+    fmt.setFontFamilies(family_list(family))
+    fmt.setFontFixedPitch(True)
+    fmt.setFontStyleHint(QFont.StyleHint.Monospace)
+
+
+def restyle_font(edit, family, size):
+    """Give the text already in a QTextEdit a new font, keeping its colours, links, bold, italic and so on.
+
+    Each run of chat text was drawn with the font that was set when it arrived, so changing the setting only
+    reached new lines. Merging the family and size into the whole document restyles what is on screen without
+    rebuilding it, so nothing that is shown but not stored is lost. The view stays at the bottom if it was there.
+    """
+    bar = edit.verticalScrollBar()
+    at_bottom = bar.value() >= bar.maximum() - 2
+    kept = bar.value()
+    cursor = QTextCursor(edit.document())
+    cursor.select(QTextCursor.SelectionType.Document)
+    fmt = QTextCharFormat()
+    set_monospace_family(fmt, family)
+    fmt.setFontPointSize(size)
+    cursor.mergeCharFormat(fmt)
+    bar.setValue(bar.maximum() if at_bottom else min(kept, bar.maximum()))
 
 
 def notification_text(text):
@@ -437,7 +467,7 @@ class RudeFormatter:
         """
         try:
             fmt = QTextCharFormat()
-            fmt.setFontFamily(self.style.chat_font_family)
+            set_monospace_family(fmt, self.style.chat_font_family)
             fmt.setFontPointSize(self.style.chat_font_size)
 
             if attr["bold"]:

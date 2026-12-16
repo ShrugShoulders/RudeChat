@@ -181,3 +181,5 @@ See [docs/README.md](docs/README.md) for architecture, commands, file locations 
 ## License
 
 GPL-3.0-only. See [LICENSE](LICENSE).
+
+The bundled Hack font (`src/rudechat4/Resources/Fonts`) is copyright 2018 Source Foundry Authors, under the MIT licence, and is based on DejaVu and Bitstream Vera Sans Mono. Its licence is in `src/rudechat4/Resources/Fonts/LICENSE-Hack.md`.

@@ -35,6 +35,8 @@ class SaveConfig(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
+        from rudechat4.Util.fonts import load_bundled_fonts
+        load_bundled_fonts()  # The default font is the bundled one, which the editor checks for
 
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory()
@@ -80,6 +82,25 @@ class SaveConfig(unittest.TestCase):
         self.assertEqual(self.saved, [True])
         self.assertEqual(mode(path), 0o640)
         self.assertEqual(self.leftovers(), [])
+
+    def test_a_proportional_or_missing_font_is_refused_and_nothing_is_saved(self):
+        editor, path = self.editor("gui_config.ini")
+        before = Path(path).read_bytes()
+        for family in ("No Such Font Anywhere", ""):
+            with self.subTest(family=family):
+                editor.entries[("Chat", "chat_font_family")].setText(family)
+                editor.save_config()
+                self.assertEqual(Path(path).read_bytes(), before)
+                self.assertEqual(self.saved, [])
+        self.assertEqual(len(self.warnings), 2)
+        self.assertIn("monospace", self.warnings[0])
+
+    def test_the_bundled_font_is_accepted(self):
+        editor, path = self.editor("gui_config.ini")
+        editor.entries[("Chat", "chat_font_family")].setText("hack")
+        editor.save_config()
+        self.assertEqual(self.saved, [True])
+        self.assertEqual(self.warnings, [])
 
     def test_a_failed_write_leaves_the_old_file_whole_and_says_so(self):
         editor, path = self.editor("libera.rudeserver")

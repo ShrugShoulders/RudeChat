@@ -3,7 +3,8 @@ from rudechat4.shared_imports import *
 from rudechat4.Util.background import spawn
 from rudechat4.Util.rude_log_writer import flush_and_stop as flush_log_writer
 from rudechat4.Util.event_loop import current_loop
-from rudechat4.Util.rude_formatter import notification_text
+from rudechat4.Util.fonts import usable_family, css_family, mono_font
+from rudechat4.Util.rude_formatter import notification_text, restyle_font
 from rudechat4.global_variables import *
 
 from rudechat4.rude_client import RudeChatClient
@@ -180,23 +181,23 @@ class RudeGui(QWidget):
 
         self.window_bg = color('Chat', 'window_bg', '#1b1e20')
         self.window_fg = color('Chat', 'window_fg', '#C0FFEE')
-        self.window_font_family = config.get('Chat', 'window_font_family', fallback='Courier')
+        self.window_font_family = usable_family(config.get('Chat', 'window_font_family', fallback='Hack'))
         self.window_font_size = size('Chat', 'window_font_size')
         self.chat_bg = color('Chat', 'chat_bg', '#1b1e20')
         self.chat_fg = color('Chat', 'chat_fg', '#C0FFEE')
-        self.chat_font_family = config.get('Chat', 'chat_font_family', fallback='Courier')
+        self.chat_font_family = usable_family(config.get('Chat', 'chat_font_family', fallback='Hack'))
         self.chat_font_size = size('Chat', 'chat_font_size')
         self.entry_bg = color('Entry', 'entry_bg', '#1b1e20')
         self.entry_fg = color('Entry', 'entry_fg', '#C0FFEE')
         self.entry_selected_bg = color('Entry', 'entry_selected_bg', '#C0FFEE')
-        self.entry_font_family = config.get('Entry', 'entry_font_family', fallback='Courier')
+        self.entry_font_family = usable_family(config.get('Entry', 'entry_font_family', fallback='Hack'))
         self.entry_font_size = size('Entry', 'entry_font_size')
         self.spellcheck_enabled = flag('Entry', 'spellcheck', True)
         self.spellcheck_language = config.get('Entry', 'spellcheck_language', fallback='en').strip().lower() or 'en'
         self.list_bg = color('Lists', 'list_bg', '#1b1e20')
         self.list_server_fg = color('Lists', 'list_server_fg', '#C0FFEE')
         self.list_channel_fg = color('Lists', 'list_channel_fg', '#C0FFEE')
-        self.list_font_family = config.get('Lists', 'list_font_family', fallback='Courier')
+        self.list_font_family = usable_family(config.get('Lists', 'list_font_family', fallback='Hack'))
         self.list_font_size = size('Lists', 'list_font_size')
         self.list_channel_current_bg = color('Lists', 'list_channel_current_bg', 'blue')
         self.list_channel_select_bg = color('Lists', 'list_channel_select_bg', 'blue')
@@ -410,14 +411,14 @@ class RudeGui(QWidget):
 
     def set_gui_theme(self):  # Apply GUI theme settings
         # Set Chat Font
-        chat_font = QFont(self.chat_font_family, self.chat_font_size)
+        chat_font = mono_font(self.chat_font_family, self.chat_font_size)
         self.chat_box.setFont(chat_font)
 
         # Apply Topic Label Theme
         self.topic_label.setStyleSheet(f"""
             color: {self.window_fg};
             background-color: {self.window_bg};
-            font-family: {self.window_font_family};
+            font-family: {css_family(self.window_font_family)};
             font-size: {self.window_font_size}px;
         """)
 
@@ -430,7 +431,7 @@ class RudeGui(QWidget):
         self.chat_box.setStyleSheet(f"""
             color: {self.chat_fg};
             background-color: {self.chat_bg};
-            font-family: {self.chat_font_family};
+            font-family: {css_family(self.chat_font_family)};
             font-size: {self.chat_font_size}px;
         """)
 
@@ -439,7 +440,7 @@ class RudeGui(QWidget):
             color: {self.entry_fg};
             background-color: {self.entry_bg};
             selection-background-color: {self.entry_selected_bg};
-            font-family: {self.entry_font_family};
+            font-family: {css_family(self.entry_font_family)};
             font-size: {self.entry_font_size}px;
         """)
 
@@ -447,7 +448,7 @@ class RudeGui(QWidget):
         self.user_selector_list.setStyleSheet(f"""
             color: {self.list_user_fg};
             background-color: {self.list_bg};
-            font-family: {self.list_font_family};
+            font-family: {css_family(self.list_font_family)};
             font-size: {self.list_font_size}px;
         """)
 
@@ -455,7 +456,7 @@ class RudeGui(QWidget):
         # self.server_selector_list.setStyleSheet(f"""
         #     color: {self.list_server_fg};
         #     background-color: {self.list_bg};
-        #     font-family: {self.list_font_family};
+        #     font-family: {css_family(self.list_font_family)};
         #     font-size: {self.list_font_size}px;
         # """)
 
@@ -463,7 +464,7 @@ class RudeGui(QWidget):
         self.channel_selector_list.setStyleSheet(f"""
             color: {self.list_channel_fg};
             background-color: {self.list_bg};
-            font-family: {self.list_font_family};
+            font-family: {css_family(self.list_font_family)};
             font-size: {self.list_font_size}px;
         """)
 
@@ -508,15 +509,16 @@ class RudeGui(QWidget):
         """)
 
         # Apply Labels (User, Server, and Channel Sections)
-        self.user_selector_label.setStyleSheet(f"color: {self.window_fg}; background-color: {self.window_bg};")
+        label_font = f"font-family: {css_family(self.window_font_family)}; font-size: {self.window_font_size}px;"
+        self.user_selector_label.setStyleSheet(f"color: {self.window_fg}; background-color: {self.window_bg}; {label_font}")
         # self.server_selector_label.setStyleSheet(f"color: {self.window_fg}; background-color: {self.window_bg};")
-        self.channel_selector_label.setStyleSheet(f"color: {self.window_fg}; background-color: {self.window_bg};")
+        self.channel_selector_label.setStyleSheet(f"color: {self.window_fg}; background-color: {self.window_bg}; {label_font}")
 
         # Apply Message ID Label Theme
-        self.id_label.setStyleSheet(f"color: {self.window_fg}; background-color: {self.window_bg};")
+        self.id_label.setStyleSheet(f"color: {self.window_fg}; background-color: {self.window_bg}; {label_font}")
 
-        # Apply Topic Label Theme
-        self.topic_label.setStyleSheet(f"color: {self.window_fg}; background-color: {self.window_bg};")
+        # Apply Topic Label Theme. This replaces the style sheet set above, so the font is repeated here.
+        self.topic_label.setStyleSheet(f"color: {self.window_fg}; background-color: {self.window_bg}; {label_font}")
         self.topic_label.set_link_color(self.url_color)
 
         # Apply Selection Colors
@@ -554,11 +556,25 @@ class RudeGui(QWidget):
     def apply_settings(self):
         self.highlight_away_users()
         self.set_gui_theme()
+        self.apply_font_change()
         self.load_nickname_colors()
         self.reset_nick_colors()
         self.apply_spellcheck_settings()
         self.set_shortcuts()
         self.apply_format_shortcuts()
+
+    def apply_font_change(self):
+        """Make a new font take effect now. The style sheets restyle the widgets, but the text already in the
+        chat view and in the pop-outs was drawn with the old font, so it is restyled here."""
+        try:
+            restyle_font(self.chat_box, self.chat_font_family, self.chat_font_size)
+        except Exception as e:
+            logging.error(f"Error applying the font change to the chat view: {e}")
+        for window, ui in list(self.pop_out_windows.values()):
+            try:
+                ui.apply_font_change()
+            except Exception as e:  # A window that is closing must not keep the others from changing.
+                logging.error(f"Error applying the font change to a pop-out: {e}")
 
     def apply_format_shortcuts(self):
         """Push the formatting shortcuts to the main entry and every open pop-out."""

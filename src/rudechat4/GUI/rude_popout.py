@@ -8,7 +8,8 @@ from rudechat4.Components.rude_user_list_widget import RudeUserListWidget
 from rudechat4.Components.rude_topic_label import RudeTopicLabel
 from rudechat4.Components.rude_message_entry import RudeMessageEntry
 from rudechat4.Components.rude_input_filters import TabEventFilter, ArrowKeyEventFilter
-from rudechat4.Util.rude_formatter import RudeFormatter, escape_color_codes
+from rudechat4.Util.fonts import css_family
+from rudechat4.Util.rude_formatter import RudeFormatter, escape_color_codes, restyle_font
 
 class EnterFilter(QObject):
     def __init__(self, gui):
@@ -184,10 +185,13 @@ class RudePopout(QObject):
         return [self.user_list.item(i).text().lstrip(prefixes) for i in range(self.user_list.count())]
 
     def set_theme(self, Form):
+        label_font = f"font-family: {css_family(self.parentGui.window_font_family)}; font-size: {self.parentGui.window_font_size}px;"
+        self.topic_label.setStyleSheet(label_font)
+        self.user_label.setStyleSheet(label_font)
         self.display_text.setStyleSheet(f"""
             color: {self.parentGui.chat_fg};
             background-color: {self.parentGui.chat_bg};
-            font-family: {self.parentGui.chat_font_family};
+            font-family: {css_family(self.parentGui.chat_font_family)};
             font-size: {self.parentGui.chat_font_size}px;
         """)
 
@@ -195,7 +199,7 @@ class RudePopout(QObject):
         self.user_list.setStyleSheet(f"""
             color: {self.parentGui.list_user_fg};
             background-color: {self.parentGui.list_bg};
-            font-family: {self.parentGui.list_font_family};
+            font-family: {css_family(self.parentGui.list_font_family)};
             font-size: {self.parentGui.list_font_size}px;
         """)
 
@@ -237,6 +241,11 @@ class RudePopout(QObject):
             }}
 
         """)
+
+    def apply_font_change(self):
+        """The font or colour settings changed. Restyle this window, and the text already in it."""
+        self.set_theme(self.form)
+        restyle_font(self.display_text, self.parentGui.chat_font_family, self.parentGui.chat_font_size)
 
     def retranslateUi(self, Form): 
         _translate = QCoreApplication.translate

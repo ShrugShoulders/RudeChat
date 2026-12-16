@@ -11,6 +11,7 @@ from rudechat4.GUI.rude_first_run import FirstRun # First Run Config Window
 
 from rudechat4.Util.copy_configs import CopyConfigs # Config Copy Function
 from rudechat4.Util.rude_logger import configure_logging # Logging Initialiser
+from rudechat4.Util.fonts import load_bundled_fonts # Gives Qt the bundled monospace font
 from rudechat4.Util.event_loop import current_loop, LoopWatch # Finds or creates the asyncio loop, and times its passes
 """
 GPL-3.0 License
@@ -104,6 +105,7 @@ def __main__():
     app.setApplicationVersion("4.2.0")
     app.setWindowIcon(QIcon(ICON_FILE))
     app.setDesktopFileName("rudechat4")
+    load_bundled_fonts()  # Before any window, so the first one can already use Hack
     first_run = FirstRun(app)
     if first_run.first_run_detect == 0:
         first_run.open_client_config_window()
