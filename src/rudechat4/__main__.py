@@ -6,6 +6,7 @@ from PyQt6.QtCore import QTimer
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QApplication, QMainWindow
 
+from rudechat4 import __version__
 from rudechat4.Client.init_clients import initialize_clients  # Client Initialiser
 from rudechat4.GUI.rude_first_run import FirstRun  # First Run Config Window
 from rudechat4.Util.background import spawn
@@ -111,7 +112,7 @@ def __main__():
     app = QApplication(sys.argv)
     app.setApplicationName("RudeChat4")
     app.setApplicationDisplayName("RudeChat4")
-    app.setApplicationVersion("4.2.0")
+    app.setApplicationVersion(__version__)
     app.setWindowIcon(QIcon(ICON_FILE))
     app.setDesktopFileName("rudechat4")
     load_bundled_fonts()  # Before any window, so the first one can already use Hack

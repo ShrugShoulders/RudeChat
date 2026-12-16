@@ -9,6 +9,7 @@ from datetime import datetime
 import irctokens
 
 from test_capabilities import make_client as base_client, RudeChatClient
+from rudechat4 import __version__
 
 
 def make_client():
@@ -48,7 +49,7 @@ class CtcpFlood(unittest.TestCase):
         for _ in range(20):
             request(client, "bob")
         request(client, "alice")
-        self.assertEqual(client.sent[-1], "NOTICE alice :\x01VERSION RudeChat4.2.0\x01")
+        self.assertEqual(client.sent[-1], f"NOTICE alice :\x01VERSION RudeChat{__version__}\x01")
 
     def test_many_senders_together_are_limited_too(self):
         client = make_client()

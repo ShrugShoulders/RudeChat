@@ -96,6 +96,8 @@ The config folder is created with mode `0700` and an existing one is tightened w
 PYTHONPATH=src python -m unittest discover tests
 ```
 
+GitHub runs the same tests on Linux for every push and pull request ([`tests.yml`](../.github/workflows/tests.yml)).
+
 `test_sasl.py` covers the SASL module, including the RFC 5802 and RFC 7677 SCRAM examples. `test_sasl_client.py` drives the client's SASL handlers with scripted server lines and a small server-side SCRAM, with no network. It needs PyQt6 installed and skips itself if it can't import the client. `test_ircutil.py` covers the text helpers, and `test_capabilities.py` drives the `CAP`, `353`, `CHGHOST`, `SETNAME` and `005` handlers with scripted lines. `test_unhandled_lines.py` covers `prtcl_unhandled` and the `331` handler. Nothing else in the project has tests yet.
 
 ## Manual smoke test

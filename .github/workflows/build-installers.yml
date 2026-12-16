@@ -7,10 +7,14 @@ on:
   workflow_dispatch:
 
 jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+
   # =========================================================================
   # 1. STANDARD RUNNERS: macOS (.dmg), Windows (.exe), Debian/Ubuntu (.deb)
   # =========================================================================
   build-standard:
+    needs: tests
     strategy:
       fail-fast: false
       matrix:
@@ -38,6 +42,9 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.13'
+
+      - name: Read the version and check it against the tag
+        run: python .github/scripts/version.py
 
       - name: Install Linux system dependencies (PyQt6 & Audio)
         if: matrix.platform == 'debian-ubuntu'
@@ -74,7 +81,7 @@ jobs:
           @"
           [Setup]
           AppName=rudechat
-          AppVersion=4.2.0
+          AppVersion=$env:VERSION
           DefaultDirName={autopf}\rudechat
           DefaultGroupName=rudechat
           SetupIconFile=src\rudechat4\Resources\Icons\rude.ico
@@ -112,7 +119,7 @@ jobs:
 
           cat <<EOF > pkg/DEBIAN/control
           Package: rudechat
-          Version: 4.2.0
+          Version: ${VERSION}
           Section: utils
           Priority: optional
           Architecture: amd64
@@ -131,6 +138,7 @@ jobs:
   # 2. FEDORA / RHEL (.rpm) via Official Fedora Container
   # =========================================================================
   build-fedora-rpm:
+    needs: tests
     runs-on: ubuntu-latest
     container: fedora:latest
     steps:
@@ -140,6 +148,9 @@ jobs:
 
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Read the version and check it against the tag
+        run: python3 .github/scripts/version.py
 
       - name: Check Python version (3.13 or newer)
         run: |
@@ -158,7 +169,7 @@ jobs:
       - name: Package .rpm
         run: |
           mkdir -p ~/rpmbuild/{BUILD,RPMS,SOURCES,SPECS,SRPMS} release
-          tar -czf ~/rpmbuild/SOURCES/rudechat-4.2.0.tar.gz -C dist rudechat
+          tar -czf ~/rpmbuild/SOURCES/rudechat-${VERSION_BASE}.tar.gz -C dist rudechat
           cp src/rudechat4/Resources/Icons/rude_icon_round.png ~/rpmbuild/SOURCES/rudechat.png
 
           cat <<EOF > ~/rpmbuild/SPECS/rudechat.spec
@@ -166,11 +177,11 @@ jobs:
           %global __strip /bin/true
           %global debug_package %{nil}
           Name:           rudechat
-          Version:        4.2.0
-          Release:        1%{?dist}
+          Version:        ${VERSION_BASE}
+          Release:        ${VERSION_REVISION}%{?dist}
           Summary:        rudechat PyQt6 Application
           License:        GPLv3
-          Source0:        rudechat-4.2.0.tar.gz
+          Source0:        rudechat-${VERSION_BASE}.tar.gz
           Source1:        rudechat.png
           Requires:       mesa-libGL, mesa-libEGL, freetype, fontconfig, glib2, libxkbcommon-x11, xcb-util-cursor, dbus-libs
 
@@ -218,6 +229,7 @@ jobs:
   # 3. ARCH LINUX (.pkg.tar.zst) via Official Arch Container
   # =========================================================================
   build-arch-pkg:
+    needs: tests
     runs-on: ubuntu-latest
     container: archlinux:latest
     steps:
@@ -227,6 +239,9 @@ jobs:
 
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Read the version and check it against the tag
+        run: python .github/scripts/version.py
 
       - name: Check Python version (3.13 or newer)
         run: |
@@ -252,8 +267,8 @@ jobs:
 
           cat <<EOF > /home/builder/pkg/PKGBUILD
           pkgname=rudechat
-          pkgver=4.2.0
-          pkgrel=1
+          pkgver=${VERSION_BASE}
+          pkgrel=${VERSION_REVISION}
           pkgdesc="rudechat PyQt6 Application"
           arch=('x86_64')
           license=('GPL3')
@@ -295,6 +310,7 @@ jobs:
   # 4. MUSL LINUX (Alpine .tar.gz) via Official Alpine Container
   # =========================================================================
   build-musl-alpine:
+    needs: tests
     runs-on: ubuntu-latest
     container: alpine:latest
     steps:
@@ -304,6 +320,9 @@ jobs:
 
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Read the version and check it against the tag
+        run: python3 .github/scripts/version.py
 
       - name: Check Python version (3.13 or newer)
         run: |
@@ -336,6 +355,7 @@ jobs:
   # 5. GENTOO (-bin ebuild + .tar.gz) via Official Gentoo Stage3 Container
   # =========================================================================
   build-gentoo:
+    needs: tests
     runs-on: ubuntu-latest
     container: gentoo/stage3:latest
     steps:
@@ -346,6 +366,9 @@ jobs:
 
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Read the version and check it against the tag
+        run: python3 .github/scripts/version.py
 
       - name: Check Python version (3.13 or newer)
         run: |
@@ -367,7 +390,7 @@ jobs:
           mkdir -p release
           tar -czf release/rudechat-Gentoo-x86_64.tar.gz -C dist rudechat
 
-          cat <<'EOF' > release/rudechat-bin-4.2.0.ebuild
+          cat <<'EOF' > release/rudechat-bin-${EBUILD_VERSION}.ebuild
           # Copyright 2026 Gentoo Authors
           # Distributed under the terms of the GNU General Public License v3
 
@@ -415,10 +438,14 @@ jobs:
   # 6. NIXOS / NIX: build the flake from source (no installer file)
   # =========================================================================
   build-nix:
+    needs: tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Read the version and check it against the tag
+        run: python3 .github/scripts/version.py
 
       - name: Install Nix
         uses: cachix/install-nix-action@v27

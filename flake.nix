@@ -6,6 +6,9 @@
   outputs = { self, nixpkgs }:
     let
       systems = [ "x86_64-linux" "aarch64-linux" ];
+      version = builtins.head (builtins.match ''.*__version__ = "([^"]+)".*''
+        (builtins.readFile ./src/rudechat4/__init__.py));
+
       forAll = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
 
       # The nixpkgs names for the dependencies in pyproject.toml, for the package and the shell.
@@ -31,7 +34,7 @@
         {
           default = python.buildPythonApplication {
             pname = "rudechat";
-            version = "4.2.0";
+            inherit version;
             pyproject = true;
             src = ./.;
 

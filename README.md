@@ -26,7 +26,7 @@ A Python IRC client with a PyQt6 GUI, built to be fast, portable, and fun.
 | Fedora, RHEL | `rudechat-Fedora-x86_64.rpm` | [Fedora](#fedora-and-rhel) |
 | Arch, Manjaro, EndeavourOS | `rudechat-Arch-x86_64.pkg.tar.zst` | [Arch](#arch-manjaro-and-endeavouros) |
 | Alpine and other musl systems | `rudechat-Linux-musl-x86_64.tar.gz` | [Alpine](#alpine-and-other-musl-systems) |
-| Gentoo | `rudechat-Gentoo-x86_64.tar.gz` and `rudechat-bin-4.2.0.ebuild` | [Gentoo](#gentoo) |
+| Gentoo | `rudechat-Gentoo-x86_64.tar.gz` and `rudechat-bin-<version>.ebuild` | [Gentoo](#gentoo) |
 | NixOS and Nix | None. Build from the flake. | [NixOS](#nixos-and-nix) |
 | Anything else | None. Build from source. | [Build from source](#build-from-source) |
 
@@ -79,10 +79,10 @@ Gentoo gets a prebuilt `-bin` ebuild. It needs a local overlay, and it needs the
 ```sh
 sudo eselect repository create localrepo
 sudo mkdir -p /var/db/repos/localrepo/net-irc/rudechat-bin
-sudo cp rudechat-bin-4.2.0.ebuild /var/db/repos/localrepo/net-irc/rudechat-bin/
+sudo cp rudechat-bin-*.ebuild /var/db/repos/localrepo/net-irc/rudechat-bin/
 sudo cp rudechat-Gentoo-x86_64.tar.gz /var/cache/distfiles/
 cd /var/db/repos/localrepo/net-irc/rudechat-bin
-sudo ebuild rudechat-bin-4.2.0.ebuild manifest
+sudo ebuild rudechat-bin-*.ebuild manifest
 echo 'net-irc/rudechat-bin ~amd64' | sudo tee -a /etc/portage/package.accept_keywords/rudechat
 sudo emerge --ask net-irc/rudechat-bin
 ```

@@ -412,10 +412,10 @@ Only the upper and lower case forms of each name are matched (`VERSION` or `vers
 
 | CTCP command | Reply |
 | --- | --- |
-| `VERSION` | `VERSION RudeChat4.2.0` (hard-coded string) |
-| `MOO` | `MoooOOO! Hi Cow!! RudeChat4.2.0` |
+| `VERSION` | `VERSION RudeChat<version>` (`<version>` is `__version__`) |
+| `MOO` | `MoooOOO! Hi Cow!! RudeChat<version>` |
 | `PING` | `PING <their payload>`, echoed unchanged so the sender can time the round trip. A PING with no payload gets a bare `PING`. |
-| `FINGER` | `FINGER: <nick> <server_name> RudeChat4.2.0` |
+| `FINGER` | `FINGER: <nick> <server_name> RudeChat<version>` |
 | `CLIENTINFO` | `CLIENTINFO VERSION TIME PING FINGER`. It doesn't list `MOO` or `ACTION`. |
 | `TIME` | `TIME <local date time>` using `pytz` and the `tzlocal` zone |
 | `ACTION` | No reply. `handle_action_ctcp` ([client_ctcp.py](../src/rudechat4/Client/client_ctcp.py)) formats `* nick text`, stores it in `channel_messages`, and shows or pops it out. It files the line the way a normal message is filed: a status prefix such as the `@` in `@#channel` is dropped, and an action sent to you goes under the sender's name, opening the DM tab through `ensure_dm_tab` if it isn't open yet. |

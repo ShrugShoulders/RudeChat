@@ -2,11 +2,15 @@
 
 The package's name, version, dependencies and entry point are all in pyproject.toml.
 """
+import pathlib
 import platform
+import re
 
 from setuptools import setup
 
-VERSION = '4.2.2'
+INIT = pathlib.Path(__file__).parent / 'src' / 'rudechat4' / '__init__.py'
+VERSION, REVISION = re.search(r'^__version__ = "([\d.]+)(?:-(\d+))?"', INIT.read_text(), re.M).groups()
+BUILD = f'{VERSION}.{REVISION}' if REVISION else VERSION  # macOS allows only digits and dots
 APP = ['src/rudechat4/__main__.py']
 OPTIONS = {
     'iconfile': 'src/rudechat4/Resources/Icons/rude.icns',
@@ -16,7 +20,7 @@ OPTIONS = {
         'CFBundleDisplayName': 'RudeChat',
         'CFBundleGetInfoString': 'RudeChat',
         'CFBundleIdentifier': 'io.github.ShrugShoulders.rudechat',
-        'CFBundleVersion': VERSION,
+        'CFBundleVersion': BUILD,
         'CFBundleShortVersionString': VERSION,
         'CFBundleIconFile': 'rude.icns',
     }
