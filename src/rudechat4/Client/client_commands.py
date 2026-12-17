@@ -324,6 +324,7 @@ class CommandsMixin:
             self.show_text(f"{nickname} is a channel, not a nickname.\n")
             return
 
+        nickname = self.dm_name(nickname)  # The open chat's own spelling: nicknames ignore capitals
         if nickname in self.joined_channels:
             self.close_dm(nickname)
         else:
@@ -614,7 +615,7 @@ class CommandsMixin:
         reason = rude_ircutil.text_after(args, 3) if len(args) > 3 else None
         kick_message = f'KICK {channel} {user}' + (f' :{reason}' if reason else '')
         await self.send_message(kick_message)
-        self.show_text(f"Kicked {user} from {channel} for {reason}\n")
+        self.show_text(f"Kicked {user} from {channel}" + (f" for {reason}\n" if reason else "\n"))
 
     async def cmd_mac(self, args):
         colored_sender = self.ansi_color_nickname(self.nickname)

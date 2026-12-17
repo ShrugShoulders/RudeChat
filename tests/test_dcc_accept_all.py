@@ -335,6 +335,30 @@ class Window(unittest.TestCase):
                 manager.shutdown()
         asyncio.run(go())
 
+    def test_an_offer_arriving_while_the_question_is_open_is_left_waiting(self):
+        async def go():
+            window, client, manager = self.make()
+            client.loop = asyncio.get_running_loop()
+            await manager.offer_received("bob", f"SEND a.epub {PUBLIC} 50000 2048")
+            window.refresh()
+
+            def answer(*args):  # The question runs its own event loop, so offers keep coming in
+                late = manager.offer_received("carol", f"SEND late.epub {PUBLIC} 50000 1024")
+                try:
+                    late.send(None)
+                except StopIteration:
+                    pass
+                return QMessageBox.StandardButton.Yes
+
+            with mock.patch.object(QMessageBox, "question", new=answer), \
+                    mock.patch.object(DccManager, "_receive", new=_never):
+                window.accept_all()
+                await asyncio.sleep(0.05)
+                self.assertEqual({t.filename: t.state for t in manager.list()},
+                                 {"a.epub": "connecting", "late.epub": "offered"})
+                manager.shutdown()
+        asyncio.run(go())
+
     def test_the_auto_button_asks_then_trusts_and_then_stops(self):
         async def go():
             window, client, manager = self.make()

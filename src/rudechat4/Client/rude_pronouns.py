@@ -38,6 +38,10 @@ _NOT_VERBS = {'always', 'sometimes', 'perhaps', 'as', 'this', 'thus', 'us', 'yes
               'afterwards', 'backwards', 'forwards', 'upwards', 'downwards', 'nowadays', 'anyways'}
 # Verbs whose -es is part of the stem, so only the s goes: "he aches" -> "they ache".
 _KEEP_E = {'aches', 'caches'}
+# The opposite case: the stem ends in a single s, so the whole -es goes: "he focuses" -> "they focus".
+# Listed, because most such words keep the e: "uses", "causes", "refuses".
+_DROP_ES = {'focuses', 'refocuses', 'unfocuses', 'buses', 'minibuses', 'bonuses', 'choruses', 'circuses',
+            'pluses', 'minuses', 'aliases', 'biases', 'canvases', 'gases'}
 _ADV = r"(?:(?:always|never|usually|often|just|also|still|really|rarely)\s+)?"
 _SUBJ_VERB_RE = re.compile(r"\b(he|she)\s+(" + _ADV + r")([a-z]+(?:'t)?)\b", re.I)
 _HAVE_RE = re.compile(r"\b(he|she)'s(?=\s+(?:been|got|had|gone|done|made|seen|never)\b)", re.I)
@@ -58,6 +62,8 @@ def _conjugate(verb):
         # "dies", "lies", "ties" and "vies" lose only the s. Longer ones change: "tries" -> "try".
         return verb[:-1] if len(v) == 4 else verb[:-3] + 'y'
     # "pushes" -> "push", "buzzes" -> "buzz". A plain -ze verb only loses the s: "sizes" -> "size".
+    if v in _DROP_ES:
+        return verb[:-2]
     if v not in _KEEP_E and re.search(r'(ss|sh|ch|x|zz|o)es$', v):
         return verb[:-2]
     return verb[:-1]

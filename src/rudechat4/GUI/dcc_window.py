@@ -182,13 +182,15 @@ class DccWindow(QWidget):
         if answer != QMessageBox.StandardButton.Yes:
             return
         clients = {id(c): c for c, _ in offers}
-        for client in clients.values():
-            self.run(client, self.accept_everything(client))
+        for key, client in clients.items():
+            # Only what the question listed. An offer that arrived while it was open waits for its own answer.
+            listed = {transfer.id for c, transfer in offers if id(c) == key}
+            self.run(client, self.accept_everything(client, listed))
         self.note.setText(f"Accepted {len(offers)} file{'s' if len(offers) != 1 else ''}.")
 
     @staticmethod
-    async def accept_everything(client):
-        taken = client.dcc.accept_all()
+    async def accept_everything(client, listed):
+        taken = client.dcc.accept_all(only=listed)
         client.show_text(client.dcc_accepted_text(taken))
 
     def toggle_auto(self):

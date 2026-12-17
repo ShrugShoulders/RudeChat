@@ -394,12 +394,26 @@ class DccManager:
         raise DccError("There is no matching resume request.")
 
     def peer_declined(self, nick, text):
-        """A ``DCC REJECT`` notice: the other side said no to something we offered."""
-        for transfer in self.transfers.values():
-            if transfer.state == "waiting" and transfer.incoming is False and self.fold(transfer.nick) == self.fold(nick):
-                self._finish_cancelled(transfer, "rejected", f"{nick} declined.")
-                self._say(f"{nick} declined the DCC {transfer.kind}.\n")
-                return
+        """A ``DCC REJECT`` notice: the other side said no to something we offered.
+
+        ``REJECT SEND <name>`` and ``REJECT CHAT`` cancel the offer they name. A name that matches nothing still
+        counts when only one offer of that kind is waiting, since some clients rewrite it. Never a guess between two.
+        """
+        words = dcc.split_arguments(text)[1:]
+        waiting = [t for t in self.transfers.values()
+                   if t.state == "waiting" and t.incoming is False and self.fold(t.nick) == self.fold(nick)]
+        if words:
+            chat = words[0].upper().endswith("CHAT")
+            waiting = [t for t in waiting if (t.kind == "chat") == chat]
+        if len(words) > 1 and words[0].upper().endswith("SEND"):
+            name = " ".join(words[1:]).lower()
+            named = [t for t in waiting if dcc.quote_filename(t.filename).strip('"').lower() == name]
+            waiting = named[:1] or waiting
+        if len(waiting) != 1:
+            return
+        transfer = waiting[0]
+        self._finish_cancelled(transfer, "rejected", f"{nick} declined.")
+        self._say(f"{nick} declined the DCC {transfer.kind}.\n")
 
     # ---- the user's answers ----
 
@@ -471,15 +485,18 @@ class DccManager:
             transfer.timer = None
         self._set_state(transfer, "queued")
 
-    def accept_all(self, nick=None):
+    def accept_all(self, nick=None, only=None):
         """Accept every file offer waiting for an answer, or just those from ``nick``. Returns the transfers.
+
+        ``only`` limits it to those transfer ids, for a caller that asked the user about a particular list.
 
         Chat invitations are left for the user to answer one by one. Downloads beyond ``dcc_max_transfers`` wait in
         the queue and start by themselves as others finish.
         """
         if not self.enabled:
             raise DccError(self.disabled_reason or "DCC is turned off in the settings")
-        offers = sorted((t for t in self.waiting_offers(nick) if t.kind == "receive"), key=lambda t: t.id)
+        offers = sorted((t for t in self.waiting_offers(nick)
+                         if t.kind == "receive" and (only is None or t.id in only)), key=lambda t: t.id)
         self._log(logging.INFO, "accept all%s: %d file(s)", f" from {nick}" if nick else "", len(offers))
         for transfer in offers:
             self._queue(transfer)
@@ -923,8 +940,13 @@ class DccManager:
             text = f"\x01ACTION {text}\x01"
         data = text.replace("\r", " ").replace("\n", " ").encode("utf-8")
         try:
-            for start in range(0, len(data), MAX_CHAT_LINE):
-                transfer.writer.write(data[start:start + MAX_CHAT_LINE] + b"\n")
+            start = 0
+            while start < len(data):
+                end = start + MAX_CHAT_LINE
+                while end < len(data) and data[end] & 0xC0 == 0x80:  # Inside a character: cut before it
+                    end -= 1
+                transfer.writer.write(data[start:end] + b"\n")
+                start = end
             await transfer.writer.drain()
         except (ConnectionError, OSError) as e:
             self._say(f"DCC chat with {nick} lost: {e}\n")

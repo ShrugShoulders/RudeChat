@@ -66,15 +66,7 @@ Sound playback runs in a `threading.Thread` and calls `subprocess.run`, plus `os
 
 | Status | Where | What is wrong | Likely impact |
 | --- | --- | --- | --- |
-| confirmed | [`chat_send`](../src/rudechat4/Client/rude_dcc.py) | Fifth pass. A long DCC chat line is split every 400 bytes, which can fall inside a UTF-8 character. | A character at the split arrives as garbage. |
-| confirmed | [`peer_declined`](../src/rudechat4/Client/rude_dcc.py) | Fifth pass. A `DCC REJECT` cancels the first waiting offer to that nick, ignoring the file named in it. | With two offers pending, the wrong one can be cancelled. |
-| confirmed | [`accept_all`](../src/rudechat4/GUI/dcc_window.py) | Fifth pass. The offers are read again after the question is answered. | A file offered while the question is open is accepted without having been listed. |
-| confirmed | [`bprtcl_to_server`](../src/rudechat4/Client/client_replies.py) (`404`) | Fifth pass. The line has no newline and goes only to the server tab. | The next server line runs on from it, and the chat being typed in shows no error. |
-| confirmed | [`bprtcl_whois_replies`](../src/rudechat4/Client/client_replies.py) | Fifth pass. A second `319` line replaces the first. | `/whois` lists only part of the channels of someone who is in many. |
 | suspected | [`bprtcl_whois_replies`](../src/rudechat4/Client/client_replies.py) | Fifth pass. One `whois_user_request` flag covers every WHOIS in flight, the background ones included. | A background reply that ends first can be printed in place of the one asked for. |
-| confirmed | [`cmd_kick`](../src/rudechat4/Client/client_commands.py) | Fifth pass. With no reason the confirmation ends `for None`. Reproduced. | Wrong text on screen. |
-| confirmed | [`cmd_cq`](../src/rudechat4/Client/client_commands.py) | Fifth pass. The nickname is matched with its exact capitals. Reproduced: `/cq Bob` left the chat with `bob` open. | `/cq` can refuse to close an open chat. |
-| confirmed | [`_conjugate`](../src/rudechat4/Client/rude_pronouns.py) | Fifth pass. Verbs ending `-uses` lose only the `s`. Reproduced: `focuses` became `focuse`. | A misspelled word in text sent with pronouns replaced. |
 | accepted | [`write_nickname_colors`](../src/rudechat4/Util/config_store.py) | Every nickname ever seen is kept, twice (colours and backup), in the same file as the settings and passwords, and each change rewrites it on the window thread. Measured with 20,000 nicknames: 1.1 MB and 16 ms per save. | The file grows without limit. The pause is not noticeable at these sizes. Kept this way (decided 16 December 2026): a separate colours file would end the one-file setup, and a cap would forget colours set by hand. |
 | suspected | [`request_who_for_missing_users`](../src/rudechat4/Client/client_tasks.py) | It loops over the live channel and user lists and pauses 10 s between requests. | Joins and parts during a pause can make it skip users until the next round. |
 

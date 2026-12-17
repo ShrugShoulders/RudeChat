@@ -53,6 +53,21 @@ class RepliesMixin:
         except Exception as e:
             logging.error(f"Error in bprtcl_to_client ({tokens.command}): {e}")
 
+    def show_send_error(self, target, data):
+        """Say that a message was refused in the chat it was typed in, not only in the server tab."""
+        folded = self.casefold(target)
+        chat = next((name for name in self.joined_channels if self.casefold(name) == folded), None)
+        if chat is None:  # Sent with /msg, so there is no tab of its own
+            self.show_text(data, store=False)
+            return
+        window = self.pop_out_window(chat)
+        if window is not None:
+            window.insert_text(data.rstrip("\n"))
+            return
+        self.history_for(chat).append(data)
+        if self.casefold(self.current_channel or "") == folded:
+            self.show_text(data, store=False)
+
     async def bprtcl_to_server(self, tokens):
         data = ""
 
@@ -85,7 +100,7 @@ class RepliesMixin:
                 case "379": data = f"{tokens.source} {tokens.params[0]}: {tokens.params[1]} {tokens.params[2]}\n"
                 case "396": data = f"Your host is now hidden as: {tokens.params[1]}. Reason: {tokens.params[2]}\n"
                 case "403": data = f"{tokens.params[2]}: {tokens.params[1]}\n"
-                case "404": data = f"{tokens.params[1]}: {tokens.params[2]}"
+                case "404": data = f"{tokens.params[1]}: {tokens.params[2]}\n"
                 case "432": data = f"{tokens.source} {tokens.params[0]}: {f"""{tokens.params[2]}"""}\n"
                 case "442": data = f"{tokens.params[1]}: {tokens.params[2]}\n"
                 case "443": data = f"{tokens.params[2]}: {tokens.params[3]}\n"
@@ -97,6 +112,8 @@ class RepliesMixin:
                 case "900": data = f"Successfully authenticated as: {tokens.params[3]}\n"
 
             self.add_server_message(data)
+            if tokens.command == "404":
+                self.show_send_error(tokens.params[1], data)
             if tokens.command in ("464", "482"):  # A refused OPER, or a command that needs channel operator status.
                 self.show_text(data, store=False)
         except Exception as e:
@@ -335,6 +352,8 @@ class RepliesMixin:
                         return
                     if tokens.command == "317":
                         info = str(timedelta(seconds=int(info)))
+                    if tokens.command == "319" and field in record:
+                        info = f"{record[field].rstrip()} {info}"  # A long channel list comes as several lines
                     record[field] = info
                     if tokens.command == "301" and nickname in self.away_users_dict:
                         self.away_users_dict[nickname] = info
