@@ -1,6 +1,6 @@
 # Known issues
 
-Problems and oddities found by reading `src/rudechat4` at commit `70e2a2d` on the `RudeChat4.2` branch, plus the uncommitted edits to the GUI config reader (`rude_gui.py` at the time, now `GUI/gui_settings.py`, and `Util/config_values.py`). A second read of the whole package at commit `629c99d` added the rows in the security table and the sections "Crashes and lost data", "Protocol handling" and "GUI and formatting". The client has since been split into `Client/client_*.py`, so rows about it name the function and carry no line number. A third pass at commit `1cc2744`, after settings moved into `settings.json`, added the rows that say "reproduced" or name the new settings code. It covered the settings store and windows, connecting and reconnecting, the server event handlers, channel and private-chat handling, message history and pop-outs. A fourth pass at commit `6854c8b` covered what the third left out (DCC, SASL and capability negotiation, CTCP, the text formatter and the message entry box), the typed commands, and that commit's own changes. It did not re-read the DCC, theme, colour, nickname editor, channel expand and first-run windows, the proxy code, the send limiter, the logger, the spell checker or the emoji filter. A fifth pass at commit `72208fe`, plus the uncommitted server and channel tree, read the whole source tree again, including the parts the fourth left out. Its rows say "fifth pass", and "reproduced" there means run offscreen with stand-in connections. Each item names the place in the code, what is wrong, and the likely effect. For how the pieces fit together, see [architecture.md](architecture.md) and [state-and-persistence.md](state-and-persistence.md). Terms are in [glossary.md](glossary.md).
+Open problems found by reading `src/rudechat4`: what is wrong, where, and the likely effect. Fixed items are removed. For how the pieces fit together, see [architecture.md](architecture.md) and [state-and-persistence.md](state-and-persistence.md). Terms are in [glossary.md](glossary.md).
 
 ## How to read this page
 
@@ -8,7 +8,7 @@ Problems and oddities found by reading `src/rudechat4` at commit `70e2a2d` on th
 - **suspected**: the code points that way, but the trigger or the effect was not traced end to end.
 - **accepted**: the code does what the row says, and the effect is small enough that the project leaves it as is.
 
-Links open the file, and some open the line. Line numbers match the commit above and drift as the code changes.
+Links open the file.
 
 ## Security and data handling
 
@@ -25,8 +25,8 @@ Links open the file, and some open the line. Line numbers match the commit above
 
 | Status | Where | What is wrong | Likely impact |
 | --- | --- | --- | --- |
-| confirmed | [`reset_state`](../src/rudechat4/Client/client_connection.py) | Fifth pass. It clears `current_channel`, and nothing selects a tab again after an automatic reconnect. Reproduced: after `reset_state` and `replace_dms_in_gui` no row is selected and typed text has no target, while the old chat is still on screen. | After a reconnect, typing gives "No channel selected" until a tab is clicked. |
-| confirmed | [`prtcl_KICK`](../src/rudechat4/Client/client_events.py), [`auto_rejoin_channel`](../src/rudechat4/Client/client_channels.py) | Fifth pass. With auto-rejoin on, the rejoin delay (up to 15 seconds) is awaited inside the KICK handler, and the dispatch loop awaits each handler before reading the next line. | Nothing from that server is handled during the delay, PING included. Messages arrive late, and repeated kicks add up. |
+| confirmed | [`reset_state`](../src/rudechat4/Client/client_connection.py) | It clears `current_channel`, and nothing selects a tab again after an automatic reconnect. Reproduced: after `reset_state` and `replace_dms_in_gui` no row is selected and typed text has no target, while the old chat is still on screen. | After a reconnect, typing gives "No channel selected" until a tab is clicked. |
+| confirmed | [`prtcl_KICK`](../src/rudechat4/Client/client_events.py), [`auto_rejoin_channel`](../src/rudechat4/Client/client_channels.py) | With auto-rejoin on, the rejoin delay (up to 15 seconds) is awaited inside the KICK handler, and the dispatch loop awaits each handler before reading the next line. | Nothing from that server is handled during the delay, PING included. Messages arrive late, and repeated kicks add up. |
 
 ## Configuration
 
@@ -66,7 +66,7 @@ Sound playback runs in a `threading.Thread` and calls `subprocess.run`, plus `os
 
 | Status | Where | What is wrong | Likely impact |
 | --- | --- | --- | --- |
-| suspected | [`bprtcl_whois_replies`](../src/rudechat4/Client/client_replies.py) | Fifth pass. One `whois_user_request` flag covers every WHOIS in flight, the background ones included. | A background reply that ends first can be printed in place of the one asked for. |
+| suspected | [`bprtcl_whois_replies`](../src/rudechat4/Client/client_replies.py) | One `whois_user_request` flag covers every WHOIS in flight, the background ones included. | A background reply that ends first can be printed in place of the one asked for. |
 | accepted | [`write_nickname_colors`](../src/rudechat4/Util/config_store.py) | Every nickname ever seen is kept, twice (colours and backup), in the same file as the settings and passwords, and each change rewrites it on the window thread. Measured with 20,000 nicknames: 1.1 MB and 16 ms per save. | The file grows without limit. The pause is not noticeable at these sizes. Kept this way (decided 16 December 2026): a separate colours file would end the one-file setup, and a cap would forget colours set by hand. |
 | suspected | [`request_who_for_missing_users`](../src/rudechat4/Client/client_tasks.py) | It loops over the live channel and user lists and pauses 10 s between requests. | Joins and parts during a pause can make it skip users until the next round. |
 
@@ -86,8 +86,8 @@ Found by a second read of the whole of `src/rudechat4`. Rows marked confirmed we
 
 | Status | Where | What is wrong | Likely impact |
 | --- | --- | --- | --- |
-| confirmed | [GUI/nick_editor.py](../src/rudechat4/GUI/nick_editor.py) | Fifth pass. The nickname colour editor, the channel list editor (`ChannelExp`) and the User Info window never get `apply_window_theme`. | These windows use system colours whatever theme is set. |
-| confirmed | [`open_client_config_window`](../src/rudechat4/GUI/rude_first_run.py) | Fifth pass. Closing the first-run window without pressing Start Client still continues start-up. | The client connects to Libera with the template nickname and joins `#rudechat`, although the user backed out. |
+| confirmed | [GUI/nick_editor.py](../src/rudechat4/GUI/nick_editor.py) | The nickname colour editor, the channel list editor (`ChannelExp`) and the User Info window never get `apply_window_theme`. | These windows use system colours whatever theme is set. |
+| confirmed | [`open_client_config_window`](../src/rudechat4/GUI/rude_first_run.py) | Closing the first-run window without pressing Start Client still continues start-up. | The client connects to Libera with the template nickname and joins `#rudechat`, although the user backed out. |
 
 ## Swallowed errors
 
