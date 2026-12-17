@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-from datetime import datetime
 import logging
 
 from PyQt6.QtCore import QCoreApplication, QEvent, QMetaObject, QObject, Qt
@@ -18,7 +17,7 @@ from rudechat4.Components.rude_user_list_widget import RudeUserListWidget
 from rudechat4.Util.background import spawn
 from rudechat4.Util.fonts import css_family
 from rudechat4.Util.format_codes import shorthand_to_codes
-from rudechat4.Util.rude_formatter import RudeFormatter, escape_color_codes, restyle_font
+from rudechat4.Util.rude_formatter import RudeFormatter, restyle_font
 from rudechat4.global_variables import ICON_FILE
 
 class EnterFilter(QObject):
@@ -392,25 +391,6 @@ class RudePopout(QObject):
             self.topic_label.setText(str(self.channel), link_channels=False)
             return
 
-    def send_message(self, text):
-        try:
-            msg = f'PRIVMSG {self.channel} :{text}'
-            if self.parentGui.log_on:
-                logging.info(f"Sending message: {msg}")
-            spawn(self.irc_client.send_user_message(msg), loop=self.irc_client.loop)  # Paced like every typed line.
-            # Typing here counts as activity, same as in the main window.
-            spawn(self.irc_client.register_user_activity(), loop=self.irc_client.loop)
-        except Exception as e:
-            logging.error(f"Exception in send_message: {e}")
-
-    def handle_action(self, args, nickname, timestamp):
-        action_message = ' '.join(args[1:])
-        escaped_input = escape_color_codes(action_message)
-        formatted_message = f"* {nickname} {escaped_input}"
-        self.send_message(f"\x01ACTION {escaped_input}\x01")
-        if not self.irc_client.echo_message_active():  # With echo-message the server sends the line back.
-            self.insert_text(f"{timestamp} {formatted_message}")
-
     def insert_and_send_message(self):
         """Send what is in the box. Pasted text with line breaks goes out one line at a time."""
         lines = self.input.lines()
@@ -432,12 +412,6 @@ class RudePopout(QObject):
                 return
             if self.parentGui.format_shorthand_enabled:
                 text = shorthand_to_codes(text)
-            nickname = self.irc_client.nickname
-
-            if self.irc_client.use_time_stamp:
-                timestamp = datetime.now().strftime('[%H:%M:%S] ')
-            else:
-                timestamp = ""
 
             args = text[1:].split() if text.startswith("/") else []
 
@@ -450,10 +424,6 @@ class RudePopout(QObject):
                 match args[0].lower():
                     case "mac":
                         spawn(self.irc_client.handle_pop_out_mac_command(args, self.channel), loop=self.irc_client.loop)
-                        self.input.clear()
-                        return
-                    case "me":
-                        self.handle_action(args, nickname, timestamp)
                         self.input.clear()
                         return
                     case _:

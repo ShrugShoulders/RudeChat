@@ -1,4 +1,5 @@
 """The tabbed settings window: unsaved changes, what a save writes, and what happens when a tab is left."""
+import json
 import os
 import shutil
 import sys
@@ -274,6 +275,13 @@ class AddingAServer(Base):
         self.assertEqual(self.applied, ["servers"])
         self.assertEqual(self.page.selector.currentText(), "oftc")
         self.assertFalse(self.page.adding or self.page.banner.isVisible() or self.page.is_dirty())
+
+    def test_pasted_spaces_are_not_saved(self):
+        self.fill(server_name="OFTC", server=" irc.oftc.net ", nickname="me ")
+        self.page.save_button.click()
+        with open(config_store.settings_path(), encoding="utf-8") as handle:
+            saved = json.load(handle)["servers"]["oftc"]
+        self.assertEqual((saved["server"], saved["nickname"]), ("irc.oftc.net", "me"))
 
     def test_cancel_goes_back_to_the_server_that_was_shown(self):
         self.fill(server_name="oftc")

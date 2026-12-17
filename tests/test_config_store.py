@@ -47,6 +47,14 @@ class Stored(Base):
         self.assertEqual(dict(read.items("IRC")), {"port": "6697", "ssl_enabled": "True", "nickname": "True",
                                                     "server_password": "0123"})
 
+    def test_spaces_around_a_value_are_dropped(self):
+        # Such as a file saved before they were trimmed, or edited by hand.
+        self.write("settings.json", json.dumps({"version": 1, "app": {"Entry": {"format_bar": " true "}},
+                                                "servers": {"a": {"server": "irc.example.net ", "nickname": " me"}}}))
+        read = config_store.read_file("a")
+        self.assertEqual((read.get("IRC", "server"), read.get("IRC", "nickname")), ("irc.example.net", "me"))
+        self.assertEqual(config_store.read_app_settings().get("Entry", "format_bar"), "true")
+
     def test_server_settings_have_the_defaults_under_them(self):
         save("a", "[IRC]\nnickname = me\n")
         read = config_store.read_server_settings("a")

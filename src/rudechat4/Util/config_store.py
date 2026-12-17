@@ -119,11 +119,14 @@ def _load_for_showing():
 # Between the JSON values and the settings the app reads
 
 def _text(value):
-    return "" if value is None else str(value)
+    """A stored value as the app reads it. Spaces around it are dropped, as reading an INI file does."""
+    return "" if value is None else str(value).strip()
 
 
 def _typed(text, default):
-    """``text`` as a true/false or a whole number when the option's default is one, else unchanged."""
+    """``text`` as a true/false or a whole number when the option's default is one, else unchanged.
+    Spaces around it, such as one pasted after an address, are never stored."""
+    text = text.strip()
     default = (default or "").strip()
     if default.lower() in ("true", "false") and text.lower() in ("true", "false"):
         return text.lower() == "true"
