@@ -100,4 +100,4 @@ Each module imports the names it uses, grouped as standard library, third party 
 ## Things worth knowing
 
 - `build/lib/` holds a stale copy of the source from a past build. Edit `src/`, not `build/`.
-- The main window and the pop-outs share `RudeUserListWidget`, `TabEventFilter` and `ArrowKeyEventFilter` (in `Components/`) and `RudeFormatter` (in `Util/rude_formatter.py`). `RudeUserListWidget` caps its own width at 24 characters of the list font (`MAX_NICK_CHARS`). A longer nickname keeps its full text and the list scrolls sideways to reach it, so one long name cannot widen the window.
+- The main window and the pop-outs share `RudeUserListWidget`, `TabEventFilter` and `ArrowKeyEventFilter` (in `Components/`) and `RudeFormatter` (in `Util/rude_formatter.py`). `RudeUserListWidget` holds itself at one width, 16 characters of the list font (`MAX_NICK_CHARS`), and in the main window the channel list and server drop-down follow it (`follow_width`), so the side pane doesn't resize as you change channels. A longer nickname keeps its full text and the list scrolls sideways to reach it.

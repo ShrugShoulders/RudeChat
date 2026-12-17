@@ -13,14 +13,18 @@ class RudeTextBrowser(QTextBrowser):
 
         Link navigation is turned off inside the widget. A left click on a link
         is handed to ``webbrowser.open`` instead, and only the left mouse button
-        is passed on for double clicks and releases.
+        is passed on for double clicks and releases. A left click that is not on a
+        link and selects nothing emits ``plainClicked``, so the window can put the
+        cursor back in the message box.
     """
     channelClicked = pyqtSignal(str)  # A channel name in the text was clicked. The text is the channel.
+    plainClicked = pyqtSignal()  # A left click that was not on a link and left no text selected.
 
     def __init__(self, parent=None):
         """Disable Qt's own link opening."""
         super().__init__(parent)
         self.setOpenLinks(False)
+        self._plain_press = False  # The left button went down somewhere other than a link
 
     def get_anchor_at(self, pos):
         """Return the link URL under a point.
@@ -73,10 +77,16 @@ class RudeTextBrowser(QTextBrowser):
         """Handle mouse releases from the left button only."""
         if event.button() == Qt.MouseButton.LeftButton:
             super().mouseReleaseEvent(event)
+            # Selected text keeps the focus here, so it can still be copied with the keyboard
+            if self._plain_press and not self.textCursor().hasSelection():
+                self.plainClicked.emit()
 
     def mousePressEvent(self, event: QMouseEvent):
         """Open a link in the system browser on left click, then pass the event on."""
-        if event.button() == Qt.MouseButton.LeftButton and self.is_anchor_at(event.pos()):
+        on_link = self.is_anchor_at(event.pos())  # Looked up now: a channel link changes the text
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._plain_press = not on_link
+        if event.button() == Qt.MouseButton.LeftButton and on_link:
             url = self.get_anchor_at(event.pos())
             if url and url.startswith(JOIN_PREFIX):
                 self.channelClicked.emit(url[len(JOIN_PREFIX):])

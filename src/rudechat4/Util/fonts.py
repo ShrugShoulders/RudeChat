@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Monospace fonts: load the bundled one, check the one the user chose, and build font lists that end in a monospace font.
+"""Fonts: load the bundled one, check the one the user chose, and build font lists that end in a monospace font.
 
-Chat art and aligned columns need every character to be the same width, so a proportional font must never be
-used for the chat, the lists or the entry box, whatever is installed on the machine. RudeChat ships the Hack
-font (``Resources/Fonts``, MIT licence, see ``LICENSE-Hack.md`` there) and loads it at start-up. A font the user
-names that is missing, or is not monospace, is replaced by Hack. The style sheets and text formats list Hack and
-a real monospace font the system has after the chosen font, so even a failure to load leaves a monospace face.
-The generic name ``monospace`` is used only when none is found: it is not an installed family, and asking Qt for it
-makes it search every font alias at start-up (the "Populating font family aliases" warning).
+The user may choose any installed font. Chat art and aligned columns only line up in a monospace one, which is why
+the default is the Hack font RudeChat ships (``Resources/Fonts``, MIT licence, see ``LICENSE-Hack.md`` there),
+loaded at start-up. A font the user names that is not installed is replaced by Hack. The style sheets and text
+formats list Hack and a real monospace font the system has after the chosen font, so a font that fails to load
+still leaves a monospace face. The generic name ``monospace`` is used only when none is found: it is not an
+installed family, and asking Qt for it makes it search every font alias at start-up (the "Populating font family
+aliases" warning).
 """
 import logging
 import os
@@ -27,6 +27,7 @@ EMOJI_FAMILIES = ("Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Tw
 
 _loaded = set()      # Font files already given to Qt.
 _warned = set()      # Families already reported, so each is logged once.
+_proportional = {}   # {family: is_proportional(family)}
 _UNSET = object()
 _emoji = _UNSET      # The emoji family found on this system (or None), looked up once
 _system_mono = _UNSET  # Likewise for the system monospace font
@@ -112,37 +113,41 @@ def _installed_spelling(family):
     return _installed_names().get(plain_family(family).casefold())
 
 
-def monospace_problem(family):
-    """Why ``family`` can't be used for chat text, or None when it can."""
+def font_problem(family):
+    """Why ``family`` can't be used, or None when it can."""
     if not family or not family.strip():
         return "No font name was given."
     if not _have_application():
         return None
-    spelling = _installed_spelling(family)
-    if spelling is None:
+    if _installed_spelling(family) is None:
         return f"The font '{family}' is not installed on this computer."
-    if not is_fixed(spelling):
-        return f"The font '{family}' is not a monospace font, so columns and art would not line up."
     return None
 
 
 def usable_family(family):
-    """``family`` as Qt spells it when it is installed and monospace, else the bundled Hack, else the system's
-    fixed-width font. The reason for a change is logged once. Without a ``QApplication`` it returns ``family``."""
+    """``family`` as Qt spells it when it is installed, else the bundled Hack, else the system's fixed-width font.
+    The reason for a change is logged once. Without a ``QApplication`` it returns ``family``."""
     requested = (family or "").strip()
     if not _have_application():
         return requested or BUNDLED_FAMILY
-    problem = monospace_problem(requested)
+    _proportional.clear()  # Settings are being read, so look again
+    problem = font_problem(requested)
     if problem is None:
         return _installed_spelling(requested)
     if requested.casefold() not in _warned:
         _warned.add(requested.casefold())
         if requested:
             logging.warning(f"{problem} Using {BUNDLED_FAMILY} instead.")
-    spelling = _installed_spelling(BUNDLED_FAMILY)
-    if spelling and is_fixed(spelling):
-        return spelling
-    return system_monospace()
+    return _installed_spelling(BUNDLED_FAMILY) or system_monospace()
+
+
+def is_proportional(family):
+    """True when ``family`` is installed and not monospace. Remembered, as it is asked for every line of chat."""
+    if not family or not _have_application():
+        return False
+    if family not in _proportional:
+        _proportional[family] = _installed_spelling(family) is not None and not is_fixed(family)
+    return _proportional[family]
 
 
 def emoji_family(refresh=False):
@@ -207,9 +212,10 @@ def css_family(family):
 
 
 def mono_font(family, size):
-    """A ``QFont`` that is monospace even when ``family`` is missing."""
+    """A ``QFont`` for ``family``, which stays monospace when ``family`` is missing."""
     font = QFont(family, size)
     font.setFamilies(family_list(family))
-    font.setStyleHint(QFont.StyleHint.Monospace)
-    font.setFixedPitch(True)
+    if not is_proportional(family):  # The hints could make Qt pass over a proportional font the user chose
+        font.setStyleHint(QFont.StyleHint.Monospace)
+        font.setFixedPitch(True)
     return font

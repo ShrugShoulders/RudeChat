@@ -1,13 +1,15 @@
 import os
 import sys
 import unittest
+from unittest import mock
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 try:
-    from PyQt6.QtCore import QPoint
+    from PyQt6.QtCore import QPoint, Qt
+    from PyQt6.QtTest import QTest
     from PyQt6.QtGui import QTextCharFormat, QTextCursor
     from PyQt6.QtWidgets import QApplication
     from rudechat4.Components.rude_text_browser import RudeTextBrowser
@@ -79,6 +81,38 @@ class LinkHitTest(unittest.TestCase):
                 self.assertEqual(opened, expected)
         finally:
             rude_text_browser.webbrowser.open = original
+
+    def clicks(self, view):
+        seen = []
+        view.plainClicked.connect(lambda: seen.append(True))
+        return seen
+
+    def test_a_click_off_a_link_is_a_plain_click(self):
+        view = self.browser()
+        seen = self.clicks(view)
+        below = QPoint(view.viewport().width() // 2, view.viewport().height() - 10)
+        for point in (self.point_in(view, 1), below):
+            QTest.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, pos=point)
+        self.assertEqual(len(seen), 2)
+
+    def test_a_click_on_a_link_or_with_the_right_button_is_not(self):
+        view = self.browser()
+        seen = self.clicks(view)
+        with mock.patch("rudechat4.Components.rude_text_browser.webbrowser.open"):
+            QTest.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, pos=self.point_in(view, 8))
+        QTest.mouseClick(view.viewport(), Qt.MouseButton.RightButton, pos=self.point_in(view, 1))
+        self.assertEqual(seen, [])
+
+    def test_selecting_text_is_not_a_plain_click(self):
+        view = self.browser()
+        seen = self.clicks(view)
+        QTest.mousePress(view.viewport(), Qt.MouseButton.LeftButton, pos=self.point_in(view, 0))
+        cursor = view.textCursor()
+        cursor.setPosition(0)
+        cursor.setPosition(3, QTextCursor.MoveMode.KeepAnchor)
+        view.setTextCursor(cursor)  # What dragging does
+        QTest.mouseRelease(view.viewport(), Qt.MouseButton.LeftButton, pos=self.point_in(view, 3))
+        self.assertEqual(seen, [])
 
     @staticmethod
     def _cursor_at(view, position):

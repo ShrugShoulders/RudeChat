@@ -2,7 +2,7 @@
 """User list widget with a right-click menu of per-user actions."""
 import logging
 
-from PyQt6.QtCore import QPoint, Qt
+from PyQt6.QtCore import QEvent, QPoint, Qt
 from PyQt6.QtGui import QAction
 from PyQt6.QtWidgets import QListWidget, QMenu
 
@@ -16,7 +16,7 @@ class RudeUserListWidget(QListWidget):
         are used instead, so its menu acts on its own server. Mode prefixes (such as ``@`` or
         ``+``) shown in the list are stripped before an action is run on a nickname.
     """
-    MAX_NICK_CHARS = 16  # Widest the list grows, in characters of its own font. Longer names scroll sideways.
+    MAX_NICK_CHARS = 16  # Width of the list, in characters of its own font. Longer names scroll sideways.
 
     def __init__(self, parent=None, client=None, channel=None):
         """Enable the custom context menu and keep references to the GUI, client and channel."""
@@ -26,19 +26,32 @@ class RudeUserListWidget(QListWidget):
         self.gui = parent
         self.pinned_client = client
         self.pinned_channel = channel
+        self.width_followers = []  # Widgets in the same column, held at this list's width
         self.setTextElideMode(Qt.TextElideMode.ElideNone)  # Keep the whole nickname and scroll to reach the end of it
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.apply_width()
 
-    def max_list_width(self):
-        """Widest the list may be: MAX_NICK_CHARS characters plus the frame and a vertical scroll bar."""
+    def list_width(self):
+        """The width of the list: MAX_NICK_CHARS characters plus the frame and a vertical scroll bar."""
         text = self.fontMetrics().horizontalAdvance('n') * self.MAX_NICK_CHARS
         return text + 2 * self.frameWidth() + self.verticalScrollBar().sizeHint().width() + 8
 
-    def sizeHint(self):
-        """Fit the contents, but never wider than max_list_width, so one long nickname cannot widen the window."""
-        hint = super().sizeHint()
-        hint.setWidth(min(hint.width(), self.max_list_width()))
-        return hint
+    def apply_width(self):
+        """Hold the list, and the widgets that follow it, at one width whatever names are in it."""
+        width = self.list_width()
+        for widget in (self, *self.width_followers):
+            widget.setFixedWidth(width)
+
+    def follow_width(self, *widgets):
+        """Keep ``widgets`` as wide as this list, so their contents can't widen the column either."""
+        self.width_followers = list(widgets)
+        self.apply_width()
+
+    def changeEvent(self, event):
+        """A new font or style sheet changes how wide a character is."""
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange) and hasattr(self, 'width_followers'):
+            self.apply_width()
 
     @property
     def irc_client(self):

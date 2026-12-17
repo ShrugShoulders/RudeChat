@@ -16,7 +16,7 @@ from rudechat4.GUI.channel_expand import ChannelExp
 from rudechat4.Util import config_store
 from rudechat4.Util import shortcuts
 from rudechat4.Util.config_values import FONT_SIZE_RANGE
-from rudechat4.Util.fonts import BUNDLED_FAMILY, font_choices, monospace_problem
+from rudechat4.Util.fonts import font_choices, font_problem
 from rudechat4.Util.rude_logger import configure_logging
 
 class RudeConfigGui(QScrollArea):
@@ -418,10 +418,10 @@ class RudeConfigGui(QScrollArea):
                         value = entry.currentText()
                     case 'font':
                         value = entry.currentText()
-                        problem = monospace_problem(value)
+                        problem = font_problem(value)
                         if problem:
                             QMessageBox.warning(self, "Invalid Font",
-                                                f"'{label_text}': {problem}\n\nUse a monospace font, such as {BUNDLED_FAMILY}, which comes with RudeChat.\n\nNothing was saved.")
+                                                f"'{label_text}': {problem}\n\nNothing was saved.")
                             return False
                     case 'color':
                         value = entry.text().strip()

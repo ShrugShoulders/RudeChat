@@ -47,6 +47,6 @@
 - [ ] Secure DCC (`SSEND` and `SCHAT` over TLS)
 
 ## Interface
-- [ ] Clicking the chat window focuses the text entry box
+- [x] Clicking the chat window focuses the text entry box
 - [ ] Custom layouts and themes
-- [ ] Keep the side pane at a steady width, instead of resizing it to fit the longest nick of the focused channel
+- [x] Keep the side pane at a steady width, instead of resizing it to fit the longest nick of the focused channel

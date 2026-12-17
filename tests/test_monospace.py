@@ -1,4 +1,4 @@
-"""A monospace font is used on every system: the bundled Hack is loaded, a chosen font is checked, and every
+"""Fonts: the bundled Hack is loaded, any installed font the user chooses is used, a missing one is replaced, and every
 style sheet and text format ends in a monospace face."""
 import os
 import types
@@ -9,7 +9,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 try:
     from rudechat4.Util import config_store
-    from PyQt6.QtGui import QFont, QFontDatabase
+    from PyQt6.QtGui import QFont, QFontDatabase, QTextCharFormat
     from PyQt6.QtWidgets import QApplication, QTextEdit
     from rudechat4.Util import fonts
     from rudechat4.Util.rude_formatter import RudeFormatter, restyle_font, set_monospace_family
@@ -54,7 +54,7 @@ class Monospace(unittest.TestCase):
     def test_hack_loads_and_is_monospace(self):
         self.assertIn("Hack", self.loaded + list(QFontDatabase.families()))
         self.assertTrue(fonts.is_fixed("Hack"))
-        self.assertIsNone(fonts.monospace_problem("Hack"))
+        self.assertIsNone(fonts.font_problem("Hack"))
 
     def test_loading_twice_is_harmless(self):
         fonts.load_bundled_fonts()
@@ -73,22 +73,22 @@ class Monospace(unittest.TestCase):
         with mock.patch.object(fonts, "installed_families", lambda: listed), \
                 mock.patch.object(fonts, "is_fixed", lambda family: True):
             for typed in ("Hack", "hack", "Hack [SRC]"):
-                self.assertIsNone(fonts.monospace_problem(typed), typed)
+                self.assertIsNone(fonts.font_problem(typed), typed)
                 self.assertEqual(fonts.usable_family(typed), "Hack")
 
     def test_one_monospace_copy_of_a_font_is_enough(self):
         with mock.patch.object(fonts, "installed_families", lambda: ["Twin [a]", "Twin [b]"]), \
                 mock.patch.object(fonts.QFontDatabase, "isFixedPitch", lambda name: name == "Twin [b]"):
-            self.assertIsNone(fonts.monospace_problem("Twin"))
+            self.assertIsNone(fonts.font_problem("Twin"))
 
-    def test_the_picker_offers_monospace_fonts_and_greys_out_the_rest(self):
+    def test_the_picker_offers_every_font_monospace_first(self):
         from rudechat4.Components.rude_font_picker import RudeFontPicker
         picker = RudeFontPicker(None, (["Hack", "Menlo"], ["Fancy Sans"]), "Gone Font")
         self.assertEqual(picker.currentText(), "Hack")  # A saved font that isn't here shows what is drawn instead
         enabled = [picker.itemText(i) for i in range(picker.count())
                    if picker.itemText(i) and picker.model().item(i).isEnabled()]
-        self.assertEqual(enabled, ["Hack", "Menlo"])
-        self.assertGreaterEqual(picker.findText("Fancy Sans"), 0)
+        self.assertEqual(enabled, ["Hack", "Menlo", "Fancy Sans"])
+        self.assertEqual(RudeFontPicker(None, (["Hack"], ["Fancy Sans"]), "Hack").findText("Hack"), 0)
 
     def test_every_installed_font_is_listed_once(self):
         with mock.patch.object(fonts, "installed_families", lambda: ["Twin [a]", "Twin [b]", "Hack"]), \
@@ -97,25 +97,25 @@ class Monospace(unittest.TestCase):
             self.assertEqual(fonts.font_choices(), (["Hack", "Twin"], []))
 
     def test_a_missing_font_becomes_hack(self):
-        self.assertIn("not installed", fonts.monospace_problem("No Such Font Anywhere"))
+        self.assertIn("not installed", fonts.font_problem("No Such Font Anywhere"))
         self.assertEqual(fonts.usable_family("No Such Font Anywhere"), "Hack")
 
     def test_an_empty_name_becomes_hack(self):
         self.assertEqual(fonts.usable_family(""), "Hack")
-        self.assertIsNotNone(fonts.monospace_problem(""))
+        self.assertIsNotNone(fonts.font_problem(""))
 
-    def test_a_proportional_font_becomes_hack(self):
-        proportional = next((f for f in QFontDatabase.families() if not QFontDatabase.isFixedPitch(f)), None)
-        if proportional is None:
-            self.skipTest("this system has no proportional font")
-        self.assertIn("not a monospace", fonts.monospace_problem(proportional))
-        self.assertEqual(fonts.usable_family(proportional), "Hack")
-
-    def test_a_font_reported_as_proportional_is_refused(self):
+    def test_a_proportional_font_is_used_as_chosen(self):
         with mock.patch.object(fonts, "is_fixed", lambda family: family == "Hack"), \
                 mock.patch.object(fonts, "installed_families", lambda: ["Hack", "Fancy Sans"]):
-            self.assertIn("not a monospace", fonts.monospace_problem("fancy sans"))
-            self.assertEqual(fonts.usable_family("fancy sans"), "Hack")
+            self.assertIsNone(fonts.font_problem("fancy sans"))
+            self.assertEqual(fonts.usable_family("fancy sans"), "Fancy Sans")
+            font = fonts.mono_font("Fancy Sans", 12)
+            fmt = QTextCharFormat()
+            set_monospace_family(fmt, "Fancy Sans")
+        fonts._proportional.clear()
+        self.assertEqual(font.families()[0], "Fancy Sans")
+        self.assertFalse(font.fixedPitch())
+        self.assertFalse(fmt.fontFixedPitch())
 
     def test_without_hack_the_system_fixed_font_is_used(self):
         with mock.patch.object(fonts, "installed_families", lambda: ["Something"]), \

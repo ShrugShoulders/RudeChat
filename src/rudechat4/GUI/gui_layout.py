@@ -70,6 +70,7 @@ class LayoutMixin:
         QTimer.singleShot(0, self.bind_return_key)
 
         self.gridLayout.addWidget(self.text_field, 4, 1, 1, 1)
+        self.chat_box.plainClicked.connect(lambda: self.text_field.setFocus())
         self.format_bar = RudeFormatBar(self.text_field, self)
         self.gridLayout.addWidget(self.format_bar, 5, 1, 1, 1)
 
@@ -111,6 +112,8 @@ class LayoutMixin:
         self.gridLayout.addWidget(self.channel_selector_list, 3, 2, 1, 1)
         self.gridLayout.setRowStretch(1, 1)
         self.gridLayout.setRowStretch(3, 1)
+        # The side pane keeps one width: a long nickname, channel or server name doesn't move the chat
+        self.user_selector_list.follow_width(self.channel_selector_list, self.server_selector_box)
 
         self.create_tray_icon()
         self.set_shortcuts()

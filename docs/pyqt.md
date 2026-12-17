@@ -43,7 +43,7 @@ Rows 1 and 3 have stretch 1, so the chat area and the two lists share the spare 
 
 | Class | Base | File | Notes |
 | --- | --- | --- | --- |
-| `RudeTextBrowser` | `QTextBrowser` | `Components/rude_text_browser.py` | Turns off `setOpenLinks` and opens links with `webbrowser.open` on left click |
+| `RudeTextBrowser` | `QTextBrowser` | `Components/rude_text_browser.py` | Turns off `setOpenLinks` and opens links with `webbrowser.open` on left click. Emits `plainClicked` for a left click that is off any link and selects nothing |
 | `RudeMessageEntry` | `QPlainTextEdit` locked to one line | `Components/rude_message_entry.py` | Spell check, formatting shortcuts, a Colors and Formatting context menu, a live preview of the codes (`RudeFormatPreview`), a colour picker popup (`RudeColorPicker`) and an optional button row (`RudeFormatBar`, which attaches itself as `entry.format_bar`). Its `cursorPosition`, `setCursorPosition` and `selectionStart` use Python string indices, and convert to Qt's UTF-16 positions at each cursor call, so emoji earlier in the line don't shift edits |
 | `RudeUserListWidget` | `QListWidget` | `Components/rude_user_list_widget.py` | Context menu: DM, whois, ignore, unignore, kick, and user data in the main window. A pop-out passes its own client and channel, so its menu acts on its own server. |
 | `RudeChannelListWidget` | `QListWidget` | `Components/rude_channel_list_widget.py` | Context menu: leave or close, pop out |
@@ -58,7 +58,7 @@ The list widgets all take the `RudeGui` as `parent`, store it as `self.gui`, and
 
 Where the code uses Qt signals:
 
-- **Widget signals:** `itemClicked` on the channel list calls `on_channel_click`, which also moves the keyboard focus to the message box (as does switching with the channel shortcuts). `currentIndexChanged` on the server combo box calls `on_server_change`. `returnPressed` on the input box starts the async handler (see below). `triggered` on menu and tray `QAction`s calls GUI methods.
+- **Widget signals:** `itemClicked` on the channel list calls `on_channel_click`, which also moves the keyboard focus to the message box (as does switching with the channel shortcuts). A `plainClicked` from the chat view does the same, in the main window and in pop-outs. `currentIndexChanged` on the server combo box calls `on_server_change`. `returnPressed` on the input box starts the async handler (see below). `triggered` on menu and tray `QAction`s calls GUI methods.
 - **Custom signals:** `BatchDecoderWorkerSignals` in `GUI/gui_display.py` defines `decoded = pyqtSignal(list, int)` (decoded runs and the display generation) and `finished = pyqtSignal()`. They are on a separate `QObject` because a `QRunnable` can't carry signals itself.
 - **Auto-connect:** `RudePopout.setupUi` calls `QMetaObject.connectSlotsByName(Form)`, the standard Designer call that connects slots named `on_<objectName>_<signal>`. I didn't check whether any slot in the pop-out relies on it.
 

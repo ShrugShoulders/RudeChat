@@ -102,7 +102,7 @@ class SaveConfig(unittest.TestCase):
         editor.save_config()
         self.assertEqual(mode(config_store.settings_path()), 0o600)
 
-    def test_a_proportional_or_missing_font_is_refused_and_nothing_is_saved(self):
+    def test_a_missing_font_is_refused_and_nothing_is_saved(self):
         editor = self.editor(config_store.APP)
         before = self.contents()
         for family in ("No Such Font Anywhere", ""):
@@ -114,7 +114,7 @@ class SaveConfig(unittest.TestCase):
                 self.assertEqual(self.contents(), before)
                 self.assertEqual(self.saved, [])
         self.assertEqual(len(self.warnings), 2)
-        self.assertIn("monospace", self.warnings[0])
+        self.assertIn("not installed", self.warnings[0])
 
     def test_the_bundled_font_is_accepted(self):
         editor = self.editor(config_store.APP)

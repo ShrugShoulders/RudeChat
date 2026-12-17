@@ -92,7 +92,7 @@ Dialogs and secondary windows.
 | `dcc.py` | DCC without sockets: `parse_offer` reads an offer, `safe_filename` and `address_problem` decide what is acceptable, and `DccSettings` reads the `[DCC]` section. See [dcc.md](dcc.md). | 0 / 14 |
 | `format_codes.py` | Colour and format codes without Qt: wrap, insert, strip, `scan` (what a line of codes looks like, for the preview) and `shorthand_to_codes`. | 
 | `emoji_filter.py` | Smileys and `:alias:` names to emoji (`convert`) and `suggest` for the name being typed. | 
-| `fonts.py` | Loads the bundled Hack font, checks that a chosen font is installed and monospace (`usable_family`, `monospace_problem`), and builds the font lists (`css_family`, `family_list`, `mono_font`) that end in a monospace face. |
+| `fonts.py` | Loads the bundled Hack font, checks that a chosen font is installed (`usable_family`, `font_problem`), and builds the font lists (`css_family`, `family_list`, `mono_font`) that end in a monospace face. |
 | `send_limiter.py` | `SendLimiter`, a token bucket that paces the lines the user types (burst 4, then one a second), with cancel and a slowdown after a `263` reply. | 0 / 1 |
 | `background.py` | `spawn` starts a coroutine as a task, keeps it until it ends and logs any exception it raises, so fire-and-forget work cannot fail silently. | 0 / 1 |
 | `upload_check.py` | The text of the upload confirmation (`upload_question`) and `looks_secret`, which flags file names that usually hold keys or passwords. | 0 / 3 |

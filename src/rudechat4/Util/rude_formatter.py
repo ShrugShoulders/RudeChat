@@ -13,7 +13,7 @@ from typing import List, Tuple
 
 from PyQt6.QtGui import QColor, QFont, QTextCharFormat, QTextCursor
 
-from rudechat4.Util.fonts import family_list
+from rudechat4.Util.fonts import family_list, is_proportional
 from rudechat4.global_variables import ANSI_256_COLOR_MAP, ANSI_TO_IRC_MAP
 
 IRC_COLORS = {
@@ -58,12 +58,13 @@ _NEUTRALISE = {**_LINE_BREAKERS, **_BIDI_CONTROLS}
 
 
 def set_monospace_family(fmt, family):
-    """Set ``family`` on a text format, followed by the monospace fallbacks, and mark the face fixed-width, so a
-    missing font gives another monospace face and never a proportional one."""
+    """Set ``family`` on a text format, followed by the monospace fallbacks. Unless ``family`` is a proportional
+    font, mark the face fixed-width, so a missing font gives another monospace face."""
     fmt.setFontFamily(family)
     fmt.setFontFamilies(family_list(family))
-    fmt.setFontFixedPitch(True)
-    fmt.setFontStyleHint(QFont.StyleHint.Monospace)
+    proportional = is_proportional(family)  # Always set both, so restyling undoes an earlier font's hints
+    fmt.setFontFixedPitch(not proportional)
+    fmt.setFontStyleHint(QFont.StyleHint.AnyStyle if proportional else QFont.StyleHint.Monospace)
 
 
 def restyle_font(edit, family, size):

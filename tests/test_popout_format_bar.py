@@ -61,6 +61,12 @@ class PopoutFormatBar(unittest.TestCase):
         self.press(ui, Qt.Key.Key_F)
         self.assertFalse(ui.format_bar.isVisible())
 
+    def test_a_click_in_the_chat_puts_the_cursor_in_the_entry_box(self):
+        gui, ui = self.popout()
+        ui.display_text.setFocus()
+        QTest.mouseClick(ui.display_text.viewport(), Qt.MouseButton.LeftButton)
+        self.assertTrue(ui.input.hasFocus())
+
     def test_a_changed_shortcut_reaches_an_open_pop_out(self):
         gui, ui = self.popout()
         owner = types.SimpleNamespace(text_field=mock.MagicMock(), pop_out_windows={"a": (None, ui)},

@@ -5,14 +5,9 @@ from PyQt6.QtWidgets import QComboBox
 
 from rudechat4.Util.fonts import usable_family
 
-OTHERS_HEADING = "Not monospace, so can't be used:"
-
 
 class RudeFontPicker(QComboBox):
-    """Every installed font: the monospace ones to choose from, then the rest greyed out.
-
-        Chat art and columns need a monospace font, so the others are listed only to show they were found.
-    """
+    """Every installed font: the monospace ones, which keep chat art and columns lined up, then the rest."""
 
     def __init__(self, parent, choices, current):
         """``choices`` is ``(monospace, others)`` from ``font_choices``. A saved font that isn't usable here shows
@@ -22,11 +17,9 @@ class RudeFontPicker(QComboBox):
         self.addItems(monospace)
         if others:
             self.insertSeparator(self.count())
-            for name in (OTHERS_HEADING, *others):
-                self.addItem(name)
-                self.model().item(self.count() - 1).setEnabled(False)
+            self.addItems(others)
         shown = usable_family(current)
-        if shown not in monospace:
+        if shown not in (*monospace, *others):
             self.insertItem(0, shown)
         self.setCurrentText(shown)
         self.setMaxVisibleItems(20)

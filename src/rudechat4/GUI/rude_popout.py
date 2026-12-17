@@ -110,6 +110,7 @@ class RudePopout(QObject):
         self.input.setSizePolicy(sizePolicy)
         self.input.setObjectName("input_field")
         self.text_input.addWidget(self.input)
+        self.display_text.plainClicked.connect(lambda: self.input.setFocus())
         self.format_bar = RudeFormatBar(self.input, Form)
         self.input.set_preview_enabled(self.parentGui.format_preview_enabled)
         self.input.set_emoji_suggestions(self.parentGui.emoji_autocomplete_enabled)
