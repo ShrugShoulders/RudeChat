@@ -9,7 +9,7 @@ RudeChat uses PyQt6. Each module imports the Qt classes it uses from `PyQt6.QtWi
 ```
 QApplication                      __main__.py
 └─ Window (QMainWindow)           __main__.py: menu bar, close handling
-   └─ RudeGui (QWidget)           rude_gui.py: central widget, QGridLayout
+   └─ RudeGui (QWidget)           rude_gui.py and GUI/gui_*.py: central widget, QGridLayout
       ├─ topic_label              RudeTopicLabel (QLabel)
       ├─ chat_box                 RudeTextBrowser
       ├─ id_label                 QLabel ("Nickname | #Channel")
@@ -60,7 +60,7 @@ The list widgets all take the `RudeGui` as `parent`, store it as `self.gui`, and
 Where the code uses Qt signals:
 
 - **Widget signals:** `itemClicked` on the channel list calls `on_channel_click`, which also moves the keyboard focus to the message box (as does switching with the channel shortcuts). `currentIndexChanged` on the server combo box calls `on_server_change`. `returnPressed` on the input box starts the async handler (see below). `triggered` on menu and tray `QAction`s calls GUI methods.
-- **Custom signals:** `BatchDecoderWorkerSignals` in `rude_gui.py` defines `decoded = pyqtSignal(list, int)` (decoded runs and the display generation) and `finished = pyqtSignal()`. They are on a separate `QObject` because a `QRunnable` can't carry signals itself.
+- **Custom signals:** `BatchDecoderWorkerSignals` in `GUI/gui_display.py` defines `decoded = pyqtSignal(list, int)` (decoded runs and the display generation) and `finished = pyqtSignal()`. They are on a separate `QObject` because a `QRunnable` can't carry signals itself.
 - **Auto-connect:** `RudePopout.setupUi` calls `QMetaObject.connectSlotsByName(Form)`, the standard Designer call that connects slots named `on_<objectName>_<signal>`. I didn't check whether any slot in the pop-out relies on it.
 
 ## Threads

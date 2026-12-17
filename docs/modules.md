@@ -7,7 +7,19 @@ Paths are relative to `src/rudechat4`. "Docstrings" shows how many classes and f
 | Module | Purpose | Docstrings |
 | --- | --- | --- |
 | `__main__.py` | Entry point. Defines `Window` (menu bar, close handling) and `__main__()` (startup, Qt and asyncio bridge). Installed as the `rudechat` command. | 3 / 9 |
-| `rude_gui.py` | `RudeGui`, the main widget, plus `BatchDecoderWorker`. Builds the layout, loads GUI config, owns the clients dict, handles input, tray icon and nickname colours. | 11 / 104 |
+| `rude_gui.py` | `RudeGui`, the main widget. Sets up the window; its methods are in the `GUI/gui_*.py` mixins. | 0 / 1 |
+| `GUI/gui_display.py` | The chat view. Lines are decoded off the GUI thread and then appended here. | |
+| `GUI/gui_entry.py` | The message box: sending, recalling earlier lines and uploads. | |
+| `GUI/gui_layout.py` | Building the main window: its size, widgets and keyboard shortcuts. | |
+| `GUI/gui_navigation.py` | Choosing the server and channel that are shown. | |
+| `GUI/gui_nick_colors.py` | Nickname colours and the file that keeps them. | |
+| `GUI/gui_servers.py` | Loading the server files, and starting and finding their clients. | |
+| `GUI/gui_settings.py` | Reading gui_config.ini and applying changes to the running window. | |
+| `GUI/gui_shutdown.py` | Leaving the servers and closing down. | |
+| `GUI/gui_theme.py` | Colours and fonts for the main window and the windows it opens. | |
+| `GUI/gui_tray.py` | The system tray icon and desktop notifications. | |
+| `GUI/gui_users.py` | The user list, the labels around it and who is away. | |
+| `GUI/gui_windows.py` | The other windows: pop-outs, DCC, settings, colours, channel list and user info. | |
 | `rude_client.py` | `RudeChatClient`, one IRC connection, put together from the mixins in `Client/client_*.py`. See [architecture.md](architecture.md#the-irc-client). | 52 / 209 |
 | `global_variables.py` | `G_SOURCE_DIR`, `G_CONFIG_DIR`, IRC format and colour tables, ANSI to IRC colour maps. | none (constants) |
 
@@ -103,4 +115,4 @@ Dialogs and secondary windows.
 
 ## Documentation priority
 
-Suggested order for adding inline docs: `Util/`, `Client/`, `Components/`, `GUI/`, then `rude_gui.py` and `rude_popout.py`. These two are large, so work through them in sections (connection, receive loop, commands, display).
+Suggested order for adding inline docs: `Util/`, `Client/`, `Components/`, `GUI/` (which now holds what was `rude_gui.py`). `rude_popout.py` is large, so work through them in sections (connection, receive loop, commands, display).

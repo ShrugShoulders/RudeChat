@@ -17,6 +17,7 @@ from rudechat4.Util.atomic_write import write_text_atomically_sync
 
 try:
     from rudechat4 import rude_gui
+    from rudechat4.GUI import gui_settings
     from rudechat4.GUI.rude_colours import RudeColours
 except ImportError as e:  # A GUI dependency is missing.
     rude_gui = RudeColours = None
@@ -107,7 +108,7 @@ class GuiConfigFile(Folder):
         gui = types.SimpleNamespace()
         if text is not None:
             self.write("gui_config.ini", text)
-        with mock.patch.object(rude_gui, "G_CONFIG_DIR", self.dir.name):
+        with mock.patch.object(gui_settings, "G_CONFIG_DIR", self.dir.name):
             rude_gui.RudeGui.read_config(gui)
         return gui
 
@@ -137,7 +138,7 @@ class GuiConfigFile(Folder):
     def test_a_file_that_is_not_text_gives_the_defaults(self):
         self.write("gui_config.ini", b"\xff\xfe\x00[Entry]\n", binary=True)
         gui = types.SimpleNamespace()
-        with mock.patch.object(rude_gui, "G_CONFIG_DIR", self.dir.name):
+        with mock.patch.object(gui_settings, "G_CONFIG_DIR", self.dir.name):
             rude_gui.RudeGui.read_config(gui)
         self.assertTrue(gui.spellcheck_enabled)
 

@@ -105,7 +105,7 @@ Step-by-step setup is in [SASL setup](#sasl-setup), [NickServ setup](#nickserv-s
 
 ## `gui_config.ini` keys
 
-`RudeGui.read_config` (`rude_gui.py` lines 259 to 327) reads the file. If the file, a section or a key is missing, the default in the code is used. The sections are `[Chat]`, `[Entry]`, `[Lists]` and `[Utility]`. The README documents `[GUI]` and `[WIDGETS]` instead. See [Mismatches with the README](#mismatches-with-the-readme).
+`RudeGui.read_config` (in [`GUI/gui_settings.py`](../src/rudechat4/GUI/gui_settings.py)) reads the file. If the file, a section or a key is missing, the default in the code is used. The sections are `[Chat]`, `[Entry]`, `[Lists]` and `[Utility]`. The README documents `[GUI]` and `[WIDGETS]` instead. See [Mismatches with the README](#mismatches-with-the-readme).
 
 Colour values go to Qt style sheets and `QColor`, so any CSS-style name or `#rrggbb` value works. Font sizes go into style sheets as pixels.
 
@@ -119,28 +119,28 @@ Values are checked when the file is read (`checked_color` and `checked_font_size
 
 | Key | Type | Default | What it does | Read at |
 | --- | --- | --- | --- | --- |
-| `window_bg` | colour | `#1b1e20` | Main window, labels and topic bar background. Also the default background in the text decoder. | `rude_gui.py:266`, used at `:505` and others |
-| `window_fg` | colour | `#C0FFEE` | Text colour for the same widgets. Also the colour given to nicknames when nickname colours are off. | `rude_gui.py:267` |
-| `window_font_family` | string | `Hack` | Font for the topic bar. | `rude_gui.py:268`, used at `:506` |
-| `window_font_size` | int | `12` | Font size (px) for the topic bar. | `rude_gui.py:269`, used at `:507` |
-| `chat_bg` | colour | `#1b1e20` | Chat view background. | `rude_gui.py:270`, used at `:518` |
-| `chat_fg` | colour | `#C0FFEE` | Default chat text colour. | `rude_gui.py:271`, used at `:517` |
-| `chat_font_family` | string | `Hack` | Chat view font. Also used by pop-out windows and by the text decoder. | `rude_gui.py:272`, `GUI/rude_popout.py:345` |
-| `chat_font_size` | int | `12` | Chat view font size. Used as pixels in the style sheet and as points in the decoder. | `rude_gui.py:273`, `:1787` |
+| `window_bg` | colour | `#1b1e20` | Main window, labels and topic bar background. Also the default background in the text decoder. | `read_config`, used in `set_gui_theme` |
+| `window_fg` | colour | `#C0FFEE` | Text colour for the same widgets. Also the colour given to nicknames when nickname colours are off. | `read_config`, used in `load_nickname_colors`, `set_gui_theme` |
+| `window_font_family` | string | `Hack` | Font for the topic bar. | `read_config`, used in `set_gui_theme` |
+| `window_font_size` | int | `12` | Font size (px) for the topic bar. | `read_config`, used in `set_gui_theme` |
+| `chat_bg` | colour | `#1b1e20` | Chat view background. | `read_config`, used in `set_gui_theme` |
+| `chat_fg` | colour | `#C0FFEE` | Default chat text colour. | `read_config`, used in `set_gui_theme` |
+| `chat_font_family` | string | `Hack` | Chat view font. Also used by pop-out windows and by the text decoder. | `read_config`, used in `apply_font_change`, `set_gui_theme``GUI/rude_popout.py` |
+| `chat_font_size` | int | `12` | Chat view font size. Used as pixels in the style sheet and as points in the decoder. | `read_config`, used in `apply_font_change`, `set_gui_theme` |
 
 ### `[Entry]`
 
 | Key | Type | Default | What it does | Read at |
 | --- | --- | --- | --- | --- |
-| `entry_bg` | colour | `#1b1e20` | Input box background. | `rude_gui.py:274` |
-| `entry_fg` | colour | `#C0FFEE` | Input box text. | `rude_gui.py:275` |
-| `entry_selected_bg` | colour | `#C0FFEE` | Selection highlight in the input box. | `rude_gui.py:276` |
-| `entry_font_family` | string | `Hack` | Input box font. | `rude_gui.py:277` |
-| `entry_font_size` | int | `12` | Input box font size. | `rude_gui.py:278` |
-| `format_bar` | bool | `false` | Show the row of buttons under the input box (bold, italic, underline, strike-through, inverse, colour, last colour, clear). Applies to pop-outs too. The **Colors > Show Formatting Buttons** menu item and the `toggle_format_bar` shortcut change it and save the new value here. | `rude_gui.py` `read_config` |
-| `format_preview` | bool | `true` | Show colours and formats in the input box as you type. The codes are dimmed and the text they affect is drawn as it will look in chat. Only the display changes. | `rude_gui.py` `read_config` |
-| `emoji_autocomplete` | bool | `true` | While you type `:smi` at the start of a word, list matching emoji names under the cursor. Tab takes the highlighted one; the arrow keys then Enter pick another; Esc closes the list; a plain Enter still sends. The emoji itself is inserted, so it works whatever the server's emoji settings. | `rude_gui.py` `read_config` |
-| `format_shorthand` | bool | `false` | Turn `*bold*`, `_italic_`, `__underline__` and `~~strike~~` into formatting when a line is sent. | `rude_gui.py` `read_config` |
+| `entry_bg` | colour | `#1b1e20` | Input box background. | `read_config`, used in `apply_format_settings`, `set_gui_theme` |
+| `entry_fg` | colour | `#C0FFEE` | Input box text. | `read_config`, used in `apply_format_settings`, `set_gui_theme` |
+| `entry_selected_bg` | colour | `#C0FFEE` | Selection highlight in the input box. | `read_config`, used in `set_gui_theme` |
+| `entry_font_family` | string | `Hack` | Input box font. | `read_config`, used in `set_gui_theme` |
+| `entry_font_size` | int | `12` | Input box font size. | `read_config`, used in `set_gui_theme` |
+| `format_bar` | bool | `false` | Show the row of buttons under the input box (bold, italic, underline, strike-through, inverse, colour, last colour, clear). Applies to pop-outs too. The **Colors > Show Formatting Buttons** menu item and the `toggle_format_bar` shortcut change it and save the new value here. | `read_config`, used in `apply_format_settings` |
+| `format_preview` | bool | `true` | Show colours and formats in the input box as you type. The codes are dimmed and the text they affect is drawn as it will look in chat. Only the display changes. | `read_config`, used in `apply_format_settings` |
+| `emoji_autocomplete` | bool | `true` | While you type `:smi` at the start of a word, list matching emoji names under the cursor. Tab takes the highlighted one; the arrow keys then Enter pick another; Esc closes the list; a plain Enter still sends. The emoji itself is inserted, so it works whatever the server's emoji settings. | `read_config`, used in `apply_format_settings` |
+| `format_shorthand` | bool | `false` | Turn `*bold*`, `_italic_`, `__underline__` and `~~strike~~` into formatting when a line is sent. | `read_config`, used in `on_enter_key` |
 
 **Formatting the text you type.** Select text and press a button or shortcut and the selection is wrapped in the code. With nothing selected the code goes at the cursor and applies to what you type next. `Ctrl+K` (or the Colour button) opens a grid of the 99 colours with a Text/Background switch and your last eight picks. `Ctrl+Shift+K` repeats the last colour. Clear removes the codes from the selection, or the whole line. Every change is one undo step.
 
@@ -150,15 +150,15 @@ Values are checked when the file is read (`checked_color` and `checked_font_size
 
 | Key | Type | Default | What it does | Read at |
 | --- | --- | --- | --- | --- |
-| `list_bg` | colour | `#1b1e20` | Background of the user and channel lists. Also the background for server entries that aren't highlighted. | `rude_gui.py:279` |
-| `list_font_family` | string | `Hack` | Font for the lists. | `rude_gui.py:282` |
-| `list_font_size` | int | `12` | Font size for the lists. | `rude_gui.py:283` |
-| `list_user_fg` | colour | `#C0FFEE` | User list text. | `rude_gui.py:287` |
-| `list_user_away_fg` | colour | `#4c6c3b` | Text colour for users who are away. | `rude_gui.py:288` |
-| `list_channel_fg` | colour | `#C0FFEE` | Channel list text. | `rude_gui.py:281` |
-| `list_channel_needwho_fg` | colour | `#a4a4a4` | Text colour for channels still waiting for their WHO reply. | `rude_gui.py:286` |
-| `list_channel_current_bg` | colour | `blue` | Selection colour in the channel list, and the server-box highlight for the selected server. | `rude_gui.py:284`, used at `:591`, `:1357` |
-| `list_channel_select_bg` | colour | `blue` | Background set on a channel item when you click it. Not in the shipped `gui_config.ini` and not in the editor's label map, so it only works if you add it by hand. | `rude_gui.py:285`, used at `:2106` |
+| `list_bg` | colour | `#1b1e20` | Background of the user and channel lists. Also the background for server entries that aren't highlighted. | `read_config`, used in `on_server_change`, `on_channel_click` |
+| `list_font_family` | string | `Hack` | Font for the lists. | `read_config`, used in `set_gui_theme` |
+| `list_font_size` | int | `12` | Font size for the lists. | `read_config`, used in `set_gui_theme` |
+| `list_user_fg` | colour | `#C0FFEE` | User list text. | `read_config`, used in `set_gui_theme`, `highlight_away_users` |
+| `list_user_away_fg` | colour | `#4c6c3b` | Text colour for users who are away. | `read_config`, used in `highlight_away_users` |
+| `list_channel_fg` | colour | `#C0FFEE` | Channel list text. | `read_config`, used in `set_gui_theme`, `highlight_who_channels` |
+| `list_channel_needwho_fg` | colour | `#a4a4a4` | Text colour for channels still waiting for their WHO reply. | `read_config`, used in `highlight_who_channels` |
+| `list_channel_current_bg` | colour | `blue` | Selection colour in the channel list, and the server-box highlight for the selected server. | `read_config`, used in `on_server_change`, `on_channel_click`, `set_gui_theme` |
+| `list_channel_select_bg` | colour | `blue` | Background set on a channel item when you click it. Not in the shipped `gui_config.ini` and not in the editor's label map, so it only works if you add it by hand. | `read_config`, used in `the_force_click` |
 | `list_server_fg` | colour | `#C0FFEE` | Text colour for server entries when they're highlighted. | `read_config`
 
 ### `[Utility]`
@@ -167,11 +167,11 @@ Values are checked when the file is read (`checked_color` and `checked_font_size
 | --- | --- | --- | --- | --- |
 | `main_nickname_color` | colour | `#39ff14` | Colour of your own nickname when nickname colouring is on. It always wins over a colour saved for your nick in `nickname_colours.json`, and a change applies to new lines as soon as you apply the settings. Lines already in the history keep the colour they were written with. | `read_config`
 | `generate_nickname_colors` | bool | `True` | `True`: give each new nickname a random colour. `False`: every nickname uses `window_fg`. See [text-formatting.md](text-formatting.md#nickname-colouring). | `read_config`
-| `minimize_to_tray` | bool | `True` | Close button hides the window to the tray instead of quitting. With no tray available it minimises the window instead. Cmd+Q, Dock Quit and logging off still quit. | `rude_gui.py:291`, `__main__.py:72` |
-| `turn_logging_on` | bool | `False` | GUI debug logging. Stored as `RudeGui.log_on`. Also lets DEBUG lines into `RudeChat4.log`. | `rude_gui.py:292` |
-| `tab_complete_terminator` | string | `:` | Text added after a nickname that you tab-complete at the start of a line. | `rude_gui.py:293`, used at `:121` |
-| `scrollbar_bg` | colour | `#2a2e32` | Scrollbar background and handle. | `rude_gui.py:294`, `GUI/list_window.py:59` |
-| `url_color` | colour | `#3d85c6` | Colour of detected links. | `rude_gui.py:295`, used at `:1864` |
+| `minimize_to_tray` | bool | `True` | Close button hides the window to the tray instead of quitting. With no tray available it minimises the window instead. Cmd+Q, Dock Quit and logging off still quit. | `read_config`, used in `send_to_tray``__main__.py` |
+| `turn_logging_on` | bool | `False` | GUI debug logging. Stored as `RudeGui.log_on`. Also lets DEBUG lines into `RudeChat4.log`. | `read_config`, used in `the_force_click` |
+| `tab_complete_terminator` | string | `:` | Text added after a nickname that you tab-complete at the start of a line. | `read_config`, used in `init_layout` |
+| `scrollbar_bg` | colour | `#2a2e32` | Scrollbar background and handle. | `read_config`, used in `set_gui_theme``GUI/list_window.py` |
+| `url_color` | colour | `#3d85c6` | Colour of detected links. | `read_config`, used in `set_gui_theme` |
 
 ### `[Shortcuts]`
 

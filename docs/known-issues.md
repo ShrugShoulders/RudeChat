@@ -1,6 +1,6 @@
 # Known issues
 
-Problems and oddities found by reading `src/rudechat4` at commit `70e2a2d` on the `RudeChat4.2` branch, plus the uncommitted edits to the GUI config reader (`rude_gui.py` and `Util/config_values.py`). A second read of the whole package at commit `629c99d` added the rows in the security table and the sections "Crashes and lost data", "Protocol handling" and "GUI and formatting". The client has since been split into `Client/client_*.py`, so rows about it name the function and carry no line number. Each item names the place in the code, what is wrong, and the likely effect. For how the pieces fit together, see [architecture.md](architecture.md) and [state-and-persistence.md](state-and-persistence.md). Terms are in [glossary.md](glossary.md).
+Problems and oddities found by reading `src/rudechat4` at commit `70e2a2d` on the `RudeChat4.2` branch, plus the uncommitted edits to the GUI config reader (`rude_gui.py` at the time, now `GUI/gui_settings.py`, and `Util/config_values.py`). A second read of the whole package at commit `629c99d` added the rows in the security table and the sections "Crashes and lost data", "Protocol handling" and "GUI and formatting". The client has since been split into `Client/client_*.py`, so rows about it name the function and carry no line number. Each item names the place in the code, what is wrong, and the likely effect. For how the pieces fit together, see [architecture.md](architecture.md) and [state-and-persistence.md](state-and-persistence.md). Terms are in [glossary.md](glossary.md).
 
 ## How to read this page
 
@@ -35,7 +35,7 @@ Links open the file, and some open the line. Line numbers match the commit above
 
 | Status | Where | What is wrong | Likely impact |
 | --- | --- | --- | --- |
-| confirmed | [`notify_user_if_mentioned`](../src/rudechat4/Client/client_messages.py) | `self.mentions` is cleared only by `/mentions clear`. `notify_user_if_mentioned` doesn't skip ZNC playback, so replayed old mentions also beep, highlight and call `auto_attach`. | Unbounded growth on busy channels, and noise after a ZNC reconnect. |
+| accepted | [`notify_user_if_mentioned`](../src/rudechat4/Client/client_messages.py) | `self.mentions` is cleared only by `/mentions clear`. `notify_user_if_mentioned` doesn't skip ZNC playback, so replayed old mentions also beep, highlight and call `auto_attach`. | Unbounded growth on busy channels, and noise after a ZNC reconnect. |
 | accepted | [`dm_name`](../src/rudechat4/Client/client_channels.py) | `dm_name` keeps the capitalisation of the tab that was opened first, so a DM opened as `nickserv` shows the other user's lines as `nickserv`, not `NickServ`. | Cosmetic. Taking the server's capitalisation means renaming the tab on the first reply, which moves the history and splits the log file. Left as is. |
 
 ## State and display
@@ -59,7 +59,7 @@ Sound playback runs in a `threading.Thread` and calls `subprocess.run`, plus `os
 
 | Status | Where | What is wrong | Likely impact |
 | --- | --- | --- | --- |
-| confirmed | [Components/rude_server_list_widget.py:6](../src/rudechat4/Components/rude_server_list_widget.py#L6), [rude_gui.py](../src/rudechat4/rude_gui.py#L296) | `RudeServerListWidget` is imported ([import](../src/rudechat4/rude_gui.py#L22)) but never created. The call sites are commented out, and the server picker is a `QComboBox` (`server_selector_box`). More commented-out styling for it is at [453](../src/rudechat4/rude_gui.py#L453) and [521](../src/rudechat4/rude_gui.py#L521). | Dead widget and dead comments. |
+| confirmed | [Components/rude_server_list_widget.py:6](../src/rudechat4/Components/rude_server_list_widget.py#L6), [gui_layout.py](../src/rudechat4/GUI/gui_layout.py) | `RudeServerListWidget` is imported ([import](../src/rudechat4/GUI/gui_layout.py)) but never created. The call sites are commented out, and the server picker is a `QComboBox` (`server_selector_box`). More commented-out styling for it is in [`set_gui_theme`](../src/rudechat4/GUI/gui_theme.py). | Dead widget and dead comments. |
 
 ## Smaller defects
 

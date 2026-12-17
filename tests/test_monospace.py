@@ -208,12 +208,13 @@ class InTheWindows(unittest.TestCase):
     def test_read_config_replaces_a_bad_font_with_hack(self):
         import tempfile
         from rudechat4 import rude_gui
+        from rudechat4.GUI import gui_settings
         with tempfile.TemporaryDirectory() as folder:
             with open(os.path.join(folder, "gui_config.ini"), "w", encoding="utf-8") as handle:
                 handle.write("[Chat]\nchat_font_family = No Such Font Anywhere\nwindow_font_family = hack\n"
                              "[Lists]\nlist_font_family =\n")
             gui = types.SimpleNamespace()
-            with mock.patch.object(rude_gui, "G_CONFIG_DIR", folder):
+            with mock.patch.object(gui_settings, "G_CONFIG_DIR", folder):
                 rude_gui.RudeGui.read_config(gui)
         self.assertEqual(gui.chat_font_family, "Hack")
         self.assertEqual(gui.window_font_family, "Hack")

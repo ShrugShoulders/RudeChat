@@ -35,4 +35,7 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
           PYTHONPATH: src
-        run: python -m unittest discover -s tests
+          # Qt's own warnings about the offscreen display would bury the results.
+          QT_LOGGING_RULES: '*.debug=false;default.warning=false;qt.qpa.fonts.warning=false'
+        # -b prints a test's output only when that test fails.
+        run: python -m unittest discover -b -s tests

@@ -2,7 +2,7 @@
 
 This page follows one chat line from the keyboard to the socket, and one line from the socket to the chat view. For protocol details (registration, numerics, CTCP) see [irc-protocol.md](irc-protocol.md). For the widgets and thread pool, see [pyqt.md](pyqt.md). For the Qt and asyncio bridge, see [architecture.md](architecture.md).
 
-Files and methods named here live in [`rude_gui.py`](../src/rudechat4/rude_gui.py) and [`rude_client.py`](../src/rudechat4/rude_client.py) unless noted. Everything runs on the main thread except text decoding, which runs in Qt's global thread pool.
+Files and methods named here live in `RudeGui` ([`rude_gui.py`](../src/rudechat4/rude_gui.py) and the `GUI/gui_*.py` files) and [`rude_client.py`](../src/rudechat4/rude_client.py) unless noted. Everything runs on the main thread except text decoding, which runs in Qt's global thread pool.
 
 ## Overview
 
@@ -51,9 +51,9 @@ When the server has acknowledged `echo-message` (see [capabilities](irc-protocol
 
 ### 1. Input box to `on_enter_key`
 
-`RudeGui.__init__` schedules `bind_return_key` with `QTimer.singleShot(0, ...)` ([line 358](../src/rudechat4/rude_gui.py#L358)). That method ([line 626](../src/rudechat4/rude_gui.py#L626)) connects `text_field.returnPressed` to a lambda that calls `loop.create_task(self.on_enter_key(), name="on_enter_key")`. The task name matters: `stop_async_loop` skips tasks named `on_enter_key` and `quit_client_task` when it cancels everything on quit, so a `/quit` typed in the box can finish.
+`RudeGui.__init__` schedules `bind_return_key` with `QTimer.singleShot(0, ...)` (in [`init_layout`](../src/rudechat4/GUI/gui_layout.py)). That method (in `GUI/gui_layout.py`) connects `text_field.returnPressed` to a lambda that calls `loop.create_task(self.on_enter_key(), name="on_enter_key")`. The task name matters: `stop_async_loop` skips tasks named `on_enter_key` and `quit_client_task` when it cancels everything on quit, so a `/quit` typed in the box can finish.
 
-[`on_enter_key`](../src/rudechat4/rude_gui.py#L1522) does four things:
+[`on_enter_key`](../src/rudechat4/GUI/gui_entry.py) does four things:
 
 1. Reads `text_field.text()`.
 2. If the text isn't empty, appends it to `entry_history` and keeps only the last 10 entries. The Up and Down keys (`ArrowKeyEventFilter`) walk that list.
@@ -188,7 +188,7 @@ For a DM, `display_message` takes its second branch: the line is drawn if the se
 
 1. `notify_user_of_mention` ([client_alerts.py](../src/rudechat4/Client/client_alerts.py)) colors the channel entry with the mention color (unless it's the current channel), colors the server entry if you're viewing a different server, and, if `use_beep_noise` is on, calls `trigger_beep_notification`.
 2. `trigger_beep_notification` ([client_alerts.py](../src/rudechat4/Client/client_alerts.py)) starts a thread that plays a sound: `afplay` on macOS, `paplay` or a terminal bell on Linux, `winsound.Beep` on Windows. The thread is kept in `ping_threads` and `thread_killer` reaps it. It then calls `gui.trigger_desktop_notification`.
-3. [`trigger_desktop_notification`](../src/rudechat4/rude_gui.py#L689) shows a tray balloon, but only if `QApplication.activeWindow()` is `None`. The sound plays whether or not the window has focus.
+3. [`trigger_desktop_notification`](../src/rudechat4/GUI/gui_tray.py) shows a tray balloon, but only if `QApplication.activeWindow()` is `None`. The sound plays whether or not the window has focus.
 4. In ZNC mode, a mention in a channel that is detached or unknown calls `auto_attach`, which adds the channel to the list and sends `NAMES` and `TOPIC`.
 5. The line is appended to `mentions[target]`, which `/mentions` shows in the `!MENTIONS!` tab.
 
@@ -230,7 +230,7 @@ main thread (queued signal)
 
 ### Where the work happens
 
-- [`BatchDecoderWorker`](../src/rudechat4/rude_gui.py#L31) accepts a string (wrapped in a list) or a list of strings. `run` loops over them and emits `decoded(runs, generation)` once per 100 messages. A failure logs the error and skips that message.
+- [`BatchDecoderWorker`](../src/rudechat4/GUI/gui_display.py) accepts a string (wrapped in a list) or a list of strings. `run` loops over them and emits `decoded(runs, generation)` once per 100 messages. A failure logs the error and skips that message.
 - [`RudeFormatter.decoder`](../src/rudechat4/Util/rude_formatter.py) is shared by the main window and the pop-outs, and the worker calls it from its own thread. It walks the string one character at a time and keeps an attribute dict (bold, italic, underline, strikethrough, inverse, foreground, background). Each time an attribute changes it calls `flush()`, which makes a `QTextCharFormat` through `configure_tag_based_on_attributes` and appends `(text, format)` to the output. It handles:
   - IRC control codes: `\x02` bold, `\x1D` italic, `\x1F` underline, `\x1E` strikethrough, `\x16` inverse, `\x0F` reset, and `\x03` color with one or two digits for foreground and an optional `,` plus one or two digits for background.
   - ANSI SGR sequences (`ESC [ ... m`): reset, bold, italic, underline, strikethrough, inverse, basic 16 colors, 256 colors (`38;5;n`, `48;5;n`) and 24-bit color (`38;2;r;g;b`). The client uses 24-bit sequences for nickname colors (`ansi_color_nickname`).
@@ -245,13 +245,13 @@ main thread (queued signal)
 
 ### Channel switch
 
-`on_channel_click` ([line 1395](../src/rudechat4/rude_gui.py#L1395)) calls `switch_channel` ([line 1474](../src/rudechat4/rude_gui.py#L1474)), which clears the chat view, sets `irc_client.current_channel`, updates the topic and nick labels, and calls `display_last_messages(channel, server_name=...)`. That method slices the last 800 entries of `channel_messages[server][channel]` and runs them through the worker above. This is why `save_message` stores the already colored text: a redraw replays the same strings through the same decoder.
+`on_channel_click` (in `GUI/gui_navigation.py`) calls `switch_channel` (in `GUI/gui_navigation.py`), which clears the chat view, sets `irc_client.current_channel`, updates the topic and nick labels, and calls `display_last_messages(channel, server_name=...)`. That method slices the last 800 entries of `channel_messages[server][channel]` and runs them through the worker above. This is why `save_message` stores the already colored text: a redraw replays the same strings through the same decoder.
 
 ## Quick reference
 
 | Step | Method | File |
 | --- | --- | --- |
-| Enter pressed | `bind_return_key`, `on_enter_key` | `rude_gui.py` |
+| Enter pressed | `bind_return_key`, `on_enter_key` | `GUI/gui_layout.py`, `GUI/gui_entry.py` |
 | Slash or text split | `command_parser` | `Client/client_input.py` |
 | Prepare chat text | `handle_user_input` | `Client/client_input.py` |
 | Send per line | `send_message_chunks`, `send_message` | `Client/client_sending.py` |
@@ -259,5 +259,5 @@ main thread (queued signal)
 | Parse chat line | `prtcl_PRIVMSG` | `Client/client_events.py` |
 | Store | `save_message`, `log_message`, `save_channel_messages` | `Client/client_messages.py`, `Client/client_history.py` |
 | Show | `display_message`, `pip_to_pop_out`, `insert_text_widget` | both |
-| Decode | `BatchDecoderWorker`, `decoder` | `rude_gui.py` |
+| Decode | `BatchDecoderWorker`, `decoder` | `GUI/gui_display.py` |
 | Notify | `notify_user_if_mentioned`, `trigger_beep_notification`, `trigger_desktop_notification` | both |

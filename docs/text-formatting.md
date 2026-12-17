@@ -58,7 +58,7 @@ There are three places that define colours. They don't line up by name.
 | 02 | `#0000AA` | 06 | `#AA00AA` | 10 | `#00AAAA` | 14 | `#AAAAAA` |
 | 03 | `#00AA00` | 07 | `#FFAA00` | 11 | `#00FFAA` | 15 | `#D3D3D3` |
 
-Codes 16 to 87 are the extended palette, a set of 72 colours that runs from dark shades (16 to 51) through saturated ones (52 to 63) to pale tints (64 to 87). Codes 88 to 98 are a greyscale ramp from `#000000` to `#ffffff`. The complete list is in `rude_gui.py` lines 195 to 226.
+Codes 16 to 87 are the extended palette, a set of 72 colours that runs from dark shades (16 to 51) through saturated ones (52 to 63) to pale tints (64 to 87). Codes 88 to 98 are a greyscale ramp from `#000000` to `#ffffff`. The complete list is `IRC_COLORS` in `global_variables.py`.
 
 **The names in the Colors menu don't describe the colours for codes 16 and up.** `IRC_COLORS` gives code 16 the name "Navy Blue", but `irc_colors['16']` is `#470000`, a dark red. Codes 0 to 15 look consistent, though some names are approximate ("Brown" is `#AA5500`). Trust the hex table, not the menu labels, when you want a specific colour.
 
@@ -104,11 +104,11 @@ The comments above the table in `global_variables.py` list different numbers for
 
 ### `ANSI_256_COLOR_MAP`
 
-`ANSI_256_COLOR_MAP` in `global_variables.py:36` maps colour numbers 0 to 255 straight to hex. It follows the standard xterm layout: 0 to 15 are the system colours, 16 to 231 are a 6 by 6 by 6 colour cube, and 232 to 255 are a 24-step grey ramp. The decoder uses it for `38;5;N` and `48;5;N` (`rude_gui.py:1822`). An index missing from the map becomes `gray`. Key 253 is written `#dadaDA`, which Qt reads fine.
+`ANSI_256_COLOR_MAP` in `global_variables.py:36` maps colour numbers 0 to 255 straight to hex. It follows the standard xterm layout: 0 to 15 are the system colours, 16 to 231 are a 6 by 6 by 6 colour cube, and 232 to 255 are a 24-step grey ramp. The decoder uses it for `38;5;N` and `48;5;N` (`Util/rude_formatter.py`). An index missing from the map becomes `gray`. Key 253 is written `#dadaDA`, which Qt reads fine.
 
 ### 24-bit colour
 
-`38;2;R;G;B` builds a `QColor` straight from the three numbers. The check for a complete sequence uses `j + 4 <= len(codes)` where it likely needs `<` (`rude_gui.py:1680`, `GUI/rude_popout.py:523`). A truncated sequence such as `38;2;10;20` can raise an `IndexError`. `BatchDecoderWorker.run` catches the error and logs it, and the whole message is dropped. I didn't run this to confirm.
+`38;2;R;G;B` builds a `QColor` straight from the three numbers.
 
 ## Pop-out decoders
 
@@ -120,7 +120,7 @@ Each nickname gets one hex colour, stored in `nickname_colours.json` in the conf
 
 ### Choosing a colour
 
-- `generate_random_color` (`rude_gui.py:1900`) picks random red, green and blue values between 50 and 255 and retries until the spread between the highest and lowest channel is over 50. This keeps colours bright and not grey.
+- `generate_random_color` (`GUI/gui_nick_colors.py`) picks random red, green and blue values between 50 and 255 and retries until the spread between the highest and lowest channel is over 50. This keeps colours bright and not grey.
 - Your own nickname uses `main_nickname_color` from `[Utility]`, looked up each time (case-insensitively), so it overrides any colour saved for that nick. Nickname colouring must be on (`generate_nickname_colors`).
 - When `generate_nickname_colors` is `False`, every nickname gets `window_fg`.
 
@@ -130,7 +130,7 @@ Each nickname gets one hex colour, stored in `nickname_colours.json` in the conf
 
 - `save_nickname_colors` writes `nickname_colours.json` after passing the dictionary through `clean_nicknames`. The client does not call it per nickname. It calls `schedule_nickname_colors_save`, and `flush_nickname_colors` writes once after 2 seconds of quiet.
 - `nickname_colours_bak.json` keeps the real colours. `save_nickname_colors_bak` writes it, and `update_bak_file` adds any nickname the backup is missing.
-- `load_nickname_colors` (`rude_gui.py:1983`) handles the switch between modes. With generation off, it returns the saved names all set to `window_fg` and leaves the backup alone. With generation on, it reads the main file. If the first nickname's colour equals `window_fg`, it assumes the file was overwritten while generation was off and loads the backup instead. If there's no backup, it generates new random colours. This "first entry" check is a heuristic. A genuine first entry that happens to equal `window_fg` triggers it.
+- `load_nickname_colors` (`GUI/gui_nick_colors.py`) handles the switch between modes. With generation off, it returns the saved names all set to `window_fg` and leaves the backup alone. With generation on, it reads the main file. If the first nickname's colour equals `window_fg`, it assumes the file was overwritten while generation was off and loads the backup instead. If there's no backup, it generates new random colours. This "first entry" check is a heuristic. A genuine first entry that happens to equal `window_fg` triggers it.
 
 ### `nick_cleaner`
 
@@ -172,7 +172,7 @@ It doesn't run on `/mock`, notices or macros. In the entry box, typing `:smi` li
 
 ## URL detection and tagging
 
-`self.url_pattern` (`rude_gui.py:612`, copied in the pop-out at `GUI/rude_popout.py:208`) matches:
+`URL_PATTERN` (in `Util/rude_formatter.py`) matches:
 
 - anything of the form `scheme://...`, and
 - anything starting with `www.`.
@@ -247,14 +247,12 @@ Because a colour code and a digit run together, write the colour as two digits (
 
 **Loading.** `load_ascii_art_macros` reads every `.txt` in the folder into a dictionary when a client starts. Add a file, then use the Chat menu's reload macros action (or `update_available_macros`) to pick it up without restarting. `/mac` lists the names. `/mac <name>` sends the macro line by line, 0.4 seconds apart, and shows each line locally. `/macros` opens the folder.
 
-**Splash art** at startup uses the same `\xNN` rule. `show_startup_art` (`rude_gui.py:1282`) picks a random `.txt` from `Resources/Splashes` and runs it through `escape_color_codes` before displaying it. Splashes are shown only on your own screen.
+**Splash art** at startup uses the same `\xNN` rule. `show_startup_art` (`GUI/gui_display.py`) picks a random `.txt` from `Resources/Splashes` and runs it through `escape_color_codes` before displaying it. Splashes are shown only on your own screen.
 
 The `/help` text says macros go in an "Art folder" (`help_categories` in `Client/client_commands.py`). The code reads `Resources/Macros`.
 
 ## Code oddities noticed while writing this page
 
-- `rude_gui.py:1743`: a bare `\x03` sets white instead of resetting colour.
-- `rude_gui.py:1680` and `GUI/rude_popout.py:523`: `j + 4 <= len(codes)` is off by one for truncated 24-bit sequences.
 - `global_variables.py:17`: comments and values in `ANSI_TO_IRC_MAP` disagree for yellow.
 - `global_variables.py:108`: names for codes 16 to 98 don't match the hex colours in `irc_colors`.
 - Fortune files shipped with a leading `%` produce an empty first entry when loaded.

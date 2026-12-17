@@ -99,7 +99,8 @@ class ScrollOnSwitch(unittest.TestCase):
 
     def test_no_view_is_cleared_without_bumping_the_generation(self):
         import inspect
-        source = inspect.getsource(RudeGui)
+        # RudeGui's methods are spread over it and the mixins it is built from.
+        source = "".join(inspect.getsource(part) for part in RudeGui.__mro__ if part.__module__.startswith("rudechat4"))
         self.assertEqual(source.count("self.chat_box.clear()"), 1)  # only clear_text_widget does it
 
 

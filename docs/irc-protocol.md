@@ -36,7 +36,7 @@ Before tokenising, the receive loop strips `\x1b[?25h`, `\x1b[?7h`, `\x06` and `
 
 ## Connection and registration
 
-[`RudeGui.create_tasks`](../src/rudechat4/rude_gui.py#L781) starts a connection. It sets `is_connected`, awaits `connect()`, then starts the long-running tasks (keep-alive, receive loop and others). Because `connect()` is awaited first, registration finishes inside `_await_welcome_message` before the normal receive loop exists.
+[`RudeGui.create_tasks`](../src/rudechat4/GUI/gui_servers.py) starts a connection. It sets `is_connected`, awaits `connect()`, then starts the long-running tasks (keep-alive, receive loop and others). Because `connect()` is awaited first, registration finishes inside `_await_welcome_message` before the normal receive loop exists.
 
 ```
 connect()

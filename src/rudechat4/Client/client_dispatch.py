@@ -67,7 +67,7 @@ class DispatchMixin:
                 continue
 
             except OSError as e:
-                logging.error(f"OS ERROR Caught In handle_incoming_message: {e.errno} - {e.strerror}")
+                logging.error(f"OS ERROR Caught In handle_incoming_message: {type(e).__name__}: {e}")
                 reason = self.disconnect_reason(e)
                 self.show_text(f"Disconnected: {reason}\n")
                 await self.send_message(f'QUIT :{reason}')

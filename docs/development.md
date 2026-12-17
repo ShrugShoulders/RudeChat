@@ -93,8 +93,10 @@ The config folder is created with mode `0700` and an existing one is tightened w
 `tests/` holds `unittest` tests. Run them from the repository root:
 
 ```bash
-PYTHONPATH=src python -m unittest discover tests
+PYTHONPATH=src python -m unittest discover -b tests
 ```
+
+`-b` prints a test's output only when that test fails.
 
 GitHub runs the same tests on Linux for every push and pull request ([`tests.yml`](../.github/workflows/tests.yml)).
 

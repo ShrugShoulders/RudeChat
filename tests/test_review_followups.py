@@ -67,7 +67,7 @@ class ChannelLabel(unittest.TestCase):
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         from PyQt6.QtWidgets import QApplication, QLabel
         from PyQt6.QtCore import Qt
-        path = os.path.join(os.path.dirname(__file__), "..", "src", "rudechat4", "rude_gui.py")
+        path = os.path.join(os.path.dirname(__file__), "..", "src", "rudechat4", "GUI", "gui_layout.py")
         with open(path, encoding="utf-8") as handle:
             source = handle.read()
         self.assertRegex(source, r"self\.id_label\.setTextFormat\(Qt\.TextFormat\.PlainText\)")

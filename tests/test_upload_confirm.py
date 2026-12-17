@@ -44,6 +44,7 @@ class AskedBeforeUploading(unittest.TestCase):
     def run_start(self, answer):
         from PyQt6.QtWidgets import QApplication, QMessageBox
         from rudechat4 import rude_gui
+        from rudechat4.GUI import gui_entry
         QApplication.instance() or QApplication([])
         started = []
 
@@ -62,10 +63,10 @@ class AskedBeforeUploading(unittest.TestCase):
             confirm_upload = rude_gui.RudeGui.confirm_upload
 
         gui = Gui()
-        with patch.object(rude_gui.QFileDialog, "getOpenFileName", return_value=("/tmp/a.txt", "")), \
-             patch.object(rude_gui.QMessageBox, "exec", return_value=answer), \
-             patch.object(rude_gui.QMessageBox, "__init__", lambda self, *a, **k: None), \
-             patch.object(rude_gui.QMessageBox, "setDefaultButton", lambda self, b: None):
+        with patch.object(gui_entry.QFileDialog, "getOpenFileName", return_value=("/tmp/a.txt", "")), \
+             patch.object(gui_entry.QMessageBox, "exec", return_value=answer), \
+             patch.object(gui_entry.QMessageBox, "__init__", lambda self, *a, **k: None), \
+             patch.object(gui_entry.QMessageBox, "setDefaultButton", lambda self, b: None):
             rude_gui.RudeGui.start_upload(gui)
         return started
 

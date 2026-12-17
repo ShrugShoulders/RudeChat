@@ -55,7 +55,7 @@ Packaging: `pyproject.toml` ships `Resources/Macros/*`, and `RudeChat.spec` and 
 Splashes are the art shown when you start the app and when you switch servers.
 
 1. Create `src/rudechat4/Resources/Splashes/<anything>.txt`. The shipped ones are named `rude_splash_N.txt`, but the code only looks for `.txt`.
-2. Use the same `\xNN` escape style as macros. `show_startup_art` in `rude_gui.py` calls `escape_color_codes` on the file text and passes it to `insert_text_widget`.
+2. Use the same `\xNN` escape style as macros. `show_startup_art` in `GUI/gui_display.py` calls `escape_color_codes` on the file text and passes it to `insert_text_widget`.
 3. `show_startup_art` lists the folder every time it runs, picks one file at random and logs an error if the folder is empty. It doesn't need a restart. Switch servers to see a new file.
 
 The art appears at the top of the chat view, so check it at your usual window width.
@@ -77,7 +77,7 @@ To add a new platform or a second sound, add a trigger method in `RudeChatClient
 GUI settings live in `gui_config.ini` in the config folder. The sections are `Chat`, `Entry`, `Lists` and `Utility`. A key touches four places.
 
 1. **Default file.** Add the key to the right section of [`DefaultConfig/gui_config.ini`](../src/rudechat4/DefaultConfig/gui_config.ini). This only helps new installs, because `CopyConfigs` copies the defaults when `~/.config/rudechat` is empty. Existing users have to add the line by hand.
-2. **Read it.** In `RudeGui.read_config` in `rude_gui.py`, add a line in the `if os.path.exists(config_file)` branch, for example `self.my_key = config.getboolean('Utility', 'my_key', fallback=False)`. Add the same attribute with a literal default in the `else` branch, which is used when the file is missing. Both branches exist, so you need both lines.
+2. **Read it.** In `RudeGui.read_config` in `GUI/gui_settings.py`, add a line in the `if os.path.exists(config_file)` branch, for example `self.my_key = config.getboolean('Utility', 'my_key', fallback=False)`. Add the same attribute with a literal default in the `else` branch, which is used when the file is missing. Both branches exist, so you need both lines.
 3. **Show it in the editor.** In `RudeConfigGui.start` in [`GUI/rude_config_gui.py`](../src/rudechat4/GUI/rude_config_gui.py), add an entry to `label_map`: `'my_key': ['Label shown', 'bool']`. The second item picks the widget. The types the code handles are `bool` (a checkbox), `string`, `int` (a line edit with a two-digit mask, so values over 99 can't be typed) and `color` (a `RudeColorOption` with a picker). The editor builds a row for every key that is in the user's file, and `save_config` writes every row back, so the new key round-trips with no more code. `save_config` writes a fresh file, so comments in the user's `.ini` are lost.
 4. **Use it.** Read `self.my_key` where it matters. If the key is a colour or font, apply it in `RudeGui.set_gui_theme`. The Apply button runs `read_config` and then `apply_settings`, and `apply_settings` calls `set_gui_theme`, so a style change shows without a restart. A behaviour flag needs no extra wiring, but any code that cached the old value won't see the change.
 
@@ -114,7 +114,7 @@ Existing `.rudeserver` files won't have the new key. The server editor shows it 
    ```
 2. Subclass the Qt widget. Follow the list widgets: take `parent=None`, call `super().__init__(parent)`, and store the main window as `self.gui` when you need the active client (`self.gui.irc_client`). Use `Qt.ContextMenuPolicy.CustomContextMenu` and `customContextMenuRequested` for a right-click menu, as `RudeChannelListWidget` does.
 3. Indent docstrings inside the class or function body, as [contributing-docs.md](contributing-docs.md) shows. The docstring commit on this branch left docstrings at column 0 in the existing `Components/`, `Client/` and `Util/` files, and those files don't parse. See [development.md](development.md). Don't copy that layout.
-4. Import the class in `rude_gui.py`, next to the other `from rudechat4.Components...` lines.
+4. Import the class in `GUI/gui_layout.py`, next to the other `from rudechat4.Components...` lines.
 5. Create it in `RudeGui.init_layout` and place it in `self.gridLayout` with `addWidget(widget, row, column, rowSpan, columnSpan)`. The current positions are in [pyqt.md](pyqt.md). Adjust stretch with `setRowStretch` if the new widget should share space.
 6. Style it in `RudeGui.set_gui_theme` with `setStyleSheet`, using the existing config attributes or a new GUI config key (see above). Anything that needs the theme must be styled there, because `apply_settings` re-runs it after the user applies GUI settings.
 7. Update the `Components/` table in [modules.md](modules.md) and the widgets table in [pyqt.md](pyqt.md).

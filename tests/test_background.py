@@ -90,7 +90,8 @@ class Spawn(unittest.TestCase):
 class NoBareCreateTask(unittest.TestCase):
     """The GUI and client start background work through spawn, so a failure always reaches the log."""
 
-    ALLOWED = {"Util/background.py", "Client/rude_dcc.py", "GUI/dcc_window.py", "rude_gui.py"}
+    ALLOWED = {"Util/background.py", "Client/rude_dcc.py", "GUI/dcc_window.py",
+               "GUI/gui_servers.py", "GUI/gui_shutdown.py"}
 
     def test_no_fire_and_forget_create_task(self):
         offenders = []
@@ -104,7 +105,8 @@ class NoBareCreateTask(unittest.TestCase):
         self.assertEqual(offenders, [])
 
     def test_the_gui_keeps_only_its_two_named_exceptions(self):
-        text = (SRC / "rude_gui.py").read_text(encoding="utf-8")
+        files = [SRC / "rude_gui.py", *sorted((SRC / "GUI").glob("gui_*.py"))]
+        text = "\n".join(path.read_text(encoding="utf-8") for path in files)
         calls = [line.strip() for line in text.splitlines() if ".create_task(" in line]
         # The startup connect is held in startup_connects, and the shutdown task is stepped to its end by hand.
         self.assertEqual(len(calls), 2, calls)

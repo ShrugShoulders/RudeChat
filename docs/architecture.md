@@ -79,7 +79,7 @@ IRC capabilities the client tracks include `away-notify`, `extended-join` and `a
 
 ## The GUI
 
-`RudeGui` in [`rude_gui.py`](../src/rudechat4/rude_gui.py) builds the main window: server list, channel list, user list, topic label, chat view and input box. It also:
+`RudeGui` in [`rude_gui.py`](../src/rudechat4/rude_gui.py), with its methods grouped by subject in the `GUI/gui_*.py` mixins, builds the main window: server list, channel list, user list, topic label, chat view and input box. It also:
 
 - reads `gui_config.ini` for fonts and colours,
 - keeps a dictionary of clients (`self.clients`, keyed by server name) and switches between them when you pick a server,

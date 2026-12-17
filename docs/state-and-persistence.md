@@ -192,7 +192,7 @@ Each client holds its own copy of `ignore_list` and its own `RudeFriends`, loade
 
 ## Background tasks
 
-`RudeGui.create_tasks` ([`rude_gui.py`](../src/rudechat4/rude_gui.py#L781)) starts these for a client. It runs once at startup when `auto_connect_to_networks` is on, and again from `client_connect` for `/connect` and the server list menu. It first awaits `connect()`, so the tasks start only after the welcome sequence ends. If `auto_connect_to_networks` is off, the client is created and configured but no tasks run.
+`RudeGui.create_tasks` ([`GUI/gui_servers.py`](../src/rudechat4/GUI/gui_servers.py)) starts these for a client. It runs once at startup when `auto_connect_to_networks` is on, and again from `client_connect` for `/connect` and the server list menu. It first awaits `connect()`, so the tasks start only after the welcome sequence ends. If `auto_connect_to_networks` is off, the client is created and configured but no tasks run.
 
 All loops share `loop_running`. Cancelling one helper loop only ends that task: its `CancelledError` handler logs and re-raises, and leaves `loop_running` alone. The receive loop (`handle_incoming_message`) is the exception. When it is cancelled it sets `loop_running = False`, which stops its siblings at their next check.
 
@@ -222,7 +222,7 @@ Background work is started with `spawn` (`Util/background.py`) instead of a bare
 | Item | Where | What it does |
 | --- | --- | --- |
 | `qt_update` | [`__main__.py`](../src/rudechat4/__main__.py#L123) | Every 100 ms: `loop.stop()`, `loop.run_forever()`, reschedule. This is the only thing that runs asyncio. |
-| `BatchDecoderWorker` | `decode_pool` (a one-thread `QThreadPool`) in [`rude_gui.py`](../src/rudechat4/rude_gui.py) | One per `insert_text_widget` call and per channel switch, all on the single-thread `decode_pool`. Decodes text off the main thread and emits a signal back. |
+| `BatchDecoderWorker` | `decode_pool` (a one-thread `QThreadPool`) in [`GUI/gui_display.py`](../src/rudechat4/GUI/gui_display.py) | One per `insert_text_widget` call and per channel switch, all on the single-thread `decode_pool`. Decodes text off the main thread and emits a signal back. |
 | Sound threads | `trigger_beep_notification` | One `threading.Thread` per mention with sound on. Tracked in `ping_threads`. |
 | `QTimer.singleShot` | `bind_return_key`, config window close, `destroy_client`, `on_channel_click` | Short delays only |
 

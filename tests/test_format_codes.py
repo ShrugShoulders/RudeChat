@@ -450,6 +450,7 @@ class ToggleBar(unittest.TestCase):
     def gui(self, folder):
         from PyQt6.QtGui import QAction
         from rudechat4 import rude_gui
+        from rudechat4.GUI import gui_settings
         parent = QWidget()
         self.addCleanup(parent.deleteLater)
         entry = RudeMessageEntry(parent, spell_enabled=False)
@@ -465,7 +466,7 @@ class ToggleBar(unittest.TestCase):
         action.toggled.connect(gui.set_format_bar)
         parent.show()
         self.addCleanup(parent.hide)
-        patch = mock.patch.object(rude_gui, "G_CONFIG_DIR", folder)
+        patch = mock.patch.object(gui_settings, "G_CONFIG_DIR", folder)
         patch.start()
         self.addCleanup(patch.stop)
         return gui, entry, action, rude_gui
@@ -505,10 +506,11 @@ class ToggleBar(unittest.TestCase):
     def test_the_bar_is_off_when_the_file_does_not_say(self):
         import tempfile
         from rudechat4 import rude_gui
+        from rudechat4.GUI import gui_settings
         with tempfile.TemporaryDirectory() as folder:
             open(os.path.join(folder, "gui_config.ini"), "w").write("[Chat]\nwindow_bg = #000000\n")
             gui = types.SimpleNamespace()
-            with mock.patch.object(rude_gui, "G_CONFIG_DIR", folder):
+            with mock.patch.object(gui_settings, "G_CONFIG_DIR", folder):
                 rude_gui.RudeGui.read_config(gui)
         self.assertFalse(gui.format_bar_enabled)
         self.assertTrue(gui.format_preview_enabled)
