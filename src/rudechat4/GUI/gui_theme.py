@@ -129,7 +129,10 @@ class ThemeMixin:
         self.topic_label.set_link_color(self.url_color)
 
         # Apply Selection Colors
-        self.channel_selector_list.setStyleSheet(self.channel_selector_list.styleSheet() + f"selection-background-color: {self.list_channel_current_bg};")
+        selection = f"selection-background-color: {self.list_channel_current_bg};"
+        if QColor(self.list_bg).lightnessF() > 0.5:  # The system draws selected text white, which a light bar hides
+            selection += f" selection-color: {self.list_channel_fg};"
+        self.channel_selector_list.setStyleSheet(self.channel_selector_list.styleSheet() + selection)
         self.highlight_who_channels()
         self.apply_window_themes()
 
