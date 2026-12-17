@@ -129,6 +129,8 @@ Step-by-step setup is in [SASL setup](#sasl-setup), [NickServ setup](#nickserv-s
 
 Colour values go to Qt style sheets and `QColor`, so any CSS-style name or `#rrggbb` value works. Font sizes go into style sheets as pixels.
 
+**Themes.** The Theme drop-down at the top of the Appearance tab (`RudeChat Dark`, `Light`, `Solarized Dark`, `High Contrast`, in [`Util/themes.py`](../src/rudechat4/Util/themes.py)) fills in every colour field; nothing changes until Save, and Revert puts the old colours back. The settings don't record a theme's name: the drop-down shows one the fields match, or `Custom`. `Save as Theme...` keeps the colours in the fields as your own theme, one JSON file each in `~/.config/rudechat/themes/` (`{"name": "Mine", "colours": {"chat_bg": "#000000", ...}}`, keyed by the setting names). To share one, send the file; to use one you were sent, put it in that folder (`Open Themes Folder`) and reopen the tab. A colour a file leaves out takes the `RudeChat Dark` value, and a file with a bad name or colour is skipped with a warning in the log. `Delete Theme` removes your own theme's file. Fonts are not part of a theme. After a change, chat already on screen is repainted (links and nickname colours; IRC colours are left as sent). On a light `chat_bg`, 24-bit text colours without a background, which includes nickname colours, are darkened when drawn so they can be read; the saved colours don't change.
+
 **Any installed font can be used.** RudeChat ships the Hack font (`Resources/Fonts`, MIT licence), loads it at start-up and uses it by default. Chat art and aligned columns only line up in a monospace font. Each `*_font_family` key is checked when the file is read (`usable_family` in [`Util/fonts.py`](../src/rudechat4/Util/fonts.py)): a font that isn't installed is replaced by Hack and one warning goes to `RudeChat4.log`. In the settings window each font is picked from a list of the installed fonts (`font_choices`), monospace ones first. Every style sheet lists the chosen font, then `Hack`, then a real monospace font the system has (`Menlo`, `Consolas`, `DejaVu Sans Mono` and similar; the generic name `monospace` only if none is found, because asking Qt for it logs a font-alias warning and slows start-up), and chat text carries the same list, so a font that fails to load still gives a monospace face. The system's colour emoji font (`Apple Color Emoji`, `Segoe UI Emoji`, `Noto Color Emoji` and a few others, found by `emoji_family`) is added last, so emoji draw from it and letters never do. If none is installed, one warning goes to the log; on Linux install `fonts-noto-color-emoji`. Setting `window_font_family` also styles the topic bar, the nickname and channel label and the list headings.
 
 The DCC transfers window and the settings window use the same colours, so they match the configuration instead of the operating system's theme (see [pyqt.md](pyqt.md#styling-and-theming)): `window_bg`, `window_fg` and `window_font_*` for the window, `entry_bg` and `entry_fg` for fields and buttons, `list_bg` and `list_channel_fg` for tables, `list_channel_current_bg` for selections and `scrollbar_bg` for scroll bars. Applying the GUI settings updates windows that are open.
@@ -181,6 +183,23 @@ Values are checked when the file is read (`checked_color` and `checked_font_size
 | `list_channel_select_bg` | colour | `blue` | Background set on a channel item when you click it. Not in the shipped defaults and not in the editor's label map, so it only works if you add it by hand. | `read_config`, used in `the_force_click` |
 | `list_server_fg` | colour | `#C0FFEE` | Text colour for server entries when they're highlighted. | `read_config`
 
+### `[Layout]`
+
+The choices and switches are on the Appearance tab; the sizes are written when you drag a divider in the main window, and no tab shows them. Delete the section to go back to the defaults.
+
+| Key | Type | Default | What it does |
+| --- | --- | --- | --- |
+| `side_pane` | choice | `right` | Where the user and channel lists sit: `right`, `left`, `split` (channels and server drop-down left, users right) or `hidden`. Hidden, you still change channel and server with the shortcuts. The `toggle_side_pane` shortcut hides and shows them. Pop-outs follow it for their user list (`split` is on the right). |
+| `last_side_pane` | choice | `right` | Written by the shortcut: where to bring the lists back. |
+| `show_topic` | bool | `true` | The topic bar, here and in pop-outs. |
+| `show_nick_label` | bool | `true` | The `Nickname \| #Channel` label beside the entry box. |
+| `show_menu_bar` | bool | `true` | The menu bar, on Windows and Linux (the macOS one is at the top of the screen and stays). Kept while `open_gui_config` has no shortcut, so the settings can still be opened. |
+| `top_list` | choice | `users` | Which list is above the other: `users` or `channels`. |
+| `side_width` | int | unset | Width of the side pane in pixels. Unset, it is 16 characters of the list font. |
+| `left_width` | int | unset | Width of the left pane when the lists are split. |
+| `popout_width` | int | unset | Width of a pop-out's user list. |
+| `users_percent` | int | `50` | The user list's part of the side pane's height. |
+
 ### `[Utility]`
 
 | Key | Type | Default | What it does | Read at |
@@ -216,6 +235,7 @@ A key that is missing from the file uses its default. A key that is present and 
 | `format_color` | `Ctrl+K` | Open the colour picker |
 | `format_last_color` | `Ctrl+Shift+K` | Use the last colour again |
 | `toggle_format_bar` | `Ctrl+Shift+F` | Show or hide the formatting buttons, from the main window or a pop-out |
+| `toggle_side_pane` | `Ctrl+Shift+L` | Show or hide the user and channel lists, from the main window or a pop-out |
 
 `/help` lists the keys you have set, not the defaults. It reads them when you run it, so a change shows as soon as you press Save. An action that is turned off is left out.
 

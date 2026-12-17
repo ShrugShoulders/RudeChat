@@ -3,7 +3,7 @@ import logging
 
 from PyQt6.QtCore import QCoreApplication, QEvent, QMetaObject, QObject, Qt
 from PyQt6.QtGui import QColor, QIcon, QKeySequence, QShortcut, QTextCursor
-from PyQt6.QtWidgets import (
+from PyQt6.QtWidgets import (QWidget, 
     QAbstractItemView, QAbstractScrollArea, QHBoxLayout, QLabel, QListView, QPushButton,
     QSizePolicy, QVBoxLayout,
 )
@@ -11,6 +11,7 @@ from PyQt6.QtWidgets import (
 from rudechat4.Components.rude_format_bar import RudeFormatBar
 from rudechat4.Components.rude_input_filters import ArrowKeyEventFilter, TabEventFilter
 from rudechat4.Components.rude_message_entry import RudeMessageEntry
+from rudechat4.Components.rude_splitter import RudeSplitter
 from rudechat4.Components.rude_text_browser import RudeTextBrowser
 from rudechat4.Components.rude_topic_label import RudeTopicLabel
 from rudechat4.Components.rude_user_list_widget import RudeUserListWidget
@@ -125,13 +126,17 @@ class RudePopout(QObject):
         self.content.addWidget(self.format_bar)
         self.content.addLayout(self.text_input)
 
-        # Add all content (chat + input) to the main horizontal layout
-        self.horizontalLayout.addLayout(self.content)
+        # The chat on one side and the user list on the other, with a divider that can be dragged
+        self.chat_pane = QWidget(Form)
+        self.content.setContentsMargins(0, 0, 0, 0)
+        self.chat_pane.setLayout(self.content)
 
         # ===============================
         #       RIGHT: SIDEBAR
         # ===============================
-        self.sidebar = QVBoxLayout()
+        self.side_pane = QWidget(Form)
+        self.sidebar = QVBoxLayout(self.side_pane)
+        self.sidebar.setContentsMargins(0, 0, 0, 0)
         self.sidebar.setSpacing(5)
         self.sidebar.setObjectName("sidebar")
 
@@ -152,7 +157,8 @@ class RudePopout(QObject):
         self.users_selector.addWidget(self.user_label)
 
         # * List of users (clickable items) *
-        self.user_list = RudeUserListWidget(parent=Form, client=self.irc_client, channel=self.channel)
+        self.user_list = RudeUserListWidget(parent=Form, client=self.irc_client, channel=self.channel,
+                                            fixed_width=False)
         sizePolicy = QSizePolicy(
             QSizePolicy.Policy.Preferred,
             QSizePolicy.Policy.Expanding
@@ -161,7 +167,6 @@ class RudePopout(QObject):
         self.user_list.setSizePolicy(sizePolicy)
         self.user_list.setMouseTracking(True)
         self.user_list.setAutoFillBackground(True)
-        self.user_list.setSizeAdjustPolicy(QAbstractScrollArea.SizeAdjustPolicy.AdjustToContents)
         self.user_list.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.user_list.setResizeMode(QListView.ResizeMode.Adjust)
         self.user_list.setItemAlignment(Qt.AlignmentFlag.AlignLeading)
@@ -178,8 +183,18 @@ class RudePopout(QObject):
         self.sidebar.addLayout(self.users_selector)
         self.sidebar.setStretch(0, 2)
 
-        # Add sidebar to main horizontal layout
-        self.horizontalLayout.addLayout(self.sidebar)
+        self.splitter = RudeSplitter(Qt.Orientation.Horizontal,
+                                     pixels=self.parentGui.popout_width or self.user_list.list_width())
+        self.splitter.addWidget(self.chat_pane)
+        self.splitter.addWidget(self.side_pane)
+        self.horizontalLayout.addWidget(self.splitter)
+        self.splitter.dragged.connect(self.pane_dragged)
+        self.user_list.width_changed.connect(self.follow_list_font)
+        # Like the formatting buttons, the side pane needs a shortcut of this window's own
+        self.side_shortcut = QShortcut(Form)
+        self.side_shortcut.activated.connect(lambda: self.parentGui.toggle_side_pane())
+        self.set_side_shortcut(self.parentGui.shortcut_keys.get('toggle_side_pane', ''))
+        self.apply_layout()
 
         # ===============================
         #       SET WINDOW TEXTS
@@ -201,6 +216,30 @@ class RudePopout(QObject):
     def set_bar_shortcut(self, key):
         """Use ``key`` to show or hide the formatting buttons from this window. An empty key turns it off."""
         self.bar_shortcut.setKey(QKeySequence(key))
+
+    def set_side_shortcut(self, key):
+        """Use ``key`` to show or hide the user list from this window. An empty key turns it off."""
+        self.side_shortcut.setKey(QKeySequence(key))
+
+    def apply_layout(self):
+        """Follow the main window's layout. A pop-out has one list, so split puts it on the right."""
+        place = self.parentGui.side_pane_place
+        side = 0 if place == 'left' else 1
+        if self.splitter.indexOf(self.side_pane) != side:
+            self.splitter.insertWidget(side, self.side_pane)
+        self.splitter.held = side
+        self.side_pane.setVisible(place != 'hidden')  # Closing the window still pops the channel back in
+        self.splitter.apply()
+        self.topic_label.setVisible(self.parentGui.show_topic)
+
+    def pane_dragged(self):
+        self.parentGui.popout_width = self.splitter.pixels
+        self.parentGui.layout_save_timer.start()
+
+    def follow_list_font(self, width):
+        if not self.parentGui.popout_width:
+            self.splitter.pixels = width
+            self.splitter.apply()
 
     def spellcheck_nicknames(self):
         """Return this pop-out's nicknames, without mode prefixes, so spell check skips them."""
@@ -248,6 +287,15 @@ class RudePopout(QObject):
             QWidget {{
                 color: {g.window_fg};
                 background-color: {g.window_bg};
+            }}
+
+            QSplitter::handle {{
+                background: transparent;
+                image: none;
+            }}
+
+            QSplitter::handle:hover {{
+                background: {g.scrollbar_bg};
             }}
 
             QPushButton {{

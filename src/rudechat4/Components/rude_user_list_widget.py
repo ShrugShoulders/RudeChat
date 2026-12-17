@@ -2,7 +2,7 @@
 """User list widget with a right-click menu of per-user actions."""
 import logging
 
-from PyQt6.QtCore import QEvent, QPoint, Qt
+from PyQt6.QtCore import QEvent, QPoint, Qt, pyqtSignal
 from PyQt6.QtGui import QAction
 from PyQt6.QtWidgets import QListWidget, QMenu
 
@@ -18,7 +18,9 @@ class RudeUserListWidget(QListWidget):
     """
     MAX_NICK_CHARS = 16  # Width of the list, in characters of its own font. Longer names scroll sideways.
 
-    def __init__(self, parent=None, client=None, channel=None):
+    width_changed = pyqtSignal(int)  # The width that fits the font, when the font changes
+
+    def __init__(self, parent=None, client=None, channel=None, fixed_width=True):
         """Enable the custom context menu and keep references to the GUI, client and channel."""
         super().__init__(parent)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -26,7 +28,7 @@ class RudeUserListWidget(QListWidget):
         self.gui = parent
         self.pinned_client = client
         self.pinned_channel = channel
-        self.width_followers = []  # Widgets in the same column, held at this list's width
+        self.fixed_width = fixed_width  # A pop-out holds it. In the main window a divider sets the width.
         self.setTextElideMode(Qt.TextElideMode.ElideNone)  # Keep the whole nickname and scroll to reach the end of it
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.apply_width()
@@ -37,20 +39,16 @@ class RudeUserListWidget(QListWidget):
         return text + 2 * self.frameWidth() + self.verticalScrollBar().sizeHint().width() + 8
 
     def apply_width(self):
-        """Hold the list, and the widgets that follow it, at one width whatever names are in it."""
+        """Hold the list at one width whatever names are in it, or report the width where a divider sets it."""
         width = self.list_width()
-        for widget in (self, *self.width_followers):
-            widget.setFixedWidth(width)
-
-    def follow_width(self, *widgets):
-        """Keep ``widgets`` as wide as this list, so their contents can't widen the column either."""
-        self.width_followers = list(widgets)
-        self.apply_width()
+        if self.fixed_width:
+            self.setFixedWidth(width)
+        self.width_changed.emit(width)
 
     def changeEvent(self, event):
         """A new font or style sheet changes how wide a character is."""
         super().changeEvent(event)
-        if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange) and hasattr(self, 'width_followers'):
+        if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange) and hasattr(self, 'fixed_width'):
             self.apply_width()
 
     @property

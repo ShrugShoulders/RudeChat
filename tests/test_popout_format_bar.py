@@ -24,7 +24,7 @@ class PopoutFormatBar(unittest.TestCase):
 
     def popout(self):
         gui = mock.MagicMock(log_on=False, spellcheck_enabled=False, spellcheck_language="en", url_color="#ffffff",
-                             format_bar_enabled=False, format_preview_enabled=True, emoji_autocomplete_enabled=False,
+                             format_bar_enabled=False, format_preview_enabled=True, side_pane_place="right", show_topic=True, popout_width=0, emoji_autocomplete_enabled=False,
                              entry_fg="#ffffff", entry_bg="#000000", shortcut_keys={"toggle_format_bar": "Ctrl+Shift+F"})
         for area in ("window", "chat", "entry", "list"):
             setattr(gui, f"{area}_font_family", "Courier")
@@ -66,6 +66,17 @@ class PopoutFormatBar(unittest.TestCase):
         ui.display_text.setFocus()
         QTest.mouseClick(ui.display_text.viewport(), Qt.MouseButton.LeftButton)
         self.assertTrue(ui.input.hasFocus())
+
+    def test_a_pop_out_follows_the_side_pane_and_topic_settings(self):
+        gui, ui = self.popout()
+        for place, column in (("left", 0), ("right", 1), ("split", 1), ("hidden", 1)):
+            with self.subTest(place=place):
+                gui.side_pane_place, gui.show_topic = place, place != "hidden"
+                ui.apply_layout()
+                self.app.processEvents()
+                self.assertEqual(ui.splitter.indexOf(ui.side_pane), column)
+                self.assertEqual(ui.side_pane.isVisible(), place != "hidden")
+                self.assertEqual(ui.topic_label.isVisible(), place != "hidden")
 
     def test_a_changed_shortcut_reaches_an_open_pop_out(self):
         gui, ui = self.popout()

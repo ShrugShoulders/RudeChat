@@ -59,6 +59,8 @@ class RudeConfigGui(QScrollArea):
     NEW_GUI_OPTIONS = {'Entry': {'spellcheck': 'true', 'spellcheck_language': 'en', 'format_bar': 'false',
                                 'format_preview': 'true', 'format_shorthand': 'false', 'emoji_autocomplete': 'true'},
                        shortcuts.SECTION: shortcuts.default_shortcuts(),
+                       'Layout': {'side_pane': 'right', 'top_list': 'users', 'show_topic': 'true',
+                                  'show_nick_label': 'true', 'show_menu_bar': 'true'},
                        'DCC': {'dcc_enabled': 'true', 'dcc_download_folder': '', 'dcc_max_file_mb': '0',
                                'dcc_allow_private': 'false', 'dcc_auto_resume': 'true', 'dcc_max_transfers': '0', 'dcc_offer_limits': 'false',
                                'dcc_external_ip': '', 'dcc_port_range': '', 'dcc_offer_timeout': '300'}}
@@ -116,6 +118,12 @@ class RudeConfigGui(QScrollArea):
             'scrollbar_bg' : ['Scrollbar Background', 'color'],
             'url_color' : ['URL Highlight Color', 'color'],
 
+            'side_pane' : ['User and Channel Lists On the', 'choice'],
+            'top_list' : ['List On Top', 'choice'],
+            'show_topic' : ['Show the Topic Bar', 'bool'],
+            'show_nick_label' : ['Show the Nickname and Channel Label', 'bool'],
+            'show_menu_bar' : ['Show the Menu Bar (Windows and Linux)', 'bool'],
+
             'dcc_enabled' : ['Allow DCC (direct file transfers and chats)', 'bool'],
             'dcc_download_folder' : ['Download Folder (blank: Downloads/RudeChat)', 'string'],
             'dcc_max_file_mb' : ['Largest File to Accept (MB, 0 = no limit)', 'string'],
@@ -138,7 +146,7 @@ class RudeConfigGui(QScrollArea):
     NUMBER_RANGES = {'port': (1, 65535), 'minutes': (1, 1440), 'lines': (1, 50), 'milliseconds': (0, 60000)}
 
     # Options of kind 'choice' and the values the drop-down lists. Subclasses fill it in.
-    CHOICES = {}
+    CHOICES = {'side_pane': ('right', 'left', 'split', 'hidden'), 'top_list': ('users', 'channels')}
 
     def field_groups(self):
         """Return (title, section, options) tuples in display order. Subclasses may regroup."""

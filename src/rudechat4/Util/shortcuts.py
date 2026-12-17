@@ -35,6 +35,7 @@ ACTIONS = (
     ('format_color', 'Pick a Colour', 'Ctrl+K'),
     ('format_last_color', 'Use the Last Colour Again', 'Ctrl+Shift+K'),
     ('toggle_format_bar', 'Show or Hide the Formatting Buttons', 'Ctrl+Shift+F'),
+    ('toggle_side_pane', 'Show or Hide the User and Channel Lists', 'Ctrl+Shift+L'),
 )
 
 LABELS = {option: label for option, label, _ in ACTIONS}
@@ -152,6 +153,7 @@ _HELP = (
     (('format_color',), 'Opens the colour picker'),
     (('format_last_color',), 'Applies the last colour used again'),
     (('toggle_format_bar',), 'Shows or hides the formatting buttons'),
+    (('toggle_side_pane',), 'Shows or hides the user and channel lists'),
     (('open_gui_config',), 'Opens the GUI config'),
     (('open_server_config',), 'Opens the server config'),
 )

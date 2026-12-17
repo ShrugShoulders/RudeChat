@@ -11,9 +11,10 @@ import logging
 import re
 from typing import List, Tuple
 
-from PyQt6.QtGui import QColor, QFont, QTextCharFormat, QTextCursor
+from PyQt6.QtGui import QColor, QFont, QTextCharFormat, QTextCursor, QTextFormat
 
 from rudechat4.Util.fonts import family_list, is_proportional
+from rudechat4.Util.themes import readable_colour
 from rudechat4.global_variables import ANSI_256_COLOR_MAP, ANSI_TO_IRC_MAP
 
 IRC_COLORS = {
@@ -55,6 +56,50 @@ URL_PATTERN = re.compile(r'(?<!\w)(\w+://[^\s()<>]*\([^\s()<>]*\)[^\s()<>]*(?<![
 _LINE_BREAKERS = {ord(c): " " for c in "\r\u2028\u2029\ufdd0\ufdd1"}
 _BIDI_CONTROLS = {c: None for c in list(range(0x202A, 0x202F)) + list(range(0x2066, 0x206A))}
 _NEUTRALISE = {**_LINE_BREAKERS, **_BIDI_CONTROLS}
+
+
+# A text format property: the colour a 24-bit coloured run (nicknames are these) was sent in, as #rrggbb.
+ORIGINAL_COLOUR = QTextFormat.Property.UserProperty + 1
+
+
+def recolour_text(edit, old, new):
+    """Give the text already in a QTextEdit the colours of a new theme. ``old`` and ``new`` hold ``chat_bg``,
+    ``window_fg``, ``url_color`` and ``main_nickname_color``.
+
+    Text with no colour of its own follows the style sheet, and IRC colours are the sender's, so only links and
+    24-bit coloured runs are changed. Nothing is redrawn from the history.
+    """
+    def same(first, second):
+        return QColor(first) == QColor(second)
+
+    changes = []
+    block = edit.document().begin()
+    while block.isValid():
+        fragments = block.begin()
+        while not fragments.atEnd():
+            fragment = fragments.fragment()
+            fragments += 1
+            fmt = fragment.charFormat()
+            change = QTextCharFormat()
+            if fmt.isAnchor():
+                change.setForeground(QColor(new["url_color"]))
+            elif fmt.hasProperty(ORIGINAL_COLOUR):
+                original = fmt.stringProperty(ORIGINAL_COLOUR)
+                for name in ("main_nickname_color", "window_fg"):
+                    if same(original, old[name]):
+                        original = QColor(new[name]).name()
+                        break
+                change.setProperty(ORIGINAL_COLOUR, original)
+                change.setForeground(readable_colour(original, new["chat_bg"]))
+            else:
+                continue
+            changes.append((fragment.position(), fragment.length(), change))
+        block = block.next()
+    cursor = QTextCursor(edit.document())
+    for position, length, change in changes:  # Applied afterwards: changing a format while walking moves fragments
+        cursor.setPosition(position)
+        cursor.setPosition(position + length, QTextCursor.MoveMode.KeepAnchor)
+        cursor.mergeCharFormat(change)
 
 
 def set_monospace_family(fmt, family):
@@ -186,7 +231,8 @@ class RudeFormatter:
         style = self.style
         key = (attr["bold"], attr["italic"], attr["underline"], attr["strikethrough"],
                attr["colour"], attr["background"],
-               style.chat_font_family, style.chat_font_size, style.window_bg, style.window_fg)
+               style.chat_font_family, style.chat_font_size, style.window_bg, style.window_fg,
+               getattr(style, 'chat_bg', None))
         fmt = self._formats.get(key)
         if fmt is None:
             fmt = self.configure_tag_based_on_attributes(attr)
@@ -523,6 +569,9 @@ class RudeFormatter:
             fg_color_type = attr["colour"][0]
             if fg_color_type != 0:
                 fg_color = get_qcolor_from_attr(attr["colour"], is_background=False)
+                if fg_color_type == 3 and attr["background"][0] == 0:  # Colour art keeps its exact colours
+                    fmt.setProperty(ORIGINAL_COLOUR, fg_color.name())
+                    fg_color = readable_colour(fg_color, getattr(self.style, 'chat_bg', None) or self.style.window_bg)
                 fmt.setForeground(fg_color)
             
             bg_color_type = attr["background"][0]

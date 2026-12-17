@@ -1,6 +1,16 @@
 """Colours and fonts for the main window and the windows it opens. Mixed into ``RudeGui``."""
+import logging
+
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QColor
+
 from rudechat4.GUI.window_theme import apply_window_theme
 from rudechat4.Util.fonts import css_family, mono_font
+from rudechat4.Util.rude_formatter import recolour_text
+
+# The colours that are painted onto text and list entries, and so have to be repainted when they change.
+PAINTED = ("chat_bg", "window_fg", "url_color", "main_nickname_color", "list_bg", "list_server_fg",
+           "list_channel_current_bg", "list_channel_select_bg")
 
 
 class ThemeMixin:
@@ -59,6 +69,14 @@ class ThemeMixin:
 
         # Apply Scrollbar Theme
         self.setStyleSheet(f"""
+            QSplitter::handle {{
+                background: transparent;
+            }}
+
+            QSplitter::handle:hover {{
+                background: {self.scrollbar_bg};
+            }}
+
             QScrollBar:vertical {{
                 border: none;
                 background: {self.scrollbar_bg };
@@ -114,6 +132,47 @@ class ThemeMixin:
         self.channel_selector_list.setStyleSheet(self.channel_selector_list.styleSheet() + f"selection-background-color: {self.list_channel_current_bg};")
         self.highlight_who_channels()
         self.apply_window_themes()
+
+    def repaint_for_theme(self):
+        """Carry a change of colours over to what was already painted with the old ones. Call it after
+        ``set_gui_theme``: once at start-up to note the colours, then whenever the settings are applied."""
+        new = {name: getattr(self, name, None) for name in PAINTED}
+        old, self.painted_colours = getattr(self, "painted_colours", None), new
+        if old is None or old == new or None in old.values() or None in new.values():
+            return
+        try:
+            recolour_text(self.chat_box, old, new)
+            self.repaint_lists(old, new)
+            for window, ui in list(getattr(self, "pop_out_windows", {}).values()):
+                recolour_text(ui.display_text, old, new)
+                ui.highlight_away_users()
+        except Exception as e:  # A colour left behind must not stop the rest of the settings applying
+            logging.error(f"Error repainting for the new colours: {e}")
+
+    def repaint_lists(self, old, new):
+        """Channel and server entries keep the background they were given, so swap old theme colours for new."""
+        swaps = {QColor(old[name]).name(): QColor(new[name])
+                 for name in ("list_bg", "list_channel_current_bg", "list_channel_select_bg")}
+        channels = self.channel_selector_list
+        for index in range(channels.count()):
+            item = channels.item(index)
+            brush = item.background()
+            if brush.style() != Qt.BrushStyle.NoBrush and brush.color().name() in swaps:
+                item.setBackground(swaps[brush.color().name()])
+
+        for colours in getattr(self, "server_colors", {}).values():
+            for key, names in (("bg", ("list_bg", "list_channel_current_bg")), ("fg", ("list_server_fg",))):
+                for name in names:
+                    if colours.get(key) == old[name]:
+                        colours[key] = new[name]
+                        break
+        servers = self.server_selector_box
+        for index, colours in getattr(self, "server_colors", {}).items():
+            if 0 <= index < servers.count():
+                servers.setItemData(index, QColor(colours.get("fg", new["list_server_fg"])),
+                                    Qt.ItemDataRole.ForegroundRole)
+                servers.setItemData(index, QColor(colours.get("bg", new["list_bg"])),
+                                    Qt.ItemDataRole.BackgroundRole)
 
     # The separate windows that are kept: the DCC transfers window and the settings window.
     THEMED_WINDOWS = ("dcc_window", "settings_window")

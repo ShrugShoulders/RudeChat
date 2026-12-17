@@ -74,6 +74,25 @@ class GuiSettingsMixin:
         self.scrollbar_bg = color('Utility', 'scrollbar_bg', '#2a2e32')
         self.url_color = color('Utility', 'url_color', '#3d85c6')
         self.shortcut_keys = read_shortcuts(config)
+
+        def number(option, default, low, high):  # Written by dragging the dividers, so a bad one is just ignored
+            value = config.get('Layout', option, fallback='')
+            return min(max(int(value), low), high) if value.isdecimal() else default
+
+        def choice(option, choices):
+            value = config.get('Layout', option, fallback='').strip().lower()
+            return value if value in choices else choices[0]
+
+        self.side_pane_place = choice('side_pane', ('right', 'left', 'split', 'hidden'))
+        self.last_side_pane = choice('last_side_pane', ('right', 'left', 'split'))  # What the shortcut brings back
+        self.show_topic = flag('Layout', 'show_topic', True)
+        self.show_nick_label = flag('Layout', 'show_nick_label', True)
+        self.show_menu_bar = flag('Layout', 'show_menu_bar', True)
+        self.top_list = choice('top_list', ('users', 'channels'))
+        self.side_width = number('side_width', 0, 80, 4000)  # 0: fit the list font
+        self.left_width = number('left_width', 0, 80, 4000)  # The left pane when the lists are split
+        self.popout_width = number('popout_width', 0, 80, 4000)
+        self.users_percent = number('users_percent', 50, 5, 95)
         self.dcc_settings = DccSettings.from_config(config)
 
     def spellcheck_nicknames(self):
@@ -112,7 +131,9 @@ class GuiSettingsMixin:
     def apply_settings(self):
         self.highlight_away_users()
         self.set_gui_theme()
+        self.apply_layout()
         self.apply_font_change()
+        self.repaint_for_theme()
         self.apply_format_settings()
         self.load_nickname_colors()
         self.reset_nick_colors()
@@ -173,6 +194,8 @@ class GuiSettingsMixin:
         for _, ui in self.pop_out_windows.values():
             if hasattr(ui, 'set_bar_shortcut'):
                 ui.set_bar_shortcut(self.shortcut_keys.get('toggle_format_bar', ''))
+            if hasattr(ui, 'set_side_shortcut'):
+                ui.set_side_shortcut(self.shortcut_keys.get('toggle_side_pane', ''))
 
     def apply_spellcheck_settings(self):
         """Push the spell check options to the main entry and every open pop-out."""

@@ -68,6 +68,7 @@ class RudeGui(
 
         # Set GUI Theme
         self.set_gui_theme()
+        self.repaint_for_theme()  # Notes the colours, so a later change knows what to replace
         self.apply_format_settings()
 
         # Initialise client
