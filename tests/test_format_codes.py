@@ -482,6 +482,8 @@ class ToggleBar(unittest.TestCase):
             self.assertFalse(entry.format_bar.isVisible())
             self.assertFalse(action.isChecked())
             self.assertEqual(open(path).read(), "[Entry]\n# keep me\nformat_bar = false\nspellcheck = true\n")
+            with open(path, "rb") as handle:  # On Windows a second newline translation would leave "\r\r\n".
+                self.assertNotIn(b"\r\r", handle.read())
             rude_gui.RudeGui.toggle_format_bar(gui)
             self.assertTrue(entry.format_bar.isVisible())
             self.assertTrue(action.isChecked())

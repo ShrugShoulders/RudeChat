@@ -17,6 +17,12 @@ except ImportError as e:  # PyQt6 is not installed
     IMPORT_ERROR = e
 
 
+def css_monospace():
+    """The system monospace font as a style sheet writes it: quoted, unless it is the generic keyword."""
+    name = fonts.system_monospace()
+    return name if name == "monospace" else f'"{name}"'
+
+
 @unittest.skipIf(IMPORT_ERROR is not None, f"PyQt6 is not available: {IMPORT_ERROR}")
 class Monospace(unittest.TestCase):
     @classmethod
@@ -149,7 +155,7 @@ class Monospace(unittest.TestCase):
 
     def test_the_style_sheet_family_is_a_list_that_ends_in_monospace(self):
         tail = f', "{fonts.emoji_family()}"' if fonts.emoji_family() else ""
-        mono = f'"{fonts.system_monospace()}"'
+        mono = css_monospace()
         self.assertEqual(fonts.css_family("Fancy Mono"), f'"Fancy Mono", "Hack", {mono}' + tail)
         self.assertEqual(fonts.css_family("Hack"), f'"Hack", {mono}' + tail)
 
@@ -157,7 +163,7 @@ class Monospace(unittest.TestCase):
         value = fonts.css_family('Courier"; background: red; } QWidget { color: blue')
         for bad in (";", "}", "{", ":"):
             self.assertNotIn(bad, value.replace('", "', ""))
-        self.assertIn('"Hack", ' + f'"{fonts.system_monospace()}"', value)
+        self.assertIn('"Hack", ' + css_monospace(), value)
 
     def test_mono_font_is_fixed_pitch_with_the_monospace_hint(self):
         font = fonts.mono_font("No Such Font Anywhere", 14)
@@ -259,7 +265,7 @@ class InTheWindows(unittest.TestCase):
         for name in ("chat_box", "topic_label", "text_field", "user_selector_list", "channel_selector_list",
                      "user_selector_label", "channel_selector_label", "id_label"):
             with self.subTest(widget=name):
-                self.assertIn(f'font-family: "Fancy Mono", "Hack", "{fonts.system_monospace()}"', getattr(gui, name).sheets[-1])
+                self.assertIn(f'font-family: "Fancy Mono", "Hack", {css_monospace()}', getattr(gui, name).sheets[-1])
 
     def test_a_pop_out_names_a_monospace_fallback_too(self):
         from rudechat4.GUI import rude_popout
@@ -290,7 +296,7 @@ class InTheWindows(unittest.TestCase):
         rude_popout.RudePopout.set_theme(ui, Widget())
         for name in ("display_text", "user_list", "topic_label", "user_label", "input"):
             with self.subTest(widget=name):
-                self.assertIn(f'"Fancy Mono", "Hack", "{fonts.system_monospace()}"', getattr(ui, name).sheets[-1])
+                self.assertIn(f'"Fancy Mono", "Hack", {css_monospace()}', getattr(ui, name).sheets[-1])
 
 
 if __name__ == "__main__":

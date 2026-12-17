@@ -176,7 +176,8 @@ class GuiSettingsMixin:
                     text = handle.read()
             except FileNotFoundError:
                 text = ''
-            write_text_atomically_sync(path, set_ini_value(text, 'Entry', 'format_bar', 'true' if visible else 'false'))
+            write_text_atomically_sync(path, set_ini_value(text, 'Entry', 'format_bar', 'true' if visible else 'false'),
+                                       newline='')  # The text was read with its own line endings
         except (OSError, UnicodeError) as e:
             logging.error(f"Could not save the formatting buttons setting: {e}")
 

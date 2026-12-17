@@ -21,7 +21,7 @@ import aiofiles
 _locks = weakref.WeakKeyDictionary()
 
 
-def write_text_atomically_sync(path, text, private=False, encoding="utf-8"):
+def write_text_atomically_sync(path, text, private=False, encoding="utf-8", newline=None):
     """Replace the file at ``path`` with ``text``, as one complete version, from code that is not async.
 
     The text goes to a temporary file in the same folder, which is flushed to disk and then swapped
@@ -29,7 +29,8 @@ def write_text_atomically_sync(path, text, private=False, encoding="utf-8"):
 
     ``private`` makes the temporary file, and so the result, readable by its owner only, from the
     moment it exists. Otherwise an existing file keeps its permissions. ``encoding`` should match the
-    way the file is read.
+    way the file is read. ``newline`` is as for ``open``: pass "" when ``text`` already has the line
+    endings to keep, or Windows turns each "\r\n" into "\r\r\n".
     """
     path = os.fspath(path)
     temp_path = f"{path}.{uuid.uuid4().hex}.tmp"
@@ -39,7 +40,7 @@ def write_text_atomically_sync(path, text, private=False, encoding="utf-8"):
         mode = 0o600 if private else 0o666
         file_descriptor = os.open(temp_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
         created = True
-        with os.fdopen(file_descriptor, "w", encoding=encoding) as f:
+        with os.fdopen(file_descriptor, "w", encoding=encoding, newline=newline) as f:
             f.write(text)
             f.flush()
             os.fsync(f.fileno())
