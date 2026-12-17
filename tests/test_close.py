@@ -8,6 +8,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 try:
+    from PyQt6.QtCore import Qt
     from rudechat4.__main__ import Window
     from rudechat4.rude_gui import RudeGui
 except ImportError:  # GUI dependencies are missing
@@ -40,6 +41,27 @@ class FakeGui:
 
     def client_shutdown(self):
         self.calls.append("shutdown")
+
+
+@unittest.skipIf(Window is None, "GUI dependencies are missing")
+class DockReopen(unittest.TestCase):
+    def activate(self, state, visible=False, shutting_down=False):
+        calls = []
+        gui = SimpleNamespace(shutting_down=shutting_down, restore_from_tray=lambda: calls.append("restore"))
+        Window.app_state_changed(SimpleNamespace(gui=gui, isVisible=lambda: visible), state)
+        return calls
+
+    def test_activating_the_app_brings_back_a_hidden_window(self):
+        self.assertEqual(self.activate(Qt.ApplicationState.ApplicationActive), ["restore"])
+
+    def test_a_window_already_on_screen_is_left_alone(self):
+        self.assertEqual(self.activate(Qt.ApplicationState.ApplicationActive, visible=True), [])
+
+    def test_losing_focus_does_nothing(self):
+        self.assertEqual(self.activate(Qt.ApplicationState.ApplicationInactive), [])
+
+    def test_a_window_closing_for_good_is_not_brought_back(self):
+        self.assertEqual(self.activate(Qt.ApplicationState.ApplicationActive, shutting_down=True), [])
 
 
 @unittest.skipIf(Window is None, "GUI dependencies are missing")

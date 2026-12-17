@@ -2,7 +2,7 @@
 import platform
 import sys
 
-from PyQt6.QtCore import QTimer
+from PyQt6.QtCore import QTimer, Qt
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QApplication, QMainWindow
 
@@ -84,6 +84,13 @@ class Window(QMainWindow):
         """Store a reference to the RudeGui instance."""
         self.gui = gui_instance
 
+    def app_state_changed(self, state):
+        """Bring back a window hidden in the tray when its Dock icon is clicked (macOS)."""
+        gui = self.gui
+        if (state == Qt.ApplicationState.ApplicationActive and not self.isVisible()
+                and gui is not None and not getattr(gui, 'shutting_down', False)):
+            gui.restore_from_tray()
+
     def closeEvent(self, event):
         """Handle a request to close the window.
 
@@ -142,6 +149,8 @@ def __main__():
 
     QTimer.singleShot(100, qt_update)
     root.show()
+    if platform.system() == "Darwin":
+        app.applicationStateChanged.connect(root.app_state_changed)
     app.exec()
 
 if __name__ == '__main__':

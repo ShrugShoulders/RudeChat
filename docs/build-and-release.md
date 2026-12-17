@@ -111,7 +111,7 @@ The `on:` block has two triggers:
 - A push of a tag that matches `v*`.
 - `workflow_dispatch`, which means a manual run from the Actions tab.
 
-Pushes to branches and pull requests don't trigger a build. They run [`tests.yml`](../.github/workflows/tests.yml), which runs the test suite on `ubuntu-latest`. The build workflow calls it too, and every build job waits for it to pass.
+Pushes to branches and pull requests don't trigger a build. They run [`tests.yml`](../.github/workflows/tests.yml), which runs the test suite on Linux, macOS and Windows. The build workflow calls it too, and every build job waits for it to pass. A Windows failure is shown but doesn't block the build, until the `continue-on-error` line in `tests.yml` is removed.
 
 GitHub only shows the **Run workflow** button for workflow files that are on the default branch, `RudeChat4`. Until these files are merged there, start a build by pushing a tag.
 
@@ -129,7 +129,7 @@ Every job uploads its `release/` output with `actions/upload-artifact@v4`:
 | `installer-linux-musl` | `rudechat-Linux-musl-x86_64.tar.gz` |
 | `installer-gentoo` | `rudechat-Gentoo-x86_64.tar.gz`, `rudechat-bin-<version>.ebuild` |
 
-The workflow has no step that creates a GitHub Release or attaches files to one. Someone has to download the artifacts from the workflow run and publish them by hand.
+On a tag build, once every build job has passed, the `release` job downloads these files and attaches them to a draft GitHub release for the tag. You write the notes and publish it. If a release for the tag already exists, the files are added to it, and files on a published release are never replaced. A manual run makes no release.
 
 ## Where the version is set
 
@@ -163,8 +163,8 @@ The tag is `v` followed by the version, such as `v4.2.0-4`. A tag without the `v
    git push origin v4.2.0-4
    ```
 
-4. Wait for the build in the Actions tab, then download its artifacts.
-5. Create a GitHub release from the tag and attach the files.
+4. Wait for the build in the Actions tab. It ends by making a draft release with every installer attached.
+5. Open the draft on the Releases page, paste the release notes and publish it.
 
 If you create the tag from GitHub's release page instead, set **Target** to the branch you are releasing. It defaults to `RudeChat4`.
 

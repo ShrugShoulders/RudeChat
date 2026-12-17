@@ -13,9 +13,9 @@
 - [x] Server connection password (`server_password`)
 - [x] SOCKS5 and HTTP CONNECT proxies (`proxy_type` and friends), including `/upload`
 
-## RudeChat 4 carry-overs (1 of 2 done)
-- [ ] Small bugfixes
-	- [ ] Make clicking on the app reopen the window (macOS)
+## RudeChat 4 carry-overs (2 of 2 done)
+- [x] Small bugfixes
+	- [x] Make clicking on the app reopen the window (macOS)
 - [x] OS builds
 
 ## Commands

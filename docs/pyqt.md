@@ -35,7 +35,7 @@ QApplication                      __main__.py
 | `channel_selector_list` | 3, 2 |
 | `server_selector_box` | 4, 2 |
 
-Rows 1 and 3 have stretch 1, so the chat area and the two lists share the spare height. A `RudeServerListWidget` exists but its use in `init_layout` is commented out. A combo box replaced it.
+Rows 1 and 3 have stretch 1, so the chat area and the two lists share the spare height.
 
 `Window` owns the menu bar (Chat, Colors, Config, plus an App menu on macOS). `RudeGui.__init__` connects those actions to its own methods, for example `chat_clear_chat_action.triggered` to `clear_chat_window`.
 
@@ -47,7 +47,6 @@ Rows 1 and 3 have stretch 1, so the chat area and the two lists share the spare 
 | `RudeMessageEntry` | `QPlainTextEdit` locked to one line | `Components/rude_message_entry.py` | Spell check, formatting shortcuts, a Colors and Formatting context menu, a live preview of the codes (`RudeFormatPreview`), a colour picker popup (`RudeColorPicker`) and an optional button row (`RudeFormatBar`, which attaches itself as `entry.format_bar`). Its `cursorPosition`, `setCursorPosition` and `selectionStart` use Python string indices, and convert to Qt's UTF-16 positions at each cursor call, so emoji earlier in the line don't shift edits |
 | `RudeUserListWidget` | `QListWidget` | `Components/rude_user_list_widget.py` | Context menu: DM, whois, ignore, unignore, kick, and user data in the main window. A pop-out passes its own client and channel, so its menu acts on its own server. |
 | `RudeChannelListWidget` | `QListWidget` | `Components/rude_channel_list_widget.py` | Context menu: leave or close, pop out |
-| `RudeServerListWidget` | `QListWidget` | `Components/rude_server_list_widget.py` | Context menu: connect, disconnect |
 | `RudeServerSelector` | `QComboBox` | `Components/rude_server_selector.py` | `reselected` signal when the current entry is picked again |
 | `RudeColorOption` | `QWidget` | `Components/rude_color_option.py` | Line edit plus a button that opens `QColorDialog` |
 
@@ -143,7 +142,7 @@ Theme values come from `gui_config.ini`, which `RudeGui.read_config` reads. `Rud
 
 ## Platform notes
 
-- **macOS:** `__main__.py` imports `lookUpClass` from `objc` only when `platform.system() == "Darwin"`. The package that provides it, `pyobjc-core`, is in the dependency lists for macOS. `Window.show_mac_about_panel` uses it to show the native About panel. The menu bar uses `setNativeMenuBar(True)`. The app builds as a `.app` with py2app. Clicking the app in the Dock doesn't reopen a hidden window yet (listed in the README to-do).
+- **macOS:** `__main__.py` imports `lookUpClass` from `objc` only when `platform.system() == "Darwin"`. The package that provides it, `pyobjc-core`, is in the dependency lists for macOS. `Window.show_mac_about_panel` uses it to show the native About panel. The menu bar uses `setNativeMenuBar(True)`. The app builds as a `.app` with py2app. Clicking the app's Dock icon brings back a window hidden in the tray: `Window.app_state_changed` is connected to `applicationStateChanged` on macOS only.
 - **Windows and Linux:** the underline shortcut differs (Ctrl+U or Ctrl+N), and `ICON_FILE` in `global_variables.py` picks an `.ico` or `.png` by platform.
 - **Window size:** `RudeGui.set_screen_size` starts the window at half the primary screen's width and height, falling back to 800 x 600.
 

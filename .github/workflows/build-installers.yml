@@ -455,3 +455,39 @@ jobs:
 
       - name: Smoke test the Nix build
         run: python3 .github/scripts/smoke_test.py result/bin/rudechat 15
+
+  # =========================================================================
+  # 7. RELEASE: collect every installer into a draft, ready to publish
+  # =========================================================================
+  release:
+    name: Draft the release
+    if: github.ref_type == 'tag'
+    needs: [build-standard, build-fedora-rpm, build-arch-pkg, build-musl-alpine, build-gentoo, build-nix]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download the installers
+        uses: actions/download-artifact@v4
+        with:
+          pattern: installer-*
+          path: release
+          merge-multiple: true
+
+      - name: Attach them to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          if draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null); then
+            # Files already on a published release are never replaced.
+            if [ "$draft" = true ]; then
+              gh release upload "$TAG" release/* --clobber
+            else
+              gh release upload "$TAG" release/*
+            fi
+          else
+            gh release create "$TAG" release/* --draft --verify-tag --title "RudeChat ${version/-/ Rev}" --notes ""
+          fi

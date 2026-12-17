@@ -3,8 +3,10 @@ import asyncio
 import base64
 import os
 import stat
+import sys
 import tempfile
 import unittest
+from unittest import mock
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
@@ -242,9 +244,10 @@ class ClientExchange(Files):
 
     def test_the_tilde_in_the_path_is_expanded(self):
         home = self.dir.name
-        old = os.environ.get("HOME")
-        os.environ["HOME"] = home
-        self.addCleanup(lambda: os.environ.__setitem__("HOME", old) if old else os.environ.pop("HOME", None))
+        # Windows reads USERPROFILE for "~", the others read HOME.
+        patch = mock.patch.dict(os.environ, {"HOME": home, "USERPROFILE": home})
+        patch.start()
+        self.addCleanup(patch.stop)
         client = make_client(sasl_ecdsa_key="~/ecdsa.pem")
         client.load_sasl_ecdsa_key()
         self.assertIsNotNone(client.sasl_ecdsa_private)
@@ -266,7 +269,8 @@ class SaslKeyCommand(Files):
     def test_new_makes_a_private_key_and_prints_the_pubkey_line(self):
         path = os.path.join(self.dir.name, "new.pem")
         client = self.run_command("new", path)
-        self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
+        if sys.platform != "win32":  # File modes are not used on Windows.
+            self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
         key = sasl.load_ecdsa_key(path)
         text = "".join(client.shown)
         self.assertIn(f"/msg NickServ SET PUBKEY {sasl.ecdsa_public_key_text(key)}", text)

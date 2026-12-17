@@ -90,18 +90,6 @@ class LayoutMixin:
 
         self.gridLayout.addWidget(self.user_selector_list, 1, 2, 1, 1)
 
-        # self.server_selector_label = QLabel(self, text="Servers")
-        # self.server_selector_label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
-
-        # self.server_selector_list = RudeServerListWidget(self)
-        # self.server_selector_list.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
-        # self.server_selector_list.setSizeAdjustPolicy(QAbstractScrollArea.SizeAdjustPolicy.AdjustToContents)
-        # self.server_selector_list.itemClicked.connect(self.on_server_change)
-        # self.server_selector_list.setItemAlignment(Qt.AlignmentFlag.AlignLeading)
-        # self.server_selector_list.setAutoFillBackground(True)
-
-        # self.gridLayout.addWidget(self.server_selector_list, 4, 2, 1, 1)
-
         self.server_selector_box = RudeServerSelector(self)
         self.server_selector_box.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         self.server_selector_box.currentIndexChanged.connect(self.on_server_change)

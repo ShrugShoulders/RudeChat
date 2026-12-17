@@ -42,7 +42,7 @@ class AlertsMixin:
         if (channel != self.current_channel) or (sender != self.current_channel):
             self.highlight_channel(channel)
 
-        # Highlight the server in the server_selector_list if it's not selected
+        # Highlight the server in the server box if it's not selected
         self.highlight_server(is_mention=True)
 
         # Play the beep sound/notification

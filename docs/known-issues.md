@@ -42,7 +42,7 @@ Links open the file, and some open the line. Line numbers match the commit above
 
 | Status | Where | What is wrong | Likely impact |
 | --- | --- | --- | --- |
-| confirmed | [`sort_users`](../src/rudechat4/Client/client_messages.py) | `sort_users` orders the names inside each status group with the plain string as the key, so it is case sensitive (run: `Alice, Zoe, apple, bob, zed`). | Capitalised nicknames come before every lowercase one in the user list. Cosmetic. |
+| accepted | [`sort_users`](../src/rudechat4/Client/client_messages.py) | `sort_users` orders the names inside each status group with the plain string as the key, so it is case sensitive (run: `Alice, Zoe, apple, bob, zed`). | Capitalised nicknames come before every lowercase one in the user list. This is the wanted order. |
 
 ## Blocking calls inside coroutines
 
@@ -59,7 +59,6 @@ Sound playback runs in a `threading.Thread` and calls `subprocess.run`, plus `os
 
 | Status | Where | What is wrong | Likely impact |
 | --- | --- | --- | --- |
-| confirmed | [Components/rude_server_list_widget.py:6](../src/rudechat4/Components/rude_server_list_widget.py#L6), [gui_layout.py](../src/rudechat4/GUI/gui_layout.py) | `RudeServerListWidget` is imported ([import](../src/rudechat4/GUI/gui_layout.py)) but never created. The call sites are commented out, and the server picker is a `QComboBox` (`server_selector_box`). More commented-out styling for it is in [`set_gui_theme`](../src/rudechat4/GUI/gui_theme.py). | Dead widget and dead comments. |
 
 ## Smaller defects
 

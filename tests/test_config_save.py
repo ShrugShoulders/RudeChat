@@ -6,6 +6,7 @@ Run from the repo root: PYTHONPATH=src python -m unittest discover tests
 import os
 import shutil
 import stat
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -24,6 +25,9 @@ except ImportError as e:  # PyQt6 is not installed
     IMPORT_ERROR = e
 
 DEFAULTS = Path(__file__).resolve().parent.parent / "src" / "rudechat4" / "DefaultConfig"
+
+
+POSIX_MODES = unittest.skipIf(sys.platform == "win32", "file modes are not used on Windows")
 
 
 def mode(path):
@@ -73,6 +77,7 @@ class SaveConfig(unittest.TestCase):
                 self.assertEqual((parent.width(), parent.height()), RudeConfigGui.MINIMUM_SIZE)
                 self.assertNotEqual(parent.minimumSize(), parent.maximumSize())
 
+    @POSIX_MODES
     def test_a_server_file_is_saved_private(self):
         editor, path = self.editor("libera.rudeserver")
         os.chmod(path, 0o644)
@@ -82,6 +87,7 @@ class SaveConfig(unittest.TestCase):
         self.assertEqual(self.leftovers(), [])
         self.assertIn("server_name", Path(path).read_text())
 
+    @POSIX_MODES
     def test_the_file_is_never_readable_by_others_even_with_a_loose_umask(self):
         old = os.umask(0)
         self.addCleanup(os.umask, old)
@@ -91,6 +97,7 @@ class SaveConfig(unittest.TestCase):
         editor.save_config()
         self.assertEqual(mode(path), 0o600)
 
+    @POSIX_MODES
     def test_a_file_without_secrets_keeps_its_permissions(self):
         editor, path = self.editor("gui_config.ini")
         os.chmod(path, 0o640)
@@ -137,6 +144,7 @@ class SaveConfig(unittest.TestCase):
         self.assertEqual(self.leftovers(), [])
         self.assertEqual(self.saved, [])
 
+    @POSIX_MODES
     def test_a_new_server_name_makes_a_new_private_file_and_keeps_the_old(self):
         editor, path = self.editor("libera.rudeserver")
         before = Path(path).read_bytes()
@@ -160,6 +168,7 @@ class SaveConfig(unittest.TestCase):
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"PyQt6 is not available: {IMPORT_ERROR}")
 class Helper(unittest.TestCase):
+    @POSIX_MODES
     def test_a_private_file_is_private_from_the_start(self):
         with tempfile.TemporaryDirectory() as folder:
             path = os.path.join(folder, "secret.ini")

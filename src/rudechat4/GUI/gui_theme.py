@@ -49,14 +49,6 @@ class ThemeMixin:
             font-size: {self.list_font_size}px;
         """)
 
-        # Apply Server List Theme
-        # self.server_selector_list.setStyleSheet(f"""
-        #     color: {self.list_server_fg};
-        #     background-color: {self.list_bg};
-        #     font-family: {css_family(self.list_font_family)};
-        #     font-size: {self.list_font_size}px;
-        # """)
-
         # Apply Channel List Theme
         self.channel_selector_list.setStyleSheet(f"""
             color: {self.list_channel_fg};
@@ -119,7 +111,6 @@ class ThemeMixin:
         self.topic_label.set_link_color(self.url_color)
 
         # Apply Selection Colors
-        # self.server_selector_list.setStyleSheet(self.server_selector_list.styleSheet() + f"selection-background-color: {self.list_channel_current_bg};")
         self.channel_selector_list.setStyleSheet(self.channel_selector_list.styleSheet() + f"selection-background-color: {self.list_channel_current_bg};")
         self.highlight_who_channels()
         self.apply_window_themes()

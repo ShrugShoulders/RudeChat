@@ -10,7 +10,13 @@ on:
 
 jobs:
   tests:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    # Windows is reported but does not block a release yet. Delete this line once it passes.
+    continue-on-error: ${{ matrix.os == 'windows-latest' }}
     timeout-minutes: 15
     steps:
       - name: Checkout repository
@@ -22,6 +28,7 @@ jobs:
           python-version: '3.13'
 
       - name: Install Qt system libraries
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libegl1 libgl1 libfontconfig1 libxkbcommon-x11-0 libxcb-cursor0 libdbus-1-3
