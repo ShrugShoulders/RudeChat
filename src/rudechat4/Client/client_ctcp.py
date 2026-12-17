@@ -3,7 +3,6 @@ from datetime import datetime
 import logging
 import time
 
-from PyQt6.QtGui import QColor
 import pytz
 
 from rudechat4 import __version__
@@ -166,6 +165,9 @@ class CtcpMixin:
             await self.ensure_dm_tab(sender)
             target = sender
 
+        ctcp_content = ctcp_content or ""  # A bare /me has no text
+        mentioned = not self.is_own_nick(sender) and self.is_it_a_mention(ctcp_content)
+
         colored_sender = self.ansi_color_nickname(sender)
         colored_content = self.color_message_mentions(target, ctcp_content)
         try:
@@ -206,18 +208,13 @@ class CtcpMixin:
                 except Exception as e:
                     logging.error(f"Error Handling Popped Out Windows ACTION command: {e}")
 
-            else:
-                # If it's not the currently viewed channel, highlight the channel in green in the Listbox
-                if target != self.current_channel:
-                    for idx in range(self.gui.channel_selector_list.count()):
-                        if self.gui.channel_selector_list.item(idx).text() == target:
-                            current_bg = self.gui.channel_selector_list.item(idx).background().color().name()
-
-                            if current_bg != self.mention_note_color:  # A mention stays marked
-                                self.gui.channel_selector_list.item(idx).setBackground(QColor(self.activity_note_color))
-                            break
+            elif target != self.current_channel:
+                self.highlight_channel_if_not_current(target, sender, mentioned)
         except Exception as e:
             logging.error(f"Exception in handle_action_ctcp: {e}")
+
+        if mentioned:
+            await self.notify_user_if_mentioned(ctcp_content, target, sender, timestamp, is_action=True)
 
     async def send_ctcp_request(self, target_nick, ctcp_command):
         """Sends a CTCP request to a target."""

@@ -28,7 +28,7 @@ def human_size(size):
         size /= 1024
 
 
-def upload_question(path, url, expiry="1 day"):
+def upload_question(path, url, expiry="1 day", channel=None):
     """Return the text of the confirmation: what leaves the machine, where, and for how long."""
     host = urllib.parse.urlsplit(url).hostname or url
     try:
@@ -39,7 +39,7 @@ def upload_question(path, url, expiry="1 day"):
         f"Send {os.path.basename(path)} ({size}) to {host}?",
         "",
         f"The whole file is uploaded as a public paste. Anyone with the link can read it, and it stays up for {expiry}. "
-        "The link is then posted in the current channel.",
+        f"The link is then posted in {channel or 'the current channel'}.",
     ]
     if looks_secret(path):
         lines += ["", "This file name suggests it holds passwords or keys."]

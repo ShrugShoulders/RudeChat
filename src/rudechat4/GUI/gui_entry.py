@@ -27,13 +27,17 @@ class EntryMixin:
 
     def start_upload(self):
         """Pick a file here, in a Qt slot, so no dialog opens while the asyncio loop is running."""
+        client = self.irc_client
+        channel = client.sendable_channel(dcc_chat=True)  # The link goes here, whatever is on screen later
+        if channel is None:
+            return
         filename, _ = QFileDialog.getOpenFileName(self, 'Open File')
-        if filename and self.confirm_upload(filename):
-            spawn(self.irc_client.handle_upload(filename), name="handle_upload", loop=self.irc_client.loop)
+        if filename and self.confirm_upload(filename, channel):
+            spawn(client.handle_upload(filename, channel), name="handle_upload", loop=client.loop)
 
-    def confirm_upload(self, filename):
+    def confirm_upload(self, filename, channel):
         """Ask before the file leaves the machine. Anything but Yes cancels."""
-        box = QMessageBox(QMessageBox.Icon.Question, "Upload File", upload_question(filename, UPLOAD_URL),
+        box = QMessageBox(QMessageBox.Icon.Question, "Upload File", upload_question(filename, UPLOAD_URL, channel=channel),
                           QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self)
         box.setDefaultButton(QMessageBox.StandardButton.No)
         return box.exec() == QMessageBox.StandardButton.Yes

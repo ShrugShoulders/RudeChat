@@ -128,21 +128,32 @@ def scan(text):
 # The shorthand. A marker opens after the start of the line, a space or punctuation, and closes before one, with
 # no space inside the marks. That leaves snake_case, 2*3*4, file*.txt and web addresses alone.
 _SHORTHAND = (
-    (re.compile(r"(?<![\w_\\])__(?![\s_])(.+?)(?<![\s_\\])__(?![\w_])"), UNDERLINE),
-    (re.compile(r"(?<![\w~\\])~~(?![\s~])(.+?)(?<![\s~\\])~~(?![\w~])"), STRIKE),
-    (re.compile(r"(?<![\w*\\])\*(?![\s*])([^*]+?)(?<![\s\\])\*(?![\w*])"), BOLD),
-    (re.compile(r"(?<![\w_\\])_(?![\s_])([^_]+?)(?<![\s\\])_(?![\w_])"), ITALIC),
+    (re.compile(r"(?<![\w_\\/])__(?![\s_])(.+?)(?<![\s_\\])__(?![\w_/])"), UNDERLINE),
+    (re.compile(r"(?<![\w~\\/])~~(?![\s~])(.+?)(?<![\s~\\])~~(?![\w~/])"), STRIKE),
+    (re.compile(r"(?<![\w*\\/])\*(?![\s*])([^*]+?)(?<![\s\\])\*(?![\w*/])"), BOLD),
+    (re.compile(r"(?<![\w_\\/])_(?![\s_])([^_]+?)(?<![\s\\])_(?![\w_/])"), ITALIC),
 )
 _ESCAPED = re.compile(r"\\([*_~])")
+# A web address, without any marks that close around it, as in *see http://example.com*
+_LINK = re.compile(r"(?:\b[a-z][a-z0-9+.-]*://|\bwww\.)\S+?(?=[*_~]*[.,;:!?)]*(?:\s|$))", re.IGNORECASE)
+_HELD = re.compile("\x00(\\d+)\x00")
 
 
 def shorthand_to_codes(line):
     """``*bold*``, ``_italic_``, ``__underline__`` and ``~~strike~~`` as IRC codes. A backslash before a mark
-    (``\\*``) keeps it as typed. Commands are left alone, except the text of ``/me``."""
+    (``\\*``) keeps it as typed. Web addresses and file paths are left alone. So are commands, except the
+    text of ``/me``."""
     if line.startswith("/"):
         if line.lower().startswith("/me "):
             return line[:4] + shorthand_to_codes(line[4:])
         return line
+    links = []
+
+    def hold(match):
+        links.append(match.group(0))
+        return f"\x00{len(links) - 1}\x00"
+
+    line = _LINK.sub(hold, line.replace("\x00", ""))
     for pattern, code in _SHORTHAND:
         line = pattern.sub(lambda m, code=code: f"{code}{m.group(1)}{code}", line)
-    return _ESCAPED.sub(r"\1", line)
+    return _HELD.sub(lambda m: links[int(m.group(1))], _ESCAPED.sub(r"\1", line))

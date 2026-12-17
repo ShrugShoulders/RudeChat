@@ -57,17 +57,28 @@ class HistoryMixin:
 
     moved_hosts = frozenset()  # Earlier addresses whose history has moved to the one in use
 
-    async def load_channel_messages(self):
+    async def load_channel_messages(self, unnamed=False):
         file_path = os.path.join(G_CONFIG_DIR, f'channel_messages_{self.server_name}.json')
         try:
             self.channel_messages = await self._read_history(file_path)
         except FileNotFoundError:
-            self.channel_messages = {}
+            self.channel_messages = await self._unnamed_history() if unnamed else {}
         except ValueError as e:
             logging.error(f"The history file {file_path} is damaged: {e}")
             self._set_history_aside(file_path)
             self.channel_messages = {}
         self.adopt_history()
+
+    async def _unnamed_history(self):
+        """This server's lines from the file earlier versions shared between servers with no name.
+
+        The file is left as it is, since another such server may have lines in it.
+        """
+        try:
+            data = await self._read_history(os.path.join(G_CONFIG_DIR, 'channel_messages_None.json'))
+        except (OSError, ValueError):
+            return {}
+        return {self.server: data[self.server]} if self.server in data else {}
 
     @staticmethod
     async def _read_history(file_path):

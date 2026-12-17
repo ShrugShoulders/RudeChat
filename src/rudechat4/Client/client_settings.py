@@ -141,6 +141,9 @@ class SettingsMixin:
         name = (values['server_name'] or '').strip()
         if name and rude_ircutil.server_name_problem(name):
             raise ValueError(f"server_name '{values['server_name']}': {rude_ircutil.server_name_problem(name)}")
+        unnamed = not name
+        if unnamed and not rude_ircutil.server_name_problem(config_file):
+            name = config_file  # Its files need a name now, before any of them is read
         values['server_name'] = name or None
         values['proxy_type'] = values['proxy_type'].strip().lower()
         problem = check_proxy_settings(values['proxy_type'], values['proxy_host'], values['proxy_port'])
@@ -154,7 +157,9 @@ class SettingsMixin:
             enable_debug_logging()
         self.init_dcc()
         self.match_file_capitals()
-        await self.load_channel_messages()
+        if unnamed and name:
+            self.move_server_files(self.server, name)  # Lists an earlier version kept under the address
+        await self.load_channel_messages(unnamed=unnamed)
         self.load_away_users_from_file()
         self.friends.use_server(self.list_file_key())
         self.load_ignore_list()

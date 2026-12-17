@@ -192,7 +192,7 @@ class ServersMixin:
         # Refuse a file whose server name is already loaded, before building anything.
         # Two clients with one name would collide, and the second would replace the first.
         file_name = config_file
-        wanted_name = self.peek_server_name(config_file) or fallback_server_name
+        wanted_name = self.peek_server_name(config_file) or config_file
         existing_key, existing = self.find_client(wanted_name.lower(), config_file)
         if existing is not None:
             existing_file = getattr(existing, "config", None)

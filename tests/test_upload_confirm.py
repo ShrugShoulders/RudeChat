@@ -61,7 +61,10 @@ class AskedBeforeUploading(unittest.TestCase):
 
         class Client:
             loop = Loop()
-            async def handle_upload(self, filename):
+            def sendable_channel(self, dcc_chat=False):
+                return "#here"
+
+            async def handle_upload(self, filename, channel):
                 pass
 
         class Gui:

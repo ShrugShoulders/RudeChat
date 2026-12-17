@@ -135,7 +135,6 @@ class DccManager:
         self._recent_offers = {}
         self._tasks = set()
         self.trusted = {}                     # folded nick -> nick, whose file offers are accepted at once (this session only)
-        self._closing = False
 
     # ---- state ----
 
@@ -501,7 +500,7 @@ class DccManager:
 
     def _start_queued(self):
         """Start queued downloads while there are free slots."""
-        if self._closing or not self.enabled:
+        if not self.enabled:
             return
         for transfer in self.queued():
             if self._slots_full():
@@ -936,7 +935,6 @@ class DccManager:
 
     def shutdown(self):
         """Stop everything: tasks, listeners, sockets and timers. Partial downloads stay on disk for a later resume."""
-        self._closing = True
         self._log(logging.INFO, "shutting down with %d live transfer(s)", sum(1 for t in self.transfers.values() if t.live))
         for transfer in list(self.transfers.values()):
             if transfer.live:

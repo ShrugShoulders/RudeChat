@@ -50,12 +50,13 @@ class MessagesMixin:
                 return True
         return False
 
-    async def notify_user_if_mentioned(self, message, target, sender, timestamp):
+    async def notify_user_if_mentioned(self, message, target, sender, timestamp, is_action=False):
         # Same test the highlighting uses, so a channel never lights up without a /mentions entry.
         if not self.is_it_a_mention(message):
             return
 
-        self.mentions.setdefault(target, []).append(f'{timestamp} <{sender}> {message}')
+        said = f'* {sender}' if is_action else f'<{sender}>'
+        self.mentions.setdefault(target, []).append(f'{timestamp} {said} {message}')
 
         # Reattach before notifying. The highlight only applies to channels in joined_channels.
         if self.znc_connection and target.startswith(tuple(self.chantypes)):

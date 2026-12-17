@@ -244,11 +244,24 @@ class ExtrasMixin:
         except Exception as e:
             raise UploadError(f"An unexpected error occured: {e}")
 
-    async def handle_upload(self, filename):
-        """Upload the chosen file and post the link. The file dialog is opened by the caller, not here."""
+    async def handle_upload(self, filename, channel):
+        """Upload the chosen file and post the link in ``channel``, the chat it was started from."""
         try:
             link = await asyncio.to_thread(self.upload_paste, filename)
         except UploadError as e:
             self.show_upload_error(str(e))
             return
-        await self.command_parser("RudeChat Upload: " + link)
+        if channel not in self.joined_channels:
+            self.show_upload_error(f"You are no longer in {channel}, so the link was not posted:\n{link}")
+            return
+        text = "RudeChat Upload: " + link
+        window = self.pop_out_window(channel)
+        if window is not None:
+            await self.command_parser(text, pop_out=(channel, window))
+            return
+        await self.register_user_activity()
+        self.user_send_failed = False
+        await self.send_message_chunks([text], channel, datetime.now().strftime('[%H:%M:%S] ') if self.use_time_stamp else "")
+        if self.user_send_failed:
+            self.user_send_failed = False
+            self.show_upload_error(f"The link could not be posted in {channel}:\n{link}")

@@ -802,6 +802,20 @@ class Chat(Base):
 
 
 class Shutdown(Base):
+    def test_downloads_still_start_after_a_disconnect(self):
+        path, data = self.make_file()
+
+        async def test():
+            alice, bob = pair(self.dir.name)
+            bob.shutdown()  # What /disconnect does. /connect keeps the same manager.
+            bob.trust("alice")
+            await alice.send_file("bob", path)
+            await until(lambda: [t.state for t in bob.list()] == ["done"])
+            alice.shutdown()
+            bob.shutdown()
+
+        run(test())
+
     def test_shutdown_stops_everything(self):
         path, _ = self.make_file(size=1000)
 

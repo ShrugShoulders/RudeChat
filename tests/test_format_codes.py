@@ -508,5 +508,17 @@ class ToggleBar(unittest.TestCase):
         self.assertTrue(any("formatting buttons" in line for line in shortcuts.help_lines()))
 
 
+class ShorthandLeavesAddressesAlone(unittest.TestCase):
+    def test_links_and_paths_are_sent_as_typed(self):
+        for line in ("see https://example.com/pkg/__init__.py", "https://example.com/a/_draft_",
+                     "http://example.com/?q=_x_", "www.example.com/*all*", "path src/__main__.py"):
+            self.assertEqual(fc.shorthand_to_codes(line), line)
+
+    def test_marks_around_a_link_or_a_slash_still_format(self):
+        self.assertEqual(fc.shorthand_to_codes("*see http://example.com*"),
+                         "\x02see http://example.com\x02")
+        self.assertEqual(fc.shorthand_to_codes("*and/or*"), "\x02and/or\x02")
+
+
 if __name__ == "__main__":
     unittest.main()

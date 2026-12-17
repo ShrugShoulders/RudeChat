@@ -808,6 +808,33 @@ class ServerNameInFile(CommandTest):
             client = self.client()
             asyncio.run(client.read_config(save("x", text)))
 
+    def test_a_blank_name_takes_the_entry_name_before_history_is_read(self):
+        import json
+        import tempfile
+        from unittest import mock
+        from rudechat4.Client import client_history, client_lists
+        with open(self.TEMPLATE, encoding="utf-8") as template, tempfile.TemporaryDirectory() as folder:
+            text = template.read().replace("server_name = Libera", "server_name =")
+            temporary_settings(self, folder)
+            client = self.client()
+            settings = save("x", text)
+            host = client._load_config(settings).get("IRC", "server")
+            with open(os.path.join(folder, "channel_messages_None.json"), "w") as old:
+                json.dump({host: {"#a": ["mine\n"]}, "elsewhere": {"#b": ["not mine\n"]}}, old)
+            with open(os.path.join(folder, f"{host}_ignore_list.txt"), "w") as old:
+                old.write("*!a@b\n")
+            client.friends = mock.Mock()
+            client.replace_dms_in_gui = lambda: None
+            client.gui = mock.Mock()
+            client.inform_gui = lambda: None
+            with mock.patch.object(client_history, "G_CONFIG_DIR", folder), \
+                    mock.patch.object(client_lists, "G_CONFIG_DIR", folder):
+                asyncio.run(client.read_config(settings))
+            self.assertEqual(client.server_name, "x")
+            self.assertEqual(client.channel_messages, {host: {"#a": ["mine\n"]}})
+            self.assertTrue(os.path.exists(os.path.join(folder, "x_ignore_list.txt")))
+            self.assertTrue(os.path.exists(os.path.join(folder, "channel_messages_None.json")))
+
     def test_bad_names_stop_the_load(self):
         for name in ("my net", "../evil", "a\\b", ".x"):
             with self.assertRaises(ValueError, msg=name) as caught:
