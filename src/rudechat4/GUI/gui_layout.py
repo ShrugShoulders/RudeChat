@@ -148,6 +148,7 @@ class LayoutMixin:
         self.outer_splitter.addWidget(self.side_splitter)
         self.gridLayout.addWidget(self.outer_splitter, 0, 0)
 
+        self.chat_layout, self.channels_layout = chat_layout, channels_layout
         self.side_pane, self.side_layout = side_pane, side_layout
         self.left_pane, self.left_layout = left_pane, left_layout
         self.list_panes = {'users': users_pane, 'channels': channels_pane}
@@ -159,24 +160,35 @@ class LayoutMixin:
 
     def apply_layout(self):
         """Arrange the window, and the pop-outs, as the layout settings say. Pane sizes are kept."""
-        split = self.side_pane_place == 'split'
+        tabs = self.channel_list_place != 'side'
+        split = self.side_pane_place == 'split' and not tabs  # With tabs there is nothing to put on the left
         side = 0 if self.side_pane_place == 'left' else 1
         if self.side_splitter.indexOf(self.side_pane) != side:
             self.side_splitter.insertWidget(side, self.side_pane)  # Moves it: a splitter holds a widget once
         self.side_splitter.held = side
 
         channels = self.list_panes['channels']
+        self.channel_selector_list.set_tabs(tabs)
+        if tabs:
+            # Taken out first, so the position is counted without it
+            self.channels_layout.addWidget(self.channel_selector_list)
+            below = self.channel_list_place == 'below'
+            self.chat_layout.insertWidget(self.chat_layout.indexOf(self.chat_box) + below, self.channel_selector_list)
+        elif self.channels_layout.indexOf(self.channel_selector_list) < 0:
+            self.channels_layout.addWidget(self.channel_selector_list)
+
         if split:
             self.left_layout.addWidget(channels, 1)  # Takes it out of wherever it was
             self.left_layout.addWidget(self.server_selector_box)
         else:
-            first = self.list_panes[self.top_list]
+            first = self.list_panes['users' if tabs else self.top_list]
             if self.lists_splitter.indexOf(channels) < 0:
                 self.lists_splitter.addWidget(channels)
             if self.lists_splitter.indexOf(first) != 0:
                 self.lists_splitter.insertWidget(0, first)
             self.side_layout.addWidget(self.server_selector_box)
             self.lists_splitter.share = self.top_share(self.users_percent / 100)
+        channels.setVisible(not tabs)  # With tabs the users have the whole height
 
         self.left_pane.setVisible(split)
         self.side_pane.setVisible(self.side_pane_place != 'hidden')

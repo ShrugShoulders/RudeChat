@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Channel list widget with a right-click menu for leaving, closing or popping out a channel."""
-from PyQt6.QtCore import QPoint, Qt
+from PyQt6.QtCore import QEvent, QPoint, Qt
 from PyQt6.QtGui import QAction
-from PyQt6.QtWidgets import QListWidget, QMenu
+from PyQt6.QtWidgets import QListView, QListWidget, QMenu
 
 from rudechat4.Util.background import spawn
 
@@ -18,6 +18,41 @@ class RudeChannelListWidget(QListWidget):
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self.show_context_menu)
         self.gui = parent
+        self.tabs = False  # A single row above or below the chat, in place of a column beside it
+        self.horizontalScrollBar().rangeChanged.connect(lambda *_: self._fit_height())  # Room for it, when needed
+
+    def set_tabs(self, tabs):
+        """Lay the same entries out as a row of tabs, or back as a list. Highlights and menus work in both."""
+        self.tabs = tabs
+        self.setFlow(QListView.Flow.LeftToRight if tabs else QListView.Flow.TopToBottom)
+        self.setSpacing(3 if tabs else 0)
+        self.setHorizontalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff if tabs
+                                        else Qt.ScrollBarPolicy.ScrollBarAsNeeded)  # A row only scrolls sideways
+        self._fit_height()
+
+    def _fit_height(self):
+        if self.tabs:
+            bar = self.horizontalScrollBar()
+            room = bar.sizeHint().height() if bar.maximum() > 0 else 0  # Under the row, not over it
+            self.setFixedHeight(self.fontMetrics().height() + 2 * (self.spacing() + self.frameWidth()) + 6 + room)
+        else:
+            self.setMinimumHeight(0)
+            self.setMaximumHeight(16777215)  # Qt's "no limit"
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange) and getattr(self, 'tabs', False):
+            self._fit_height()
+
+    def wheelEvent(self, event):
+        if not self.tabs:
+            super().wheelEvent(event)
+            return
+        delta = event.angleDelta()
+        bar = self.horizontalScrollBar()
+        bar.setValue(bar.value() - (delta.x() or delta.y()) // 2)
+        event.accept()
 
     def show_context_menu(self, pos: QPoint):
         """Displays channel list context menu"""

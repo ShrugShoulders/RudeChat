@@ -8,6 +8,7 @@ RudeChat keeps its files in `~/.config/rudechat` (`G_CONFIG_DIR` in [`global_var
 | `settings.json.bak` | `config_store` | The settings as they were before the last change to them |
 | `old_config/` | `config_store` | The `gui_config.ini`, `.rudeserver` and nickname colour files of an earlier version, after they were converted |
 | `themes/*.json` | The Appearance tab | Your own colour themes, one per file. See [configuration.md](configuration.md) |
+| `layouts/*.json` | The Appearance tab | Your own window layouts, one per file. See [configuration.md](configuration.md) |
 | `first_run.txt` | `FirstRun` | `1` once first-run setup is done |
 | `channel_messages_<server>.json` | `save_channel_messages` | Saved channel history for one server, loaded on startup |
 | `<server>_away_users.json` | `save_away_users_to_file` | Users known to be away on one server |

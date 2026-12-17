@@ -10,15 +10,15 @@ import logging
 from PyQt6.QtCore import QTimer, QUrl
 from PyQt6.QtGui import QDesktopServices, QIcon
 from PyQt6.QtWidgets import (
-    QComboBox, QHBoxLayout, QInputDialog, QLabel, QMessageBox, QPushButton, QTabWidget, QVBoxLayout, QWidget,
+    QCheckBox, QComboBox, QHBoxLayout, QInputDialog, QLabel, QMessageBox, QPushButton, QTabWidget, QVBoxLayout, QWidget,
 )
 
-from rudechat4.Components.rude_color_option import RudeColorOption
 from rudechat4.GUI.rude_colours import RudeColours
 from rudechat4.GUI.rude_config_gui import RudeConfigGui
 from rudechat4.GUI.rude_config_server import RudeConfigServer
-from rudechat4.Util import config_store, shortcuts, themes
+from rudechat4.Util import config_store, layouts, shortcuts, themes
 from rudechat4.Util.atomic_write import make_private_dir
+from rudechat4.Util.preset_files import CUSTOM
 from rudechat4.global_variables import ICON_FILE
 
 APPEARANCE_ENDINGS = ("_bg", "_fg", "_color", "_font_family", "_font_size")
@@ -26,7 +26,7 @@ APPEARANCE_ENDINGS = ("_bg", "_fg", "_color", "_font_family", "_font_size")
 
 def is_appearance(section, option):
     if section == "Layout":  # The pane sizes are set by dragging the dividers, so no tab shows them
-        return option in ("side_pane", "top_list", "show_topic", "show_nick_label", "show_menu_bar")
+        return option in layouts.CHOICES or option in layouts.SWITCHES
     return section not in (shortcuts.SECTION, "DCC") and option.endswith(APPEARANCE_ENDINGS)
 
 
@@ -131,116 +131,132 @@ class AppPage(SettingsPage):
         self.form.load_file(self.form.config_file)
 
 
-class AppearancePage(AppPage):
-    """The colour and font settings, with a drop-down that fills in all the colours of a theme."""
+class PresetRow(QHBoxLayout):
+    """A drop-down that fills the fields of one kind of preset, with buttons to keep and drop the user's own."""
 
-    def __init__(self, window):
-        super().__init__(window, "appearance")
-        row = QHBoxLayout()
-        row.addWidget(QLabel("Theme"))
-        self.theme_box = QComboBox()
-        self.theme_box.textActivated.connect(self.use_theme)
-        row.addWidget(self.theme_box, 1)
-        self.layout_.insertLayout(0, row)
-        buttons = QHBoxLayout()
-        buttons.addStretch(1)
-        for attribute, text, action in (("save_theme_button", "Save as Theme...", self.save_theme),
-                                        ("delete_theme_button", "Delete Theme", self.delete_theme),
-                                        ("folder_button", "Open Themes Folder", self.open_themes_folder)):
+    def __init__(self, page, store, same):
+        super().__init__()
+        self.page, self.store, self.same = page, store, same
+        self.title = store.kind.title()
+        self.addWidget(QLabel(self.title))
+        self.box = QComboBox()
+        self.box.textActivated.connect(self.use)
+        self.addWidget(self.box, 1)
+        for attribute, text, action in (("save_button", "Save as...", self.save),
+                                        ("delete_button", "Delete", self.delete),
+                                        ("folder_button", "Open Folder", self.open_folder)):
             button = QPushButton(text)
             button.setAutoDefault(False)
             button.clicked.connect(lambda _=False, action=action: action())
             setattr(self, attribute, button)
-            buttons.addWidget(button)
-        self.layout_.insertLayout(1, buttons)
-        self.list_themes()
+            self.addWidget(button)
+        self.keys = next(iter(store.builtins.values())).keys()
 
-    def use_theme(self, name):
-        """Fill the colour fields. Nothing changes until Save, and Revert puts the old colours back."""
-        theme = {**themes.THEMES, **themes.user_themes()}.get(name, {})
-        for key, colour in theme.items():
-            if key in self.form.entries:
-                self.form.entries[key].setText(colour)
-        self.theme_box.setCurrentText(name)  # So it wins over another theme with the same colours. The fields,
-        self.show_theme()                    # half filled, matched neither on the way.
+    def fields(self):
+        """What this kind's fields show, as ``{(section, option): text}``."""
+        shown = self.page.form.raw_values()
+        return {key: shown[key] for key in self.keys if key in shown}
 
-    def list_themes(self):
-        """Fill the drop-down again, as theme files may have been added or removed."""
-        chosen = self.theme_box.currentText()
-        self.theme_box.clear()
-        self.theme_box.addItems(themes.THEMES)
-        own = list(themes.user_themes())
+    def use(self, name):
+        """Fill the fields. Nothing changes until Save, and Revert puts the old values back."""
+        for key, value in self.store.all().get(name, {}).items():
+            entry = self.page.form.entries.get(key)
+            if isinstance(entry, QCheckBox):
+                entry.setChecked(value.lower() == "true")
+            elif isinstance(entry, QComboBox):
+                entry.setCurrentText(value)
+            elif entry is not None:
+                entry.setText(value)
+        self.box.setCurrentText(name)  # So it wins over another preset with the same values. The fields,
+        self.show()                    # half filled, matched neither on the way.
+
+    def list(self):
+        """Fill the drop-down again, as files may have been added or removed."""
+        chosen = self.box.currentText()
+        self.box.clear()
+        self.box.addItems(self.store.builtins)
+        own = list(self.store.own())
         if own:
-            self.theme_box.insertSeparator(self.theme_box.count())
-            self.theme_box.addItems(own)
-        self.theme_box.addItem(themes.CUSTOM)
-        self.theme_box.model().item(self.theme_box.count() - 1).setEnabled(False)  # Shown, not chosen
-        self.theme_box.setCurrentText(chosen)
-        self.show_theme()
+            self.box.insertSeparator(self.box.count())
+            self.box.addItems(own)
+        self.box.addItem(CUSTOM)
+        self.box.model().item(self.box.count() - 1).setEnabled(False)  # Shown, not chosen
+        self.box.setCurrentText(chosen)
+        self.show()
 
-    def colour_fields(self):
-        return {key: entry.text() for key, entry in self.form.entries.items() if isinstance(entry, RudeColorOption)}
+    def show(self):
+        name = self.store.matching(self.fields(), self.same, preferred=self.box.currentText())
+        self.box.setCurrentText(name)
+        self.delete_button.setEnabled(name != CUSTOM and name not in self.store.builtins)
 
-    def show_theme(self):
-        name = themes.matching_theme(self.colour_fields(), preferred=self.theme_box.currentText())
-        self.theme_box.setCurrentText(name)
-        self.delete_theme_button.setEnabled(name != themes.CUSTOM and name not in themes.THEMES)
-
-    def save_theme(self):
-        """Keep the colours in the fields as a theme. This writes the theme file only, not the settings."""
-        name, ok = QInputDialog.getText(self, "Save as Theme", "Name for this theme:")
+    def save(self):
+        """Keep what the fields show. This writes the preset's file only, not the settings."""
+        kind = self.store.kind
+        name, ok = QInputDialog.getText(self.page, f"Save {self.title}", f"Name for this {kind}:")
         name = name.strip()
         if not ok or not name:
             return
-        fields = self.colour_fields()
-        theme = {key: fields[key] for key in next(iter(themes.THEMES.values())) if key in fields}
-        existing = themes.saved_name(name)
+        existing = self.store.saved_name(name)
         if existing:
             buttons = QMessageBox.StandardButton
-            answer = QMessageBox.question(self, "Replace Theme", f"Replace the theme '{existing}'?",
+            answer = QMessageBox.question(self.page, f"Replace {self.title}", f"Replace the {kind} '{existing}'?",
                                           buttons.Yes | buttons.No, buttons.No)
             if answer != buttons.Yes:
                 return
             name = existing
         try:
-            themes.save_theme(name, theme)
+            self.store.save(name, self.fields())
         except (OSError, ValueError) as e:
-            QMessageBox.warning(self, "Theme Not Saved", str(e))
+            QMessageBox.warning(self.page, f"{self.title} Not Saved", str(e))
             return
-        self.list_themes()
-        self.theme_box.setCurrentText(name)
-        self.show_theme()
+        self.list()
+        self.box.setCurrentText(name)
+        self.show()
 
-    def delete_theme(self):
-        name = self.theme_box.currentText()
+    def delete(self):
+        name = self.box.currentText()
         buttons = QMessageBox.StandardButton
-        answer = QMessageBox.question(self, "Delete Theme",
-                                      f"Delete the theme '{name}'? Your current colours stay as they are.",
+        answer = QMessageBox.question(self.page, f"Delete {self.title}",
+                                      f"Delete the {self.store.kind} '{name}'? Your current settings stay as they are.",
                                       buttons.Yes | buttons.No, buttons.No)
         if answer != buttons.Yes:
             return
         try:
-            themes.delete_theme(name)
+            self.store.delete(name)
         except OSError as e:
-            QMessageBox.warning(self, "Delete Failed", f"'{name}' could not be deleted:\n{e}")
-        self.list_themes()
+            QMessageBox.warning(self.page, "Delete Failed", f"'{name}' could not be deleted:\n{e}")
+        self.list()
 
-    def open_themes_folder(self):
+    def open_folder(self):
         try:
-            make_private_dir(themes.themes_folder())
+            make_private_dir(self.store.folder())
         except OSError as e:
-            QMessageBox.warning(self, "Themes Folder", f"The folder could not be made:\n{e}")
+            QMessageBox.warning(self.page, f"{self.title}s Folder", f"The folder could not be made:\n{e}")
             return
-        QDesktopServices.openUrl(QUrl.fromLocalFile(themes.themes_folder()))
+        QDesktopServices.openUrl(QUrl.fromLocalFile(self.store.folder()))
+
+
+class AppearancePage(AppPage):
+    """The colour, font and layout settings, with drop-downs for whole themes and layouts."""
+
+    def __init__(self, window):
+        super().__init__(window, "appearance")
+        self.themes = PresetRow(self, themes.THEME_STORE, themes.same)
+        self.layouts = PresetRow(self, layouts.LAYOUT_STORE, layouts.same)
+        for index, row in enumerate((self.themes, self.layouts)):
+            self.layout_.insertLayout(index, row)
+            row.list()
 
     def refresh(self):
         super().refresh()
-        self.list_themes()
+        for row in (self.themes, self.layouts):
+            row.list()
 
     def changed(self):
         super().changed()
-        if hasattr(self, "delete_theme_button"):
-            self.show_theme()
+        if hasattr(self, "layouts"):
+            self.themes.show()
+            self.layouts.show()
 
 
 class ServerPage(SettingsPage):

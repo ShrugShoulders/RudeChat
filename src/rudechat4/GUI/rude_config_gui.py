@@ -17,6 +17,7 @@ from rudechat4.Util import config_store
 from rudechat4.Util import shortcuts
 from rudechat4.Util.config_values import FONT_SIZE_RANGE
 from rudechat4.Util.fonts import font_choices, font_problem
+from rudechat4.Util.layouts import CHOICES as LAYOUT_CHOICES
 from rudechat4.Util.rude_logger import configure_logging
 
 class RudeConfigGui(QScrollArea):
@@ -60,7 +61,7 @@ class RudeConfigGui(QScrollArea):
                                 'format_preview': 'true', 'format_shorthand': 'false', 'emoji_autocomplete': 'true'},
                        shortcuts.SECTION: shortcuts.default_shortcuts(),
                        'Layout': {'side_pane': 'right', 'top_list': 'users', 'show_topic': 'true',
-                                  'show_nick_label': 'true', 'show_menu_bar': 'true'},
+                                  'show_nick_label': 'true', 'show_menu_bar': 'true', 'channel_list': 'side'},
                        'DCC': {'dcc_enabled': 'true', 'dcc_download_folder': '', 'dcc_max_file_mb': '0',
                                'dcc_allow_private': 'false', 'dcc_auto_resume': 'true', 'dcc_max_transfers': '0', 'dcc_offer_limits': 'false',
                                'dcc_external_ip': '', 'dcc_port_range': '', 'dcc_offer_timeout': '300'}}
@@ -120,6 +121,7 @@ class RudeConfigGui(QScrollArea):
 
             'side_pane' : ['User and Channel Lists On the', 'choice'],
             'top_list' : ['List On Top', 'choice'],
+            'channel_list' : ['Channel List (Tabs Above or Below the Chat)', 'choice'],
             'show_topic' : ['Show the Topic Bar', 'bool'],
             'show_nick_label' : ['Show the Nickname and Channel Label', 'bool'],
             'show_menu_bar' : ['Show the Menu Bar (Windows and Linux)', 'bool'],
@@ -146,7 +148,7 @@ class RudeConfigGui(QScrollArea):
     NUMBER_RANGES = {'port': (1, 65535), 'minutes': (1, 1440), 'lines': (1, 50), 'milliseconds': (0, 60000)}
 
     # Options of kind 'choice' and the values the drop-down lists. Subclasses fill it in.
-    CHOICES = {'side_pane': ('right', 'left', 'split', 'hidden'), 'top_list': ('users', 'channels')}
+    CHOICES = dict(LAYOUT_CHOICES)
 
     def field_groups(self):
         """Return (title, section, options) tuples in display order. Subclasses may regroup."""

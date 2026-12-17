@@ -50,7 +50,7 @@
 - [x] Clicking the chat window focuses the text entry box
 - [x] Custom layouts and themes
 - [x] Keep the side pane at a steady width, instead of resizing it to fit the longest nick of the focused channel
-- [ ] Channel tabs above or below the chat, in place of the channel list
-- [ ] Saved layouts: name a whole arrangement and switch between them, like themes
+- [x] Channel tabs above or below the chat, in place of the channel list
+- [x] Saved layouts: name a whole arrangement and switch between them, like themes
 - [ ] One server and channel tree, in place of the server drop-down and the channel list
 - [ ] Split chat: two or more channels side by side in one window

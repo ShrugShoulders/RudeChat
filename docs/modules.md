@@ -93,6 +93,8 @@ Dialogs and secondary windows.
 | `dcc.py` | DCC without sockets: `parse_offer` reads an offer, `safe_filename` and `address_problem` decide what is acceptable, and `DccSettings` reads the `[DCC]` section. See [dcc.md](dcc.md). | 0 / 14 |
 | `format_codes.py` | Colour and format codes without Qt: wrap, insert, strip, `scan` (what a line of codes looks like, for the preview) and `shorthand_to_codes`. | 
 | `emoji_filter.py` | Smileys and `:alias:` names to emoji (`convert`) and `suggest` for the name being typed. | 
+| `preset_files.py` | `PresetStore`: built-in and user presets (themes, layouts), one JSON file each for the user's own. |
+| `layouts.py` | The built-in window layouts and what a layout file may hold. |
 | `themes.py` | The built-in colour themes (`THEMES`, `matching_theme`) and `readable_colour`, which darkens a colour for a light background. |
 | `fonts.py` | Loads the bundled Hack font, checks that a chosen font is installed (`usable_family`, `font_problem`), and builds the font lists (`css_family`, `family_list`, `mono_font`) that end in a monospace face. |
 | `send_limiter.py` | `SendLimiter`, a token bucket that paces the lines the user types (burst 4, then one a second), with cancel and a slowdown after a `263` reply. | 0 / 1 |

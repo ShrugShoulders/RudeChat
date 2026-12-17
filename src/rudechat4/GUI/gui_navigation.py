@@ -307,6 +307,7 @@ class NavigationMixin:
         if clicked_index is not None and clicked_index >= 0:
             clicked_item = self.channel_selector_list.item(clicked_index)
             clicked_channel = clicked_item.text()
+            self.channel_selector_list.scrollToItem(clicked_item)  # A tab may be off the end of the row
             if self.log_on:
                 logging.debug(f"Clicked Channel: {clicked_channel}")
 

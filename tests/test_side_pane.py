@@ -13,6 +13,7 @@ try:
     from PyQt6.QtWidgets import (
         QApplication, QComboBox, QGridLayout, QLabel, QMainWindow, QVBoxLayout, QWidget,
     )
+    from rudechat4.Components.rude_channel_list_widget import RudeChannelListWidget
     from rudechat4.Components.rude_splitter import RudeSplitter
     from rudechat4.Components.rude_user_list_widget import RudeUserListWidget
     from rudechat4.GUI.gui_layout import LayoutMixin
@@ -123,6 +124,15 @@ class Presets(unittest.TestCase):
         gui.list_panes = {"users": QWidget(), "channels": QWidget()}
         for pane in gui.list_panes.values():
             gui.lists_splitter.addWidget(pane)
+        gui.chat_box = QWidget()
+        gui.chat_layout = QVBoxLayout(gui.chat)
+        gui.chat_layout.addWidget(gui.chat_box, 1)
+        gui.channels_layout = QVBoxLayout(gui.list_panes["channels"])
+        gui.channels_layout.setContentsMargins(0, 0, 0, 0)  # As in the window
+        gui.channel_selector_list = RudeChannelListWidget()
+        gui.channel_selector_list.addItems(["#a", "#b"])
+        gui.channels_layout.addWidget(gui.channel_selector_list)
+        gui.channel_list_place = "side"
         gui.side_splitter.addWidget(gui.chat)
         gui.side_splitter.addWidget(gui.side_pane)
         gui.outer_splitter = RudeSplitter(Qt.Orientation.Horizontal, pixels=120)
@@ -220,6 +230,49 @@ class Presets(unittest.TestCase):
         gui.shortcut_keys = {"open_gui_config": ""}  # Nothing else would open the settings
         gui.apply_layout()
         self.assertTrue(gui.master.menuBar().isVisible())
+
+    def test_channel_tabs_sit_above_or_below_the_chat_and_go_back(self):
+        gui = self.window()
+        channels, tabs = gui.list_panes["channels"], gui.channel_selector_list
+        for place, side in (("above", "right"), ("below", "split"), ("above", "hidden"), ("side", "split"),
+                            ("below", "left"), ("side", "right")):
+            with self.subTest(place=place, side=side):
+                gui.channel_list_place = place
+                self.apply(gui, side, "channels")
+                if place == "side":
+                    self.assertEqual(tabs.parentWidget(), channels)
+                    self.assertTrue(channels.isVisible())
+                    self.assertGreater(tabs.maximumHeight(), 1000)
+                    continue
+                self.assertEqual(tabs.parentWidget(), gui.chat)
+                self.assertTrue(tabs.isVisible())  # Also with the side pane hidden
+                self.assertFalse(channels.isVisible())
+                self.assertFalse(gui.left_pane.isVisible())
+                self.assertEqual(gui.chat_layout.indexOf(tabs) < gui.chat_layout.indexOf(gui.chat_box), place == "above")
+                self.assertLess(tabs.height(), 60)
+                first, second = tabs.visualItemRect(tabs.item(0)), tabs.visualItemRect(tabs.item(1))
+                self.assertEqual(first.y(), second.y())
+                self.assertGreater(second.x(), first.x())
+
+    def test_tabs_that_do_not_fit_get_a_scroll_bar_below_them(self):
+        gui = self.window()
+        tabs = gui.channel_selector_list
+        gui.channel_list_place = "above"
+        self.apply(gui, "right", "users")
+        bar, short = tabs.horizontalScrollBar(), tabs.height()
+        self.assertFalse(bar.isVisible())
+        tabs.addItems([f"#channel{number}" for number in range(60)])
+        for _ in range(3):
+            self.app.processEvents()
+        self.assertTrue(bar.isVisible())
+        self.assertGreater(tabs.height(), short)
+        self.assertLessEqual(tabs.visualItemRect(tabs.item(0)).bottom(), tabs.viewport().height())
+        tabs.clear()
+        tabs.addItem("#a")
+        for _ in range(3):
+            self.app.processEvents()
+        self.assertFalse(bar.isVisible())
+        self.assertEqual(tabs.height(), short)
 
 
 if __name__ == "__main__":

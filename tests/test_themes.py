@@ -97,14 +97,14 @@ class Themes(unittest.TestCase):
         window = QWidget()
         window.mark = lambda page, dirty: None
         page = AppearancePage(window)
-        self.assertEqual(page.theme_box.currentText(), "RudeChat Dark")
-        page.use_theme("Light")
-        self.assertEqual(page.theme_box.currentText(), "Light")
+        self.assertEqual(page.themes.box.currentText(), "RudeChat Dark")
+        page.themes.use("Light")
+        self.assertEqual(page.themes.box.currentText(), "Light")
         self.assertTrue(page.is_dirty())
         page.form.entries[("Chat", "chat_bg")].setText("#123456")
-        self.assertEqual(page.theme_box.currentText(), themes.CUSTOM)
+        self.assertEqual(page.themes.box.currentText(), themes.CUSTOM)
         page.revert()
-        self.assertEqual(page.theme_box.currentText(), "RudeChat Dark")
+        self.assertEqual(page.themes.box.currentText(), "RudeChat Dark")
         self.assertFalse(page.is_dirty())
 
     def page(self):
@@ -118,44 +118,44 @@ class Themes(unittest.TestCase):
         page = self.page()
         page.form.entries[("Chat", "chat_bg")].setText("navy")
         with mock.patch.object(QInputDialog, "getText", return_value=("Mine", True)):
-            page.save_theme()
-        self.assertEqual(page.theme_box.currentText(), "Mine")
-        self.assertTrue(page.delete_theme_button.isEnabled())
-        self.assertEqual(themes.user_themes()["Mine"][("Chat", "chat_bg")], "#000080")
+            page.themes.save()
+        self.assertEqual(page.themes.box.currentText(), "Mine")
+        self.assertTrue(page.themes.delete_button.isEnabled())
+        self.assertEqual(themes.THEME_STORE.own()["Mine"][("Chat", "chat_bg")], "#000080")
         page.revert()
-        self.assertEqual(page.theme_box.currentText(), "RudeChat Dark")
-        self.assertFalse(page.delete_theme_button.isEnabled())
-        page.use_theme("Mine")
+        self.assertEqual(page.themes.box.currentText(), "RudeChat Dark")
+        self.assertFalse(page.themes.delete_button.isEnabled())
+        page.themes.use("Mine")
         self.assertEqual(page.form.entries[("Chat", "chat_bg")].text(), "#000080")
         with mock.patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes):
-            page.delete_theme()
-        self.assertEqual(themes.user_themes(), {})
-        self.assertEqual(page.theme_box.currentText(), themes.CUSTOM)
+            page.themes.delete()
+        self.assertEqual(themes.THEME_STORE.own(), {})
+        self.assertEqual(page.themes.box.currentText(), themes.CUSTOM)
 
     def test_your_theme_keeps_its_name_beside_a_built_in_one_with_the_same_colours(self):
         page = self.page()
-        themes.save_theme("Copy", themes.THEMES["Solarized Dark"])
-        page.list_themes()
-        page.use_theme("Copy")
-        self.assertEqual(page.theme_box.currentText(), "Copy")
-        self.assertTrue(page.delete_theme_button.isEnabled())
+        themes.THEME_STORE.save("Copy", themes.THEMES["Solarized Dark"])
+        page.themes.list()
+        page.themes.use("Copy")
+        self.assertEqual(page.themes.box.currentText(), "Copy")
+        self.assertTrue(page.themes.delete_button.isEnabled())
 
     def test_replacing_a_theme_asks_first_and_built_in_names_are_refused(self):
         page = self.page()
-        themes.save_theme("Mine", themes.THEMES["Light"])
+        themes.THEME_STORE.save("Mine", themes.THEMES["Light"])
         with mock.patch.object(QInputDialog, "getText", return_value=("mine", True)), \
                 mock.patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.No):
-            page.save_theme()
-        self.assertEqual(themes.user_themes()["Mine"], themes.user_themes()["Mine"] | {("Chat", "chat_bg"): "#fafafa"})
+            page.themes.save()
+        self.assertEqual(themes.THEME_STORE.own()["Mine"], themes.THEME_STORE.own()["Mine"] | {("Chat", "chat_bg"): "#fafafa"})
         with mock.patch.object(QInputDialog, "getText", return_value=("light", True)), \
                 mock.patch.object(QMessageBox, "warning") as warning:
-            page.save_theme()
+            page.themes.save()
         warning.assert_called_once()
-        self.assertEqual(list(themes.user_themes()), ["Mine"])
+        self.assertEqual(list(themes.THEME_STORE.own()), ["Mine"])
 
     def test_a_shared_file_is_read_and_bad_ones_are_skipped(self):
         temporary_settings(self)
-        folder = Path(themes.themes_folder())
+        folder = Path(themes.THEME_STORE.folder())
         folder.mkdir()
         files = {"good": {"name": "Friend", "colours": {"chat_bg": "#112233"}},
                  "injection": {"name": "Evil", "colours": {"chat_bg": "red; border: 1px"}},
@@ -167,20 +167,20 @@ class Themes(unittest.TestCase):
         (folder / "broken.json").write_text("{")
         (folder / "deep.json").write_text("[" * 15000)
         with self.assertLogs(level="WARNING"):
-            found = themes.user_themes()
+            found = themes.THEME_STORE.own()
         self.assertEqual(list(found), ["Friend"])
         self.assertEqual(found["Friend"][("Chat", "chat_bg")], "#112233")
         self.assertEqual(found["Friend"][("Chat", "chat_fg")], themes.THEMES["RudeChat Dark"][("Chat", "chat_fg")])
 
     def test_a_new_theme_never_overwrites_another_file(self):
         temporary_settings(self)
-        folder = Path(themes.themes_folder())
+        folder = Path(themes.THEME_STORE.folder())
         folder.mkdir()
         (folder / "Mine.json").write_text("not a theme")
-        themes.save_theme("Mine", themes.THEMES["Light"])
+        themes.THEME_STORE.save("Mine", themes.THEMES["Light"])
         self.assertEqual((folder / "Mine.json").read_text(), "not a theme")
         with self.assertLogs(level="WARNING"):
-            self.assertEqual(list(themes.user_themes()), ["Mine"])
+            self.assertEqual(list(themes.THEME_STORE.own()), ["Mine"])
 
 
 if __name__ == "__main__":
