@@ -214,6 +214,7 @@ class Servers(Base):
         self.assertFalse(self.page.is_dirty())
 
     def test_a_new_server_can_be_saved_twice(self):
+        self.page.form.rename_choice = lambda old, new: "copy"
         self.edit("servers", "IRC", "server_name", "Third")
         self.assertTrue(self.page.save())
         self.assertEqual(self.page.selector.currentText(), "third")
@@ -223,10 +224,108 @@ class Servers(Base):
         self.assertEqual(self.applied, ["servers", "servers"])
         self.warning.assert_not_called()
 
+    def test_changing_only_the_capitals_of_a_name_updates_that_server(self):
+        self.edit("servers", "IRC", "server_name", "LIBERA")
+        self.assertTrue(self.page.save())
+        self.assertEqual(config_store.server_names(), ["libera", "other"])
+        self.assertEqual(config_store.read_file("libera").get("IRC", "server_name"), "LIBERA")
+        self.warning.assert_not_called()
+
     def test_a_channel_list_change_counts_as_unsaved(self):
         self.form("servers").set_channels("#a,#b", "auto_join_channels")
         self.assertTrue(self.page.is_dirty())
         self.assertTrue(self.page.save_button.isEnabled())
+
+
+class RenamingAndDeleting(Base):
+    def setUp(self):
+        super().setUp()
+        self.page = self.window.pages["servers"]
+        self.window.show_tab("servers")
+        self.moved = []
+        self.busy = False
+        self.gui.server_busy = lambda name: self.busy
+        self.gui.replace_server = lambda old, new=None, files=None, apply=True: self.moved.append((old, new, files))
+        self.other_name("Other")  # The fixture's two servers otherwise share a server_name
+
+    def other_name(self, name):
+        other = config_store.read_file("other")
+        other.set("IRC", "server_name", name)
+        config_store.write_file("other", other)
+
+    def rename(self, name, choice):
+        self.page.form.rename_choice = lambda old, new: choice
+        self.edit("servers", "IRC", "server_name", name)
+        return self.page.save()
+
+    def test_rename_replaces_the_server_and_keeps_its_settings(self):
+        before = config_store.read_file("libera").get("IRC", "server")
+        self.assertTrue(self.rename("Freenode", "rename"))
+        self.assertEqual(config_store.server_names(), ["freenode", "other"])
+        saved = config_store.read_file("freenode")
+        self.assertEqual((saved.get("IRC", "server_name"), saved.get("IRC", "server")), ("Freenode", before))
+        self.assertEqual(self.moved, [("libera", "freenode", ("Libera", "Freenode"))])
+        self.assertEqual(self.page.selector.currentText(), "freenode")
+        self.assertFalse(self.page.is_dirty())
+
+    def test_files_another_server_still_uses_stay(self):
+        self.other_name("Libera")
+        self.assertTrue(self.rename("Freenode", "rename"))
+        self.assertEqual(self.moved, [("libera", "freenode", None)])
+
+    def test_another_servers_server_name_is_taken_too(self):
+        self.other_name("Zed")
+        for choice in ("rename", "copy"):
+            self.assertFalse(self.rename("zed", choice))
+            self.assertIn("saved as 'other'", self.warning.call_args[0][2])
+        self.page.revert()
+        self.page.add_button.click()
+        for option, value in (("server_name", "ZED"), ("server", "irc.example.net"), ("nickname", "me")):
+            self.page.form.entries[("IRC", option)].setText(value)
+        self.assertFalse(self.page.save())
+        self.assertEqual(config_store.server_names(), ["libera", "other"])
+
+    def test_a_server_can_be_renamed_back_to_its_entry_name_but_not_copied_onto_it(self):
+        self.assertTrue(self.rename("Freenode", "rename"))
+        current = config_store.read_file("freenode")
+        current.set("IRC", "server_name", "Elsewhere")
+        config_store.write_file("freenode", current)
+        self.page.revert()
+        self.assertFalse(self.rename("Freenode", "copy"))
+        self.assertTrue(self.rename("Freenode", "rename"))
+        self.assertEqual(config_store.server_names(), ["freenode", "other"])
+
+    def test_add_a_copy_keeps_the_original(self):
+        self.assertTrue(self.rename("Third", "copy"))
+        self.assertEqual(config_store.server_names(), ["libera", "other", "third"])
+        self.assertEqual(self.moved, [])
+
+    def test_cancel_saves_nothing(self):
+        self.assertFalse(self.rename("Third", "cancel"))
+        self.assertEqual(config_store.server_names(), ["libera", "other"])
+        self.assertTrue(self.page.is_dirty())
+
+    def test_a_connecting_server_is_not_renamed_or_deleted(self):
+        self.busy = True
+        self.assertFalse(self.rename("Third", "rename"))
+        self.page.revert()
+        self.page.delete_button.click()
+        self.assertEqual(config_store.server_names(), ["libera", "other"])
+        self.assertEqual(self.moved, [])
+
+    def test_delete_asks_first(self):
+        with mock.patch.object(settings_window.QMessageBox, "question", return_value=QMessageBox.StandardButton.No):
+            self.page.delete_button.click()
+        self.assertEqual(config_store.server_names(), ["libera", "other"])
+        with mock.patch.object(settings_window.QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes):
+            self.page.delete_button.click()
+            self.assertEqual(config_store.server_names(), ["other"])
+            self.assertEqual(self.page.selector.currentText(), "other")
+            self.page.delete_button.click()
+        self.assertEqual(config_store.server_names(), [])
+        self.assertTrue(self.page.adding)
+        self.assertFalse(self.page.delete_button.isEnabled())
+        self.assertEqual(self.moved, [("libera", None, None), ("other", None, None)])
 
 
 class AddingAServer(Base):

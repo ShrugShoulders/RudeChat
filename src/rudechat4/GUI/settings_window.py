@@ -4,6 +4,7 @@
 A tab holds its changes until it is saved, and saving writes only what was changed there. Leaving a tab with
 unsaved changes (another tab, another server, closing the window, quitting) asks what to do with them first.
 """
+import configparser
 import logging
 
 from PyQt6.QtCore import QTimer
@@ -143,8 +144,12 @@ class ServerPage(SettingsPage):
         self.add_button = QPushButton("Add Server")
         self.add_button.setAutoDefault(False)
         self.add_button.clicked.connect(lambda _=False: self.add_server())
+        self.delete_button = QPushButton("Delete Server")
+        self.delete_button.setAutoDefault(False)
+        self.delete_button.clicked.connect(lambda _=False: self.delete_server())
         row.addWidget(self.selector, 1)
         row.addWidget(self.add_button)
+        row.addWidget(self.delete_button)
         self.layout_.addLayout(row)
         self.banner = QLabel("<b>New server.</b> Enter a Server Name, Server Address, Port and Nickname, "
                              "then press Save Server. Everything else is optional.")
@@ -152,6 +157,8 @@ class ServerPage(SettingsPage):
         self.layout_.addWidget(self.banner)
         self.form = RudeConfigServer(self, self.file, self.saved)
         self.form.on_changed = self.changed
+        self.form.on_renamed = self.renamed
+        self.form.busy = self.busy
         self.layout_.addWidget(self.form)
         self.add_buttons()
         self.show_server(self.file)
@@ -172,6 +179,7 @@ class ServerPage(SettingsPage):
         self.selector.blockSignals(False)
         self.banner.setVisible(self.adding)
         self.add_button.setEnabled(not self.adding)
+        self.delete_button.setEnabled(not self.adding)
         self.save_button.setText("Save Server" if self.adding else "Save")
         self.revert_button.setText("Cancel" if self.adding else "Revert")
         self.form.load_file(name)
@@ -184,6 +192,42 @@ class ServerPage(SettingsPage):
         self.show_server(config_store.NEW_SERVER)
         self.form.verticalScrollBar().setValue(0)
         self.form.entries[("IRC", "server_name")].setFocus()
+
+    def busy(self, name):
+        """True, after saying so, when the server can't be renamed or deleted right now."""
+        if not self.window_.gui.server_busy(name):
+            return False
+        QMessageBox.warning(self, "Server Is Connecting",
+                            f"'{name}' is still connecting. Try again in a moment.\n\nNothing was changed.")
+        return True
+
+    def delete_server(self):
+        name = self.file
+        if self.adding or self.busy(name):
+            return
+        buttons = QMessageBox.StandardButton
+        answer = QMessageBox.question(
+            self, "Delete Server",
+            f"Delete the server '{name}'?\n\nIt is disconnected and its settings, passwords included, are removed. "
+            "Its chat history, lists and logs stay in the config folder.",
+            buttons.Yes | buttons.No, buttons.No)
+        if answer != buttons.Yes:
+            return
+        try:
+            config_store.delete_server(name)
+        except (OSError, ValueError, configparser.Error) as e:
+            logging.error(f"Could not delete {name}: {e}")
+            QMessageBox.warning(self, "Delete Failed", f"'{name}' could not be deleted:\n{e}")
+            return
+        self.window_.gui.replace_server(name)
+        names = config_store.server_names()
+        self.show_server(names[0] if names else config_store.NEW_SERVER)
+
+    def renamed(self, old, new, files):
+        # Another saved server still using the old name keeps the files.
+        shared = any(config_store.read_file(name).get("IRC", "server_name", fallback="").lower() == files[0].lower()
+                     for name in config_store.server_names() if name != new)
+        self.window_.gui.replace_server(old, new, None if shared else files, apply=self.apply)
 
     def select(self, name):
         """Another server was picked. Changes to the one on screen are dealt with first."""

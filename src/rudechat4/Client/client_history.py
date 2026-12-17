@@ -55,17 +55,64 @@ class HistoryMixin:
         if self.nickname in self.away_users_dict:
             del self.away_users_dict[self.nickname]
 
+    moved_hosts = frozenset()  # Earlier addresses whose history has moved to the one in use
+
     async def load_channel_messages(self):
         file_path = os.path.join(G_CONFIG_DIR, f'channel_messages_{self.server_name}.json')
         try:
-            async with aiofiles.open(file_path, 'r') as file:
-                file_content = await file.read()
-                if file_content:
-                    self.channel_messages = json.loads(file_content)
-                else:
-                    self.channel_messages = {}
-        except (FileNotFoundError, json.JSONDecodeError):
+            self.channel_messages = await self._read_history(file_path)
+        except FileNotFoundError:
             self.channel_messages = {}
+        except ValueError as e:
+            logging.error(f"The history file {file_path} is damaged: {e}")
+            self._set_history_aside(file_path)
+            self.channel_messages = {}
+        self.adopt_history()
+
+    @staticmethod
+    async def _read_history(file_path):
+        """The history in a file, empty for an empty one. Raises ``ValueError`` when it isn't a history."""
+        async with aiofiles.open(file_path, 'r') as file:
+            content = await file.read()  # Bytes that are not text raise UnicodeDecodeError, a ValueError
+        data = json.loads(content) if content else {}
+        if not isinstance(data, dict):
+            raise ValueError("not a table of channels")
+        return data
+
+    def _set_history_aside(self, file_path):
+        """Rename a damaged history file so it is kept, and say so. False when it could not be moved."""
+        target, number = f"{file_path}.damaged", 1
+        while os.path.exists(target):
+            number += 1
+            target = f"{file_path}.damaged.{number}"
+        try:
+            os.replace(file_path, target)
+        except OSError as e:
+            logging.error(f"Could not set {file_path} aside: {e}")
+            return False
+        try:
+            self.add_server_message(f"The chat history could not be read, so a new one was started. "
+                                    f"The old file is kept as {os.path.basename(target)} in the config folder.\n")
+        except Exception as e:  # Telling the user must not stop the load or the save
+            logging.error(f"Could not report the damaged history file: {e}")
+        return True
+
+    def adopt_history(self):
+        """Bring history kept under an earlier address of this server to the one in use.
+
+        Lines are stored under the server's address, so this runs when the file is read and whenever the
+        address changes. The file belongs to one server, so everything in it is that server's.
+        """
+        earlier = [host for host, chats in self.channel_messages.items()
+                   if host != self.server and isinstance(chats, dict)]
+        if not earlier:
+            return
+        merged = {}
+        for host in [*earlier, self.server]:  # The address in use has the newest lines, so they go last
+            for name, lines in self.channel_messages.pop(host, {}).items():
+                merged.setdefault(name, []).extend(lines)
+        self.channel_messages[self.server] = merged
+        self.moved_hosts = (self.moved_hosts | set(earlier)) - {self.server}  # The next save takes these out of the file
 
     async def save_all_client_channel_messages(self):
         """Save every client's history at the same time, each with a 5 second limit."""
@@ -89,14 +136,17 @@ class HistoryMixin:
                 existing_messages = {}
                 if os.path.exists(file_path):
                     try:
-                        async with aiofiles.open(file_path, 'r') as file:
-                            existing_messages = json.loads(await file.read())
-                    except json.JSONDecodeError:
-                        logging.error("JSON decode error occurred, initializing with an empty dictionary.")
-                        existing_messages = {}
+                        existing_messages = await self._read_history(file_path)
+                    except ValueError as e:
+                        logging.error(f"The history file {file_path} is damaged: {e}")
+                        if not self._set_history_aside(file_path):
+                            return  # Never written over: something may still be recovered from it
 
                 # Update existing data with new channel messages
                 existing_messages.update(self.channel_messages)
+                for host in self.moved_hosts:  # Their lines are under the address in use now
+                    if host not in self.channel_messages:
+                        existing_messages.pop(host, None)
 
                 # A DCC chat (a tab named =nick) can't be reopened, so its lines are not kept in the history file.
                 for server_chats in existing_messages.values():

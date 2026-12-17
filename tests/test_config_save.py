@@ -144,6 +144,7 @@ class SaveConfig(unittest.TestCase):
     def test_a_new_server_name_makes_a_new_server_and_keeps_the_old(self):
         editor = self.editor("libera")
         before = config_store.server_stamp("libera")
+        editor.rename_choice = lambda old, new: "copy"  # Stands in for the dialog
         editor.entries[("IRC", "server_name")].setText("Other")
         editor.save_config()
         self.assertEqual(config_store.server_names(), ["libera", "other"])

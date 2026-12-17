@@ -153,6 +153,7 @@ class SettingsMixin:
         if self.log_on:
             enable_debug_logging()
         self.init_dcc()
+        self.match_file_capitals()
         await self.load_channel_messages()
         self.load_away_users_from_file()
         self.friends.use_server(self.list_file_key())
@@ -207,6 +208,8 @@ class SettingsMixin:
         changed = [name for name, value in values.items() if getattr(self, name, None) != value]
         for attribute, value in values.items():
             setattr(self, attribute, value)
+        if 'server' in changed:
+            self.adopt_history()
         if changed:
             self.show_text("Using the new connection settings: " + ", ".join(changed) + "\n", store=False)
         return changed

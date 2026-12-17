@@ -96,6 +96,8 @@ class GuiSettingsMixin:
         self.entry_history = []
         self.popped_out_channels = {}
         self.pop_out_windows = {}
+        self.moving = set()  # names of renamed servers whose files are still to be moved
+        self.pending_moves = {}  # old name -> (old files name, new files name)
         self.server_colors = {}
         self.download_channel_list = {} 
         self.history_index = 0

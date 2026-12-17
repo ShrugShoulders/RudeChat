@@ -213,7 +213,7 @@ class CtcpMixin:
                         if self.gui.channel_selector_list.item(idx).text() == target:
                             current_bg = self.gui.channel_selector_list.item(idx).background().color().name()
 
-                            if current_bg != "#ff0000":
+                            if current_bg != self.mention_note_color:  # A mention stays marked
                                 self.gui.channel_selector_list.item(idx).setBackground(QColor(self.activity_note_color))
                             break
         except Exception as e:

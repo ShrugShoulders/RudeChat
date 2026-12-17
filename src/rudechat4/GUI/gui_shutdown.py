@@ -96,6 +96,7 @@ class ShutdownMixin:
 
     def destroy_client(self):
         self.flush_nickname_colors()  # Write any colour changes still waiting for the timer.
+        self.finish_moves()  # A server renamed while quitting. Its history has been saved by now.
         flush_log_writer()  # Write any chat log lines still queued before the app exits.
         try:
             if hasattr(self, 'rude_shutdown'):

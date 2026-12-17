@@ -530,7 +530,7 @@ class MessagesMixin:
                     for idx in range(self.gui.channel_selector_list.count()): 
                         if self.gui.channel_selector_list.item(idx).text() == highlighted_channel:
                             current_bg = self.gui.channel_selector_list.item(idx).background().color().name()
-                            if current_bg != '#ff0000':
+                            if current_bg != self.mention_note_color:  # A mention stays marked
                                 self.gui.channel_selector_list.item(idx).setBackground(QColor(self.activity_note_color))
                             break
         except Exception as e:

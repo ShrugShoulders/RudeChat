@@ -119,7 +119,10 @@ def _load_for_showing():
 # Between the JSON values and the settings the app reads
 
 def _text(value):
-    """A stored value as the app reads it. Spaces around it are dropped, as reading an INI file does."""
+    """A stored value as the app reads it. Spaces around it are dropped, as reading an INI file does.
+    A list, such as one of channels written by hand, reads as the comma-separated text the app expects."""
+    if isinstance(value, list):
+        return ",".join(_text(item) for item in value)
     return "" if value is None else str(value).strip()
 
 
@@ -246,6 +249,21 @@ def write_file(name, settings):
     _save(data)
 
 
+def rename_server(old, new, settings):
+    """Save ``settings`` as ``new`` and drop ``old``, in one write. Raises ``OSError`` or ``SettingsError``."""
+    data = _load()
+    data["servers"].pop(old, None)
+    data["servers"][new] = _server_data(settings)
+    _save(data)
+
+
+def delete_server(name):
+    """Remove a server's settings. Raises ``OSError`` or ``SettingsError``."""
+    data = _load()
+    if data["servers"].pop(name, None) is not None:
+        _save(data)
+
+
 # Nickname colours
 
 def _colour_key(backup):
@@ -291,6 +309,20 @@ def _move_aside(path):
     os.replace(path, target)
 
 
+# Set in settings.json while a gui_config.ini that could not be read is still waiting to be.
+_APP_FILE_PENDING = "app_file_pending"
+
+
+def _take_in_app(data, parser):
+    """Put a repaired gui_config.ini into ``data``. A setting changed in the app since is left as it is."""
+    defaults = _app_data(_app_defaults())
+    for section, options in _app_data(parser).items():
+        current = data["app"].setdefault(section, {})
+        for option, value in options.items():
+            if current.get(option) == defaults.get(section, {}).get(option):
+                current[option] = value
+
+
 def initialise():
     """Make sure ``settings.json`` is there, converting the files of an earlier version.
 
@@ -300,7 +332,7 @@ def initialise():
     make_private_dir(G_CONFIG_DIR)
     first_time = not os.path.exists(settings_path())
     data = _empty() if first_time else _load()
-    problems, converted = [], []
+    problems, converted, ignored = [], [], []
     old_servers = sorted(name for name in os.listdir(G_CONFIG_DIR) if name.endswith(".rudeserver"))
 
     if first_time:
@@ -310,8 +342,9 @@ def initialise():
         if os.path.exists(old_app):
             app = _read_old(old_app)
             if app is None:
-                problems.append("gui_config.ini could not be read, so the default appearance is used. "
-                                "The file was left where it is.")
+                data[_APP_FILE_PENDING] = True
+                problems.append("gui_config.ini could not be read, so the default app settings are used. "
+                                "The file was left where it is. Once it is repaired, it is read at the next start.")
             else:
                 converted.append(old_app)
         data["app"] = _app_data(app if app is not None else _app_defaults())
@@ -333,11 +366,22 @@ def initialise():
         if fresh:
             data["servers"]["libera"] = _server_data(_read_old(DEFAULT_SERVER_FILE))
 
+    retried = False
+    if not first_time and data.get(_APP_FILE_PENDING):
+        old_app = os.path.join(G_CONFIG_DIR, "gui_config.ini")
+        app = _read_old(old_app) if os.path.exists(old_app) else None
+        if app is not None:
+            _take_in_app(data, app)
+            converted.append(old_app)
+        if app is not None or not os.path.exists(old_app):  # Read, or removed by the user
+            del data[_APP_FILE_PENDING]
+            retried = True
+
     for file_name in old_servers:
         path = os.path.join(G_CONFIG_DIR, file_name)
         name = file_name[:-len(".rudeserver")]
         if any(key.lower() == name.lower() for key in data["servers"]):
-            problems.append(f"{file_name} was ignored: there are already settings for '{name}'.")
+            ignored.append((path, name))
             continue
         parser = _read_old(path)
         if parser is None or not parser.has_section("IRC"):
@@ -347,7 +391,7 @@ def initialise():
         data["servers"][name] = _server_data(parser)
         converted.append(path)
 
-    if first_time or converted:
+    if first_time or converted or retried:
         _save(data)
         if _load() != data:  # Nothing is moved unless it reads back as it was written.
             raise SettingsError(f"{settings_path()} did not read back as written.")
@@ -355,4 +399,14 @@ def initialise():
             _move_aside(path)
         if converted:
             logging.info(f"Moved your settings into {SETTINGS_FILE}. The old files are in {OLD_FOLDER}.")
+
+    # A file for a server that already has settings is moved out of the way, so it is reported only once.
+    for path, name in ignored:
+        message = f"{os.path.basename(path)} was ignored: there are already settings for '{name}'."
+        try:
+            _move_aside(path)
+            message += f" It was moved to {OLD_FOLDER}."
+        except OSError as e:
+            logging.error(f"Could not move {path}: {e}")
+        problems.append(message)
     return problems

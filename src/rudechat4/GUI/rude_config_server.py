@@ -169,6 +169,21 @@ class RudeConfigServer(RudeConfigGui):
         entry.setFocus()
         return False
 
+    def rename_choice(self, old, new):
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle("Server Name Changed")
+        box.setText(f"Rename '{old}' to '{new}', or add '{new}' as another server?\n\n"
+                    "Renaming reconnects the server and moves its history and lists to the new name.")
+        rename = box.addButton("Rename", QMessageBox.ButtonRole.AcceptRole)
+        copy = box.addButton("Add a Copy", QMessageBox.ButtonRole.ActionRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(rename)
+        box.exec()
+        if box.clickedButton() is rename:
+            return "rename"
+        return "copy" if box.clickedButton() is copy else "cancel"
+
     def prepare_config(self):
         if not self.config.has_section('IRC'):
             self.config.add_section('IRC')

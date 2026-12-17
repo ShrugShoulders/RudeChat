@@ -55,6 +55,11 @@ class Stored(Base):
         self.assertEqual((read.get("IRC", "server"), read.get("IRC", "nickname")), ("irc.example.net", "me"))
         self.assertEqual(config_store.read_app_settings().get("Entry", "format_bar"), "true")
 
+    def test_a_list_written_by_hand_reads_as_comma_separated_text(self):
+        self.write("settings.json", json.dumps({"version": 1, "app": {},
+                                                "servers": {"a": {"auto_join_channels": ["#a", " #b "]}}}))
+        self.assertEqual(config_store.read_file("a").get("IRC", "auto_join_channels"), "#a,#b")
+
     def test_server_settings_have_the_defaults_under_them(self):
         save("a", "[IRC]\nnickname = me\n")
         read = config_store.read_server_settings("a")
@@ -100,6 +105,16 @@ class Stored(Base):
 
 
 class Converting(Base):
+    def test_a_file_for_a_server_that_has_settings_is_reported_once_and_moved_aside(self):
+        save("libera", "[IRC]\nnickname = me\n")
+        self.write("Libera.rudeserver", "[IRC]\nnickname = other\n")
+        problems = config_store.initialise()
+        self.assertEqual(len(problems), 1)
+        self.assertIn("moved to old_config", problems[0])
+        self.assertTrue(os.path.exists(self.path("old_config", "Libera.rudeserver")))
+        self.assertEqual(config_store.read_file("libera").get("IRC", "nickname"), "me")
+        self.assertEqual(config_store.initialise(), [])
+
     def old_files(self):
         shutil.copy(DEFAULTS / "gui_config.ini", self.path("gui_config.ini"))
         self.write("Libera.rudeserver", "[IRC]\nserver_name = Libera\nport = 6697\nsasl_password = s3cret%#\n")
@@ -119,6 +134,20 @@ class Converting(Base):
         self.assertEqual(sorted(os.listdir(self.path("old_config"))),
                          ["Libera.rudeserver", "gui_config.ini", "nickname_colours.json", "nickname_colours_bak.json"])
         self.assertEqual(sorted(os.listdir(self.folder)), ["Libera_friend_list.txt", "old_config", "settings.json"])
+
+    def test_a_repaired_app_file_is_read_later_without_undoing_changes(self):
+        self.write("gui_config.ini", "not an ini file\n")
+        self.assertEqual(len(config_store.initialise()), 1)
+        config_store.set_app_option("Chat", "chat_font_size", "20")
+        self.assertEqual(config_store.initialise(), [])  # Still broken: no second warning
+        self.assertIn("gui_config.ini", os.listdir(self.folder))
+
+        self.write("gui_config.ini", "[Chat]\nchat_font_size = 15\n[Utility]\nminimize_to_tray = False\n")
+        self.assertEqual(config_store.initialise(), [])
+        app = self.raw()["app"]
+        self.assertEqual((app["Chat"]["chat_font_size"], app["Utility"]["minimize_to_tray"]), (20, False))
+        self.assertNotIn("app_file_pending", self.raw())
+        self.assertTrue(os.path.exists(self.path("old_config", "gui_config.ini")))
 
     def test_a_second_start_changes_nothing(self):
         self.old_files()

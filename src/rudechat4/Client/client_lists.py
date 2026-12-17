@@ -110,6 +110,53 @@ class ListsMixin:
         """Name used in this server's own list files, such as <key>_ignore_list.txt."""
         return self.server_name or self.server
 
+    @staticmethod
+    def server_files(name):
+        """The files kept for the server called ``name``."""
+        return (f'channel_messages_{name}.json', f'{name}_away_users.json', f'{name}_ignore_list.txt',
+                f'{name}_open_dms.txt', f'{name}_friend_list.txt')
+
+    @classmethod
+    def move_server_files(cls, old, new):
+        """Give a renamed server's files their new names. A file already under a new name is never
+        written over. Returns the old names of the files that stayed."""
+        kept = []
+        for source, target in zip(cls.server_files(old), cls.server_files(new)):
+            source_path = os.path.join(G_CONFIG_DIR, source)
+            target_path = os.path.join(G_CONFIG_DIR, target)
+            if not os.path.exists(source_path):
+                continue
+            try:
+                if os.path.exists(target_path):
+                    kept.append(source)
+                else:
+                    os.rename(source_path, target_path)
+            except OSError as e:
+                logging.error(f"Could not rename {source}: {e}")
+                kept.append(source)
+        return kept
+
+    def match_file_capitals(self):
+        """Give this server's files the capitals its name has now.
+
+        A change of capitals in the server name is the same server, but Linux would look for new files and
+        leave the history and lists behind. Call this before any of them is read.
+        """
+        if not self.server_name:
+            return
+        name = self.server_name
+        wanted = self.server_files(name)
+        try:
+            present = os.listdir(G_CONFIG_DIR)
+            for target in wanted:
+                if target in present:
+                    continue
+                old = next((found for found in present if found.lower() == target.lower()), None)
+                if old:
+                    os.rename(os.path.join(G_CONFIG_DIR, old), os.path.join(G_CONFIG_DIR, target))
+        except OSError as e:
+            logging.error(f"Could not rename the files of {name}: {e}")
+
     def ignore_list_path(self):
         return os.path.join(G_CONFIG_DIR, f'{self.list_file_key()}_ignore_list.txt')
 

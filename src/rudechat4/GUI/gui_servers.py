@@ -88,6 +88,94 @@ class ServersMixin:
             return False
         return stamp is not None and self.skipped_configs.get(config_file) == stamp
 
+    def server_busy(self, config_name):
+        """True while the saved server is connecting, when it can't safely be renamed or deleted."""
+        return any(client.connecting for client in self.clients.values()
+                   if self.same_server(getattr(client, "config", None), config_name))
+
+    def replace_server(self, old, new=None, files=None, apply=True):
+        """A saved server was deleted (``new`` is None) or renamed. Unload it, then load it under its new name.
+
+        ``files`` is ``(old, new)`` when its history and lists move too. With ``apply`` False the app is
+        closing, so the files are moved after the history is saved and nothing is loaded.
+        """
+        if files:
+            self.pending_moves[old] = files
+        if not apply:
+            return
+        if new:
+            self.moving.add(new)  # Not to be loaded until the old client has written its last
+        spawn(self.retire_server(old, new), name=f"retire_{old}", loop=self.irc_client.loop)
+
+    async def retire_server(self, old, new):
+        try:
+            await self.unload_server(old)
+        except Exception as e:
+            logging.error(f"Error unloading {old}: {e}")
+        finally:
+            self.finish_moves(old)
+            self.moving.discard(new)
+        if new:
+            self.apply_server_settings()
+
+    def finish_moves(self, only=None):
+        """Move the files of renamed servers. Nothing may still be writing to the old ones."""
+        for old in [name for name in self.pending_moves if only in (None, name)]:
+            old_files, new_files = self.pending_moves.pop(old)
+            kept = RudeChatClient.move_server_files(old_files, new_files)
+            if kept:
+                self.insert_text_widget(f"Left as they were, because '{new_files}' already has its own or they "
+                                        f"could not be renamed: {', '.join(kept)}\n")
+
+    async def unload_server(self, config_name):
+        """Quit the saved server's client, save its history and take it out of the window."""
+        for key, client in list(self.clients.items()):
+            if not self.same_server(getattr(client, "config", None), config_name):
+                continue
+            client.disconnect_requested = True  # The QUIT ends the socket. That must not start a reconnect.
+            for window_key, (widget, _) in list(self.pop_out_windows.items()):
+                if window_key[0] == key:
+                    widget.close()
+            if client.writer is not None:
+                try:
+                    await asyncio.wait_for(client.send_quit("RudeChat4"), timeout=2)
+                except Exception as e:
+                    logging.debug(f"QUIT for {key} not sent: {e}")
+            await client.shutdown_connection()
+            client.remove_bang_channels()
+            await client.save_channel_messages()
+            self.remove_client(key)
+        self.skipped_configs.pop(config_name, None)
+
+    def remove_client(self, key):
+        """Forget a client that has been shut down, and show another server if it was on screen."""
+        client = self.clients.pop(key, None)
+        if client is None:
+            return
+        displayed = self.irc_client is client
+        self.popped_out_channels.pop(key, None)
+        self.channel_topics.pop(key, None)
+        self.server_colors.clear()  # Kept by position, which is about to change
+        self.previous_server_index = None
+        for index in range(self.server_selector_box.count()):
+            if self.server_selector_box.itemText(index).split(" ")[0] == key:
+                self.server_selector_box.removeItem(index)
+                break
+        if not displayed:
+            current = self.server_selector_box.currentText().split(" ")[0]
+            if current in self.clients:
+                self.previous_server_index = self.server_selector_box.currentIndex()
+            return
+        if self.clients:
+            self.select_first_server()
+        else:
+            self.irc_client = RudeChatClient(self.chat_box, self.text_field, self.master, self)
+            self.channel_selector_list.clear()
+            self.clear_user_list()
+            self.clear_topic_label()
+            self.clear_text_widget()
+            self.show_startup_art()
+
     async def discard_client(self, irc_client):
         """Stop a client that was never added, or is being dropped: cancel every task and close its socket."""
         irc_client.loop_running = False

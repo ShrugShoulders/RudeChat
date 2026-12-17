@@ -360,6 +360,33 @@ class RudeConfigGui(QScrollArea):
         """False, after telling the user, when a field that must be filled in is empty."""
         return True
 
+    def rename_choice(self, old, new):
+        """What a changed server name means: "rename", "copy" or "cancel". Only the server form asks."""
+        return "copy"
+
+    def busy(self, name):
+        """True when a server can't be renamed right now. The settings window says when."""
+        return False
+
+    def server_using_name(self, name):
+        """Another saved server that is called ``name``, by its entry or its ``server_name``, or None.
+
+        Capitals don't count. The server being edited is left out, so it can be renamed to its own entry name.
+        """
+        wanted = name.lower()
+        for key in config_store.server_names():
+            if key == self.config_file:
+                continue
+            server_name = config_store.read_file(key).get('IRC', 'server_name', fallback='').strip()
+            if wanted in (key.lower(), server_name.lower()):
+                return key
+        return None
+
+    def warn_name_in_use(self, name, holder):
+        where = "" if holder.lower() == name.lower() else f", saved as '{holder}'"
+        QMessageBox.warning(self, "Server Name In Use",
+                            f"There is already a server named '{name}'{where}.\n\nNothing was saved.")
+
     def save_config(self):
         """Check the fields and write the ones that changed. Returns False when nothing was saved."""
         try:
@@ -422,14 +449,15 @@ class RudeConfigGui(QScrollArea):
                     return False
 
                 
-            # Unchanged server name: update the server that was opened.
-            # Changed server name: create a new server and leave the opened one alone.
+            # Unchanged server name, or only its capitals changed: update the server that was opened.
+            # Any other new name: create a new server and leave the opened one alone.
             target_file = self.config_file
+            renaming = None  # (old files name, new files name) when the server itself is renamed
             if new_config.has_option('IRC', 'server_name'):
                 original_name = self.option_value('IRC', 'server_name').strip()
                 new_server_name = new_config.get('IRC', 'server_name').strip()
 
-                if new_server_name != original_name:
+                if new_server_name.lower() != original_name.lower():
                     new_server_name = new_server_name.lower()
 
                     # The name is used in file names (history, friends), so it must not be empty or contain path or shell-special characters.
@@ -440,15 +468,28 @@ class RudeConfigGui(QScrollArea):
 
                     target_file = new_server_name
 
-                    # Don't overwrite a different server's settings.
-                    if config_store.find_server(new_server_name):
-                        QMessageBox.warning(self, "Server Name In Use",
-                                            f"There is already a server named '{new_server_name}'.\n\nNothing was saved.")
+                    # Don't overwrite a different server's settings, or take the name another one connects under.
+                    holder = self.server_using_name(new_server_name)
+                    if holder:
+                        self.warn_name_in_use(new_server_name, holder)
                         return False
+
+                    if config_store.exists(self.config_file):
+                        choice = self.rename_choice(self.config_file, new_server_name)
+                        if choice == "cancel":
+                            return False
+                        # A copy can't take the entry of the server it is copied from.
+                        if choice == "copy" and config_store.find_server(new_server_name):
+                            self.warn_name_in_use(new_server_name, self.config_file)
+                            return False
+                        if choice == "rename":
+                            if self.busy(self.config_file):
+                                return False
+                            renaming = (original_name or self.config_file, new_config.get('IRC', 'server_name').strip())
 
             # Only what changed here is written over the saved settings, so a save never undoes a change made to it
             # elsewhere since it was read. A new file gets every field.
-            write_all = target_file != self.config_file or not config_store.exists(self.config_file)
+            write_all = not renaming and (target_file != self.config_file or not config_store.exists(self.config_file))
             output = config_store.read_file(self.config_file)
             shown = self.raw_values()
             for (section, option) in self.entries:
@@ -457,12 +498,19 @@ class RudeConfigGui(QScrollArea):
                         output.add_section(section)
                     output.set(section, option, new_config.get(section, option))
 
-            config_store.write_file(target_file, output)
+            old_name = self.config_file
+            if renaming:
+                config_store.rename_server(old_name, target_file, output)
+            else:
+                config_store.write_file(target_file, output)
 
             self.config_file = target_file
             self.loaded = shown
             self.on_changed()
-            self.close_callback()
+            if renaming:
+                self.on_renamed(old_name, target_file, renaming)
+            else:
+                self.close_callback()
             return True
                 
         except configparser.NoOptionError as e:

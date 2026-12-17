@@ -22,7 +22,7 @@ Everything is in `~/.config/rudechat/settings.json`:
 }
 ```
 
-The groups under `app` are the sections in the tables below. Each entry under `servers` is one network; the keys in [Server keys](#server-keys) go directly in it. Settings whose default is true/false or a whole number are stored as such, and everything else as text. In a hand-edited file, text such as `"yes"` is read as well.
+The groups under `app` are the sections in the tables below. Each entry under `servers` is one network; the keys in [Server keys](#server-keys) go directly in it. Settings whose default is true/false or a whole number are stored as such, and everything else as text. In a hand-edited file, text such as `"yes"` is read as well. So is a list, such as `["#a", "#b"]`, which counts as comma-separated text.
 
 - **Edit it with the app closed.** The app reads the file again whenever it needs a setting. JSON has no comments.
 - **Missing settings** take the built-in default. A server needs `server`, `port`, `ssl_enabled` and `nickname`; without them `read_config` raises `ValueError` naming the option, the chat view prints it and the server is not added. The credentials (`nickserv_password`, `sasl_username`, `sasl_password`, `znc_user`, `znc_password`) and `auto_join_channels` have no default either, but a missing one is treated as empty.
@@ -31,7 +31,7 @@ The groups under `app` are the sections in the tables below. Each entry under `s
 
 ### Coming from 4.2 or earlier
 
-At the first start, `gui_config.ini`, every `.rudeserver` file and the two nickname colour files are read into `settings.json` and moved to `old_config/`. Comments are not carried over. A file that can't be read is named in a warning and left where it is. A `.rudeserver` file put into the folder later is taken in at the next start, under its file name, unless a server of that name already exists.
+At the first start, `gui_config.ini`, every `.rudeserver` file and the two nickname colour files are read into `settings.json` and moved to `old_config/`. Comments are not carried over. A file that can't be read is named in a warning and left where it is. A `gui_config.ini` that could not be read is tried again at every start until it can be, or is removed; its values then replace only the settings still at their defaults. A `.rudeserver` file put into the folder later is taken in at the next start, under its file name. If a server of that name already exists, the file is ignored: a warning says so once, and the file is moved to `old_config/`.
 
 ## Server keys
 
@@ -329,7 +329,10 @@ How they work:
 - **Server name unchanged: update the server.** The values go back into the server you opened, whatever its name under `servers` is.
 - **Adding a server.** **Add Server** on the Servers tab shows an empty form (Server Name, Server Address and Nickname blank, the rest at their defaults). **Save Server** stores it and connects it; **Cancel** goes back to the server you were on.
 - **Required fields.** Server Name, Server Address, Port and Nickname are marked `*` and outlined while empty. A save with any of them empty names them and writes nothing.
-- **Server name changed: create a new server.** All the values are saved as `<new name, lowercase>`, and the server you opened stays as it was. This copies a server. The name can't be empty, start with a dot, or contain spaces or any of `\ / : * ? " < > |`. If a server of that name exists, nothing is saved.
+- **Server name changed.** Save asks what you mean: **Rename**, **Add a Copy** or **Cancel**. The name can't be empty, start with a dot, or contain spaces or any of `\ / : * ? " < > |`. If another server already has that name, as its entry or its `server_name`, nothing is saved. Changing only the capitals updates the same server without asking, and takes effect after a restart.
+  - **Rename** disconnects the server, moves its history, away, ignore, friend and DM files to the new name, and connects it again. A file already there under the new name is left alone, and you are told. If another saved server uses the old `server_name`, the files stay with it. Chat logs are not renamed.
+  - **Add a Copy** saves all the values as `<new name, lowercase>` and leaves the server you opened as it was.
+- **Deleting a server.** **Delete Server** asks first, then disconnects it and removes its settings. History, list and log files stay in the config folder. A server that is still connecting can't be renamed or deleted until it has finished.
 - **Editing channels.** "Edit Channels..." opens the list editor even when the list is empty.
 
 ## Reload after editing

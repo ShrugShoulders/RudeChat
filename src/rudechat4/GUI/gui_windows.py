@@ -161,6 +161,8 @@ class WindowsMixin:
             for name in config_store.server_names():
                 if self.server_checker(name):
                     continue  # already loaded
+                if name in self.moving:
+                    continue  # being renamed; it is loaded when its files have moved
                 if self.unchanged_since_skip(name):
                     continue  # it failed or was skipped before and hasn't been edited, so don't repeat the notice
                 spawn(self.irc_client.connect_to_specific_server(name), loop=self.irc_client.loop)

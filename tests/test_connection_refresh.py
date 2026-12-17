@@ -42,7 +42,7 @@ class Refresh(unittest.TestCase):
                       use_auto_join=True, auto_rejoin=True, sasl_enabled=False, sasl_username=None, sasl_password=None,
                       sasl_mechanism="auto", sasl_cert="", sasl_key="", sasl_ecdsa_key="", znc_connection=False,
                       znc_user=None, proxy_type="none", proxy_host="", proxy_port=9050, proxy_username="",
-                      proxy_password="", server_name="Libera", is_connected=False)
+                      proxy_password="", server_name="Libera", is_connected=False, channel_messages={})
         values.update(settings)
         client = make_client(**values)
         client.shown = []

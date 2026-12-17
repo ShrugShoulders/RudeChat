@@ -150,7 +150,7 @@ Run it after a change that touches the area. Each item names the code that handl
 
 - [ ] Pop out a channel from the channel list's context menu. Send a message from the pop-out. `/sw #channel` brings it back. Slash commands in pop-outs behave differently. See [extending.md](extending.md).
 - [ ] Config > Edit GUI (Ctrl+W) changes a colour. Save updates the main window without a restart.
-- [ ] Config > Edit Servers (Ctrl+E) changes a setting. Save reloads it. Add Server shows an empty form; saving it with a required field empty is refused, and a filled-in server connects automatically.
+- [ ] Config > Edit Servers (Ctrl+E) changes a setting. Save reloads it. Add Server shows an empty form; saving it with a required field empty is refused, and a filled-in server connects automatically. Changing Server Name asks Rename or Add a Copy, and a rename keeps the history. Delete Server asks, then disconnects and removes it.
 - [ ] Colors > Color Selector opens, and Save Colors and Reset Colors work.
 - [ ] With an unsaved change, switching tabs, switching servers, closing the settings window and quitting each ask to Save, Discard or Cancel.
 - [ ] Chat > Clear Chat clears the view and the saved messages for the channel.
