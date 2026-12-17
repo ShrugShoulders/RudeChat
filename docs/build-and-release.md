@@ -111,7 +111,7 @@ The `on:` block has two triggers:
 - A push of a tag that matches `v*`.
 - `workflow_dispatch`, which means a manual run from the Actions tab.
 
-Pushes to branches and pull requests don't trigger a build. They run [`tests.yml`](../.github/workflows/tests.yml), which runs the test suite on Linux, macOS and Windows. The build workflow calls it too, and every build job waits for it to pass. A Windows failure is shown but doesn't block the build, until the `continue-on-error` line in `tests.yml` is removed.
+Pushes to branches and pull requests don't trigger a build. They run [`tests.yml`](../.github/workflows/tests.yml), which runs the test suite on Linux, macOS and Windows. The build workflow calls it too, and every build job waits for it to pass.
 
 GitHub only shows the **Run workflow** button for workflow files that are on the default branch, `RudeChat4`. Until these files are merged there, start a build by pushing a tag.
 
