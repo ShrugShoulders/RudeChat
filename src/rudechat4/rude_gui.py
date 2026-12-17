@@ -1701,6 +1701,9 @@ class RudeGui(QWidget):
                 clicked_channel_name = clicked_channel_item.text()
                 current_selected_channel = self.irc_client.current_channel
 
+                # Ready to type, also when the channel clicked is the one already open
+                self.text_field.setFocus()
+
                 # Check if the channel is already selected
                 if clicked_channel_name == current_selected_channel:
                     # Log the skip and return early
@@ -2151,6 +2154,7 @@ class RudeGui(QWidget):
                 logging.debug(f"Clicked Channel: {clicked_channel}")
 
             self.switch_channel(clicked_channel)
+            self.text_field.setFocus()
             if self.log_on:
                 logging.debug(f"Switching channels...")
 
