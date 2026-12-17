@@ -96,7 +96,7 @@ Server settings live in `<name>.rudeserver`, section `[IRC]`. The README lists t
 5. **Special case.** `auto_away_minutes` isn't read in `read_config`. The `AutoAway` class in `Client/rude_auto_away.py` opens the file itself, through `layered_server_config`, so it also gets the template default. If your key belongs to a helper class, follow that pattern and make the helper reload it from `reload_config`.
 6. **Document it.** Add it to the "Server Config Example" in the README.
 
-Existing `.rudeserver` files won't have the new key. The server editor shows it with the default file's value, and `read_config` uses that value until the user saves. `RudeUpdate.py` merges new keys from the shipped `libera.rudeserver` into old files, but only for the package folder it targets. See [build-and-release.md](build-and-release.md).
+Existing `.rudeserver` files won't have the new key. The server editor shows it with the default file's value, and `read_config` uses that value until the user saves.
 
 ## A new widget in Components/
 

@@ -109,7 +109,6 @@ Dialogs and secondary windows.
 
 | File | Purpose |
 | --- | --- |
-| `RudeUpdate.py` | Update helper in the repo root. It merges an updated INI config with a backed-up one so your settings survive an upgrade. |
 | `setup.py`, `pyproject.toml`, `RudeChat.spec`, `macBuild.sh` | Packaging and build scripts (setuptools, PyInstaller, py2app) |
 | `.github/workflows/build-installers.yml` | CI that builds the installers |
 

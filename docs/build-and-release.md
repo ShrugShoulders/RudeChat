@@ -12,7 +12,6 @@ This page covers how RudeChat gets packaged and shipped. It reads the build file
 | [`RudeChat.spec`](../RudeChat.spec) | PyInstaller spec file. Nothing in the repo calls it. |
 | [`macBuild.sh`](../macBuild.sh) | Two-line helper that runs py2app and zips the result. |
 | [`.github/workflows/build-installers.yml`](../.github/workflows/build-installers.yml) | CI that builds every installer. |
-| [`RudeUpdate.py`](../RudeUpdate.py) | A manual upgrade script for pip installs. See [RudeUpdate.py](#rudeupdatepy). |
 
 ## Build targets
 
@@ -177,7 +176,3 @@ git push origin :refs/tags/v4.2.0-4
 ```
 
 Don't move a tag that people may already have downloaded from. Release the next revision instead.
-
-## RudeUpdate.py
-
-[`RudeUpdate.py`](../RudeUpdate.py) is a standalone script for people who installed with `pip` and want a newer version without losing settings. Nothing in the repo runs it: the workflow, `setup.py` and the README don't mention it. You run it by hand with `python RudeUpdate.py`. Ignore this as it is not updated at all to the newer verions of RudeChat.
