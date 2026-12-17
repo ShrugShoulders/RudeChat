@@ -75,7 +75,9 @@ class FirstRun:
             selected_config_file = selected_config_file_var.currentText()
             config_window.load_file(selected_config_file)
 
-        instruction_label = QLabel("To create a new config file change the Server Name, then change the data in the fields to match the new server, when apply is clicked the file is saved. Any newly added server(s) connects automatically. Please do not use spaces or periods in server names, you'll have a bad time.")
+        instruction_label = QLabel("Welcome to RudeChat. Check the settings below, then press Start Client. "
+                                   "Fields marked * are required.\n\n"
+                                   "To add more servers later, open Config > Edit Servers and press Add Server.")
         instruction_label.setWordWrap(True)
         self.main_window.layout.addWidget(instruction_label)
 
