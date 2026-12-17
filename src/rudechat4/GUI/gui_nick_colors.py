@@ -1,12 +1,9 @@
 """Nickname colours and the file that keeps them. Mixed into ``RudeGui``."""
-import json
 import logging
-import os
 import random
 
-from rudechat4.Util.atomic_write import write_text_atomically_sync
+from rudechat4.Util import config_store
 from rudechat4.Util.nick_cleaner import clean_nicknames
-from rudechat4.global_variables import G_CONFIG_DIR
 
 
 class NickColorMixin:
@@ -31,21 +28,16 @@ class NickColorMixin:
         Returns:
             JSON Object, where each key is a nickname and its corresponding value is a colour in hex format.
         """
-        nickname_colors_path = os.path.join(G_CONFIG_DIR, 'nickname_colours.json')
-        nickname_colors_path_bak = os.path.join(G_CONFIG_DIR, 'nickname_colours_bak.json')
-
         if not self.generate_nickname_colors:
             try:
-                with open(nickname_colors_path, 'r') as file:
-                    old_data = json.load(file)
+                old_data = config_store.read_nickname_colors()
                 # Keep keys, but set all to window_fg
                 return {nickname: self.window_fg for nickname in old_data}
-            except (FileNotFoundError, json.JSONDecodeError):
+            except (FileNotFoundError, ValueError):
                 return {}
         else:
             try:
-                with open(nickname_colors_path, 'r') as file:
-                    nickname_colors = json.load(file)
+                nickname_colors = config_store.read_nickname_colors()
                 
                 if nickname_colors:
                     first_key = next(iter(nickname_colors))
@@ -53,9 +45,8 @@ class NickColorMixin:
                     if nickname_colors[first_key] == self.window_fg:
                         try:
                             # Attempt to load from the backup file
-                            with open(nickname_colors_path_bak, 'r') as bak_file:
-                                return json.load(bak_file)
-                        except (FileNotFoundError, json.JSONDecodeError):
+                            return config_store.read_nickname_colors(backup=True)
+                        except (FileNotFoundError, ValueError):
                             # If backup fails, fallback to generating random colors
                             logging.warning("Backup colors missing or corrupt. Generating new random colors.")
                             return {
@@ -68,7 +59,7 @@ class NickColorMixin:
 
                 return {}
 
-            except (FileNotFoundError, json.JSONDecodeError):
+            except (FileNotFoundError, ValueError):
                 return {}
             except Exception as e:
                 logging.error(f"Unexpected error: {e}")
@@ -96,14 +87,11 @@ class NickColorMixin:
         self.save_nickname_colors()
 
     def update_bak_file(self):
-        nickname_colors_path_bak = os.path.join(G_CONFIG_DIR, 'nickname_colours_bak.json')
-        
         try:
             # Load existing backup data
-            if os.path.exists(nickname_colors_path_bak):
-                with open(nickname_colors_path_bak, 'r') as file:
-                    bak_data = json.load(file)
-            else:
+            try:
+                bak_data = config_store.read_nickname_colors(backup=True)
+            except FileNotFoundError:
                 return
 
             # Find keys in current session that aren't in the backup
@@ -118,7 +106,7 @@ class NickColorMixin:
 
             # Only write to disk if we actually added something new
             if new_keys_found:
-                write_text_atomically_sync(nickname_colors_path_bak, json.dumps(bak_data, indent=2))
+                config_store.write_nickname_colors(bak_data, backup=True)
                 #logging.info(f"Updated {nickname_colors_path_bak} with new nicknames.")
 
         except Exception as e:
@@ -126,17 +114,14 @@ class NickColorMixin:
 
     def save_nickname_colors_bak(self):
         clean_nicks = clean_nicknames(self.nickname_colors)
-        nickname_colors_path_bak = os.path.join(G_CONFIG_DIR, 'nickname_colours_bak.json')
         try:
-            write_text_atomically_sync(nickname_colors_path_bak, json.dumps(clean_nicks, indent=2))
+            config_store.write_nickname_colors(clean_nicks, backup=True)
         except Exception as e:
             logging.error(f"An unexpected error occurred while saving nickname colors bak: {e}. Unable to save nickname colors.")
 
     def save_nickname_colors(self):
         clean_nicks = clean_nicknames(self.nickname_colors)
-        nickname_colors_path = os.path.join(G_CONFIG_DIR, 'nickname_colours.json')
-        
         try:
-            write_text_atomically_sync(nickname_colors_path, json.dumps(clean_nicks, indent=2))
+            config_store.write_nickname_colors(clean_nicks)
         except Exception as e:
             logging.error(f"An unexpected error occurred while saving nickname colors: {e}. Unable to save nickname colors.")

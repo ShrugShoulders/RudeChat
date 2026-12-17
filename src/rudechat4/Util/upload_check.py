@@ -3,6 +3,8 @@
 import os
 import urllib.parse
 
+from rudechat4.global_variables import G_CONFIG_DIR
+
 # File names and endings that usually hold secrets.
 SECRET_SUFFIXES = (".rudeserver", ".pem", ".key", ".p12", ".pfx", ".kdbx", ".ppk", ".keystore")
 SECRET_NAMES = ("id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", ".env", ".netrc", ".npmrc", ".pgpass",
@@ -10,7 +12,9 @@ SECRET_NAMES = ("id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", ".env", ".netrc", 
 
 
 def looks_secret(path):
-    """True when the file name suggests keys, passwords or tokens."""
+    """True when the file name suggests keys, passwords or tokens, or the file is in the config folder."""
+    if os.path.abspath(path).startswith(os.path.abspath(G_CONFIG_DIR) + os.sep):
+        return True  # settings.json and its copies hold server passwords
     name = os.path.basename(path).lower()
     if name in SECRET_NAMES or name.startswith(".env."):
         return True

@@ -94,14 +94,14 @@ The tab-complete command list, `COMMAND_LIST` in `Components/rude_input_filters.
 
 ## Shortcuts
 
-Registered with `QShortcut` in `RudeGui.set_shortcuts` and `RudeMessageEntry.set_format_shortcuts`. Both read their keys from the `[Shortcuts]` section of `gui_config.ini` (see [configuration.md](configuration.md#shortcuts)), so the table shows the defaults. Applying the GUI settings window re-registers them with no restart.
+Registered with `QShortcut` in `RudeGui.set_shortcuts` and `RudeMessageEntry.set_format_shortcuts`. Both read their keys from the `Shortcuts` app settings (see [configuration.md](configuration.md#shortcuts)), so the table shows the defaults. Applying the GUI settings window re-registers them with no restart.
 
 | Default keys | Action | Where |
 | --- | --- | --- |
 | Ctrl+] / PgDown | Next channel | `RudeGui` |
 | Ctrl+[ / PgUp | Previous channel | `RudeGui` |
 | Ctrl+Shift+\ | Next server | `RudeGui` |
-| Ctrl+W | Open GUI config window | `RudeGui` |
+| Ctrl+W | Open the settings window on Appearance | `RudeGui` |
 | Ctrl+E | Open server config window | `RudeGui` |
 | Ctrl+B / Ctrl+I | Bold, italic | `RudeMessageEntry` |
 | Ctrl+U (macOS, Windows) or Ctrl+N (Linux) | Underline | `RudeMessageEntry` |
@@ -112,7 +112,7 @@ Formatting shortcuts only act on selected text. They wrap it in the IRC control 
 
 ## Styling and theming
 
-Theme values come from `gui_config.ini`, which `RudeGui.read_config` reads. `RudeGui.set_gui_theme` then builds Qt style sheets from f-strings and applies them with `setStyleSheet` on the main window, `chat_box`, `text_field`, `user_selector_list`, `channel_selector_list` and the labels.
+Theme values come from the app settings, which `RudeGui.read_config` reads. `RudeGui.set_gui_theme` then builds Qt style sheets from f-strings and applies them with `setStyleSheet` on the main window, `chat_box`, `text_field`, `user_selector_list`, `channel_selector_list` and the labels.
 
 - Font family and sizes come from the `[GUI]` section. Widget colours come from `[WIDGETS]`.
 - `ChannelListWindow` and `RudePopout` build their own style sheets from values on the parent `RudeGui`, such as `gui.scrollbar_bg`.
@@ -122,7 +122,7 @@ Theme values come from `gui_config.ini`, which `RudeGui.read_config` reads. `Rud
 
 **Pop-out windows** are themed by `RudePopout.set_theme`, piece for piece as the main window is: `window_*` for the window, topic and user labels, `chat_*` for the chat, `entry_*` (with `entry_selected_bg` and the entry font) for the message box, the format preview and the Pop In button, `list_*` for the user list, `scrollbar_bg` and `url_color` for scroll bars and topic links. `apply_font_change` runs it again for every open pop-out whenever the settings are applied, so a changed theme shows at once.
 
-**Separate windows.** The DCC transfers window and the two settings windows (and the first-run window) have no parent to inherit the main window's style sheet from, so on their own they draw with the operating system's theme. `GUI/window_theme.py` gives them the configured colours: `apply_window_theme(window, gui)` sets a `QPalette` (for check marks, arrows and anything a style sheet misses) and one style sheet covering labels, fields, combo boxes, buttons, tables, lists, headers, scroll bars, tooltips and the dialogs they open. It uses `window_*` for the window and its font, `entry_*` for fields and buttons, `list_*` for tables and lists, `list_channel_current_bg` for selections (with black or white text, whichever reads better), `scrollbar_bg` and `url_color`. A missing or invalid colour falls back to the default. `RudeGui.set_gui_theme` ends with `apply_window_themes`, so Apply in the GUI settings restyles windows that are already open. A new separate window should call `apply_window_theme` when it is made and be added to `RudeGui.THEMED_WINDOWS`. The first-run window runs before `RudeGui` exists, so it reads the file with `theme_from_file`.
+**Separate windows.** The DCC transfers window and the settings window (and the first-run window) have no parent to inherit the main window's style sheet from, so on their own they draw with the operating system's theme. `GUI/window_theme.py` gives them the configured colours: `apply_window_theme(window, gui)` sets a `QPalette` (for check marks, arrows and anything a style sheet misses) and one style sheet covering labels, fields, combo boxes, buttons, tables, lists, headers, scroll bars, tooltips and the dialogs they open. It uses `window_*` for the window and its font, `entry_*` for fields and buttons, `list_*` for tables and lists, `list_channel_current_bg` for selections (with black or white text, whichever reads better), `scrollbar_bg` and `url_color`. A missing or invalid colour falls back to the default. `RudeGui.set_gui_theme` ends with `apply_window_themes`, so saving in the settings window restyles windows that are already open. A new separate window should call `apply_window_theme` when it is made and be added to `RudeGui.THEMED_WINDOWS`. The first-run window runs before `RudeGui` exists, so it reads the file with `theme_from_file`.
 
 ## System tray
 
@@ -135,8 +135,8 @@ Theme values come from `gui_config.ini`, which `RudeGui.read_config` reads. `Rud
 
 ## Config and secondary windows
 
-- **`RudeConfigGui`** is a `QScrollArea` that builds a form from `label_map`. Each entry maps a config key to a label and a type (`color`, `string`, `int` and so on). `RudeConfigServer` extends it for `.rudeserver` files.
-- **Opening a config window:** `open_client_config_window` and `open_gui_config_window` in `RudeGui`. When the window closes, a `QTimer.singleShot(100, ...)` reloads config and `QTimer.singleShot(200, ...)` closes the window.
+- **`RudeConfigGui`** is a `QScrollArea` that builds a form from `label_map`. Each entry maps a config key to a label and a type (`color`, `string`, `int` and so on). `RudeConfigServer` extends it for servers.
+- **`SettingsWindow`** (`GUI/settings_window.py`) is a `QTabWidget` of pages, each with Save and Revert buttons. `RudeGui.open_settings(tab)` opens it or brings it forward. `tab_changed` and `closeEvent` ask about unsaved changes through `leave`, and `ShutdownMixin.run_shutdown` calls `settle` before quitting. After a save, a `QTimer.singleShot(100, ...)` applies the settings.
 - **`FirstRun`** shows the server config window before the main window is created. It calls `self.app.exec()` itself, so it runs a nested Qt event loop at startup.
 - **`ChannelListWindow`** is a `QDialog` with a `QTreeWidget` of `/list` results. A `QTimer` fires every 100 ms to refill the tree while results arrive.
 

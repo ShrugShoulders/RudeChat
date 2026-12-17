@@ -18,12 +18,12 @@ __main__.py            Qt app, main window, event loop bridge
 
 `__main__.__main__()` in [`__main__.py`](../src/rudechat4/__main__.py) runs these steps in order:
 
-1. `CopyConfigs()` copies the files in `DefaultConfig/` into `~/.config/rudechat` when that folder is empty.
-2. A `QApplication` is created and named.
+1. A `QApplication` is created and named.
+2. `config_store.initialise()` creates `settings.json`, converting the files of an earlier version. If the settings can't be read, a message is shown and the app closes.
 3. `FirstRun` checks `first_run.txt`. If the setup hasn't been done, it opens the server config window.
 4. A new asyncio event loop is created and set as current. Python 3.14 no longer creates one implicitly.
 5. `Window` (a `QMainWindow`) and `RudeGui` are built, and the GUI becomes the central widget.
-6. `initialize_clients(gui)` is scheduled on the loop. It finds every `*.rudeserver` file in the config folder, sorted by name, and calls `gui.init_client_with_config(..., wait=False)` for each one. Each client is read and added to the GUI in turn, but its connect runs as a background task (`startup_connects`), so an unreachable server delays no other. A failure on one server is logged and the next server still connects.
+6. `initialize_clients(gui)` is scheduled on the loop. It takes every server in the settings, sorted by name, and calls `gui.init_client_with_config(..., wait=False)` for each one. Each client is read and added to the GUI in turn, but its connect runs as a background task (`startup_connects`), so an unreachable server delays no other. A failure on one server is logged and the next server still connects.
 7. The Qt event loop starts with `app.exec()`.
 
 ## Qt and asyncio on one thread
@@ -60,14 +60,14 @@ What this means in practice:
 | [`client_registration.py`](../src/rudechat4/Client/client_registration.py) | What happens between the socket opening and the channels being joined. |
 | [`client_replies.py`](../src/rudechat4/Client/client_replies.py) | Server replies about topics, WHO, WHOIS and channel lists. |
 | [`client_sending.py`](../src/rudechat4/Client/client_sending.py) | Writing lines to the server, and keeping secrets out of what is shown or logged. |
-| [`client_settings.py`](../src/rudechat4/Client/client_settings.py) | Reading a server's config file, at start and on reload. |
+| [`client_settings.py`](../src/rudechat4/Client/client_settings.py) | Reading a server's settings, at start and on reload. |
 | [`client_tasks.py`](../src/rudechat4/Client/client_tasks.py) | The loops that run for the life of a connection. |
 
 A test that patches a module-level name, such as `G_CONFIG_DIR`, has to patch it in the file that holds the method being tested.
 
 Its main areas are:
 
-- **Connection:** `connect`, `connect_to_server`, `reconnect`, `disconnect`, `keep_alive`. It reads the server's `.rudeserver` file with `read_config`.
+- **Connection:** `connect`, `connect_to_server`, `reconnect`, `disconnect`, `keep_alive`. It reads the server's settings with `read_config`.
 - **Receive loop:** `handle_incoming_message` reads lines, decodes them with `irctokens`, and dispatches by IRC command (PRIVMSG, JOIN, MODE, numerics and so on).
 - **Send path:** `handle_user_input` takes what the user typed. Lines starting with `/` go to `command_parser`. Everything else is split into chunks and sent as a message to the current channel or DM.
 - **Channels, users and DMs:** `joined_channels`, `channel_users`, `dm_list`, `detached_channels`, plus the `update_gui_*` methods that push state to the GUI.
@@ -81,10 +81,10 @@ IRC capabilities the client tracks include `away-notify`, `extended-join` and `a
 
 `RudeGui` in [`rude_gui.py`](../src/rudechat4/rude_gui.py), with its methods grouped by subject in the `GUI/gui_*.py` mixins, builds the main window: server list, channel list, user list, topic label, chat view and input box. It also:
 
-- reads `gui_config.ini` for fonts and colours,
+- reads the app settings for fonts and colours,
 - keeps a dictionary of clients (`self.clients`, keyed by server name) and switches between them when you pick a server,
 - handles tab completion and arrow-key history through event filters,
-- stores per-nickname colours in `nickname_colours.json`,
+- stores per-nickname colours in the settings file,
 - shows a tray icon and hides to the tray when `minimize_to_tray` is on.
 
 Pop-out windows for channels and DMs live in [`GUI/rude_popout.py`](../src/rudechat4/GUI/rude_popout.py).

@@ -14,6 +14,13 @@ from test_capabilities import make_client, RudeChatClient
 from rudechat4.Client import client_common
 from rudechat4.Client.rude_ircutil import chunked, search_lines, strip_formatting
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from rudechat4.Util import config_store
+from settings_helper import save, temporary_settings
+
 
 class Helpers(unittest.TestCase):
     def test_strip_formatting(self):
@@ -797,11 +804,9 @@ class ServerNameInFile(CommandTest):
         import tempfile
         with open(self.TEMPLATE, encoding="utf-8") as template, tempfile.TemporaryDirectory() as folder:
             text = template.read().replace("server_name = Libera", f"server_name = {name}")
-            path = os.path.join(folder, "x.rudeserver")
-            with open(path, "w", encoding="utf-8") as handle:
-                handle.write(text)
+            temporary_settings(self, folder)
             client = self.client()
-            asyncio.run(client.read_config(path))
+            asyncio.run(client.read_config(save("x", text)))
 
     def test_bad_names_stop_the_load(self):
         for name in ("my net", "../evil", "a\\b", ".x"):

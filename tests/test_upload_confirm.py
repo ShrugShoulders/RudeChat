@@ -9,6 +9,12 @@ from rudechat4.Util.upload_check import looks_secret, upload_question, human_siz
 
 
 class Question(unittest.TestCase):
+    def test_anything_in_the_config_folder_is_flagged(self):
+        import os
+        from rudechat4.global_variables import G_CONFIG_DIR
+        for name in ("settings.json", "settings.json.bak", os.path.join("old_config", "gui_config.ini")):
+            self.assertIn("passwords or keys", upload_question(os.path.join(G_CONFIG_DIR, name), "https://bpa.st/a"), name)
+
     def test_names_the_file_size_and_host(self):
         with tempfile.NamedTemporaryFile(suffix=".txt") as f:
             f.write(b"x" * 2048)

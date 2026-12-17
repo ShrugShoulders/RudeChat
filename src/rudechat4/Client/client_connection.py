@@ -1,14 +1,13 @@
 """Opening, closing and reopening the connection. Mixed into ``RudeChatClient``."""
 import asyncio
 import logging
-import os
 import ssl
 import sys
 
 from rudechat4.Client import rude_ircutil
+from rudechat4.Util import config_store
 from rudechat4.Util.background import spawn
 from rudechat4.Util.proxy import PROXY_NONE, connect_through_proxy
-from rudechat4.global_variables import G_CONFIG_DIR
 
 
 class ConnectionMixin:
@@ -304,21 +303,17 @@ class ConnectionMixin:
             self.reconnecting = False
 
     async def connect_to_specific_server(self, server_name):
-        config_file = f"{server_name}.rudeserver"
-        config_path = os.path.join(G_CONFIG_DIR, config_file)
-        check_server = self.gui.server_checker(server_name)
-        data = f"Config file '{config_file}' not found."
-
-        # If config_file is found, pass its path to init_client_with_config
-        if check_server:
+        if self.gui.server_checker(server_name):
             return
         problem = rude_ircutil.server_name_problem(server_name)
         if problem:
             self.show_text(f"Can't connect to '{server_name}'. {problem}\n")
-        elif os.path.exists(config_path):
-            await self.gui.init_client_with_config(config_path, server_name)
+            return
+        name = config_store.find_server(server_name)
+        if name:
+            await self.gui.init_client_with_config(name, server_name)
         else:
-            self.show_text(f"{data}\n")
+            self.show_text(f"No settings for a server named '{server_name}' were found.\n")
 
     async def disconnect(self, server_name=None):
         if server_name:

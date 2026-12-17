@@ -1,21 +1,41 @@
 # Configuration
 
-This page lists every key RudeChat reads from `.rudeserver` files and `gui_config.ini`, what each one does and where the code reads it. For where the files live, see [data-files.md](data-files.md). For how the config windows are built in Qt, see [pyqt.md](pyqt.md).
+This page lists every setting RudeChat reads, what each one does and where the code reads it. For where the files live, see [data-files.md](data-files.md). For how the settings window is built in Qt, see [pyqt.md](pyqt.md).
 
-`.rudeserver` defaults come from one place: the shipped template [`DefaultConfig/libera.rudeserver`](../src/rudechat4/DefaultConfig/libera.rudeserver), read by [`Util/server_defaults.py`](../src/rudechat4/Util/server_defaults.py). The client, the idle timer (`AutoAway`) and the server editor all use it, so a key missing from your file gets the template's value everywhere. `gui_config.ini` defaults still come from the `fallback=` values in `RudeGui.read_config`, and the README sometimes disagrees with both.
+Settings are read and written only through [`Util/config_store.py`](../src/rudechat4/Util/config_store.py). Server defaults come from one place: the shipped template [`DefaultConfig/libera.rudeserver`](../src/rudechat4/DefaultConfig/libera.rudeserver), read by [`Util/server_defaults.py`](../src/rudechat4/Util/server_defaults.py). The client, the idle timer (`AutoAway`) and the server editor all use it, so a key missing from a server gets the template's value everywhere. App setting defaults come from the `fallback=` values in `RudeGui.read_config`, and the README sometimes disagrees with both.
 
-> **Warning: `.rudeserver` files hold passwords in plain text.** `nickserv_password`, `sasl_password`, `server_password`, `proxy_password` and `znc_password` are stored as written, and the config editor writes them back the same way. Keep `~/.config/rudechat` readable only by your own account, don't commit it, and redact those five keys before you paste a config into a bug report or a chat. These files are credential data. If you handle them for other people, your organisation's security and privacy rules apply.
+> **Warning: `settings.json` holds passwords in plain text.** `nickserv_password`, `sasl_password`, `server_password`, `proxy_password` and `znc_password` are stored as written. The file, its backup `settings.json.bak` and anything in `old_config/` are credential data: don't commit them, and redact those five keys before you paste settings into a bug report or a chat. If you handle them for other people, your organisation's security and privacy rules apply.
 
-## How the files are read
+## The settings file
 
-- Both files are INI files read with Python's `configparser`. Key names are case-insensitive. Boolean values accept `true/false`, `yes/no`, `on/off` and `1/0`.
-- Every `*.rudeserver` file in `~/.config/rudechat` becomes one server. `initialize_clients` in `Client/init_clients.py` loads them in sorted file-name order at startup.
-- Behaviour keys that are missing from your file take the template's value (the "Default" column below). A key marked "required" identifies the network or you, so it never takes a template value. If it's missing, `RudeChatClient.read_config` raises `ValueError` naming the option, and `init_client_with_config` prints that in the chat view and does not add the server. Treat these keys as mandatory: `server`, `port`, `ssl_enabled` and `nickname`. The credentials (`nickserv_password`, `sasl_username`, `sasl_password`, `znc_user`, `znc_password`) and `auto_join_channels` have no template default either, but a missing one is treated as empty.
-- RudeChat uses `configparser` with its default settings, which don't strip inline comments. I checked this: `use_x = False # hi` reads back as the string `False # hi`, and `getboolean` raises `ValueError` on it. The README examples put `# ...` comments after every value, so copying them verbatim breaks any boolean or integer key. Put comments on their own lines or leave them out. The config editor also rewrites the file without any comments.
+Everything is in `~/.config/rudechat/settings.json`:
 
-## `.rudeserver` keys
+```json
+{
+  "version": 1,
+  "app": {"Chat": {}, "Entry": {}, "Lists": {}, "Utility": {}, "DCC": {}, "Shortcuts": {}},
+  "nickname_colours": {},
+  "nickname_colours_backup": {},
+  "servers": {
+    "libera": {"server": "irc.libera.chat", "port": 6697, "ssl_enabled": true, "nickname": "Rude"}
+  }
+}
+```
 
-All keys live in the `[IRC]` section. `RudeChatClient.read_config` (`Client/client_settings.py`) reads them at startup. `RudeChatClient.reload_config` re-reads a subset after you edit the file. The "Reload" column says whether a key takes effect without a restart. See [Reload after editing](#reload-after-editing).
+The groups under `app` are the sections in the tables below. Each entry under `servers` is one network; the keys in [Server keys](#server-keys) go directly in it. Settings whose default is true/false or a whole number are stored as such, and everything else as text. In a hand-edited file, text such as `"yes"` is read as well.
+
+- **Edit it with the app closed.** The app reads the file again whenever it needs a setting. JSON has no comments.
+- **Missing settings** take the built-in default. A server needs `server`, `port`, `ssl_enabled` and `nickname`; without them `read_config` raises `ValueError` naming the option, the chat view prints it and the server is not added. The credentials (`nickserv_password`, `sasl_username`, `sasl_password`, `znc_user`, `znc_password`) and `auto_join_channels` have no default either, but a missing one is treated as empty.
+- **A damaged file is never overwritten.** At start-up the app says what is wrong and closes. While it is running, saving is refused. Fix the file, or copy `settings.json.bak` over it. The backup is the file as it was before the last change to the app or server settings.
+- **Order.** `initialize_clients` in `Client/init_clients.py` loads the servers sorted by name.
+
+### Coming from 4.2 or earlier
+
+At the first start, `gui_config.ini`, every `.rudeserver` file and the two nickname colour files are read into `settings.json` and moved to `old_config/`. Comments are not carried over. A file that can't be read is named in a warning and left where it is. A `.rudeserver` file put into the folder later is taken in at the next start, under its file name, unless a server of that name already exists.
+
+## Server keys
+
+`RudeChatClient.read_config` (`Client/client_settings.py`) reads them at startup. `RudeChatClient.reload_config` re-reads a subset after you edit the file. The "Reload" column says whether a key takes effect without a restart. See [Reload after editing](#reload-after-editing).
 
 ### Connection
 
@@ -103,7 +123,7 @@ Step-by-step setup is in [SASL setup](#sasl-setup), [NickServ setup](#nickserv-s
 
 `AutoAway` in `Client/rude_auto_away.py` keeps a timestamp of your last activity. `away_watcher` in `Client/client_tasks.py`, `Client/client_settings.py` wakes every 120 seconds. If the idle time is past `auto_away_minutes` and you aren't already away, it sends `AWAY :Auto Away @ <time>`. When `use_auto_away` is `False` the loop only saves the away-users file every 250 seconds. `reload_config` builds a fresh `AutoAway`, which also resets the idle timer.
 
-## `gui_config.ini` keys
+## App setting keys
 
 `RudeGui.read_config` (in [`GUI/gui_settings.py`](../src/rudechat4/GUI/gui_settings.py)) reads the file. If the file, a section or a key is missing, the default in the code is used. The sections are `[Chat]`, `[Entry]`, `[Lists]` and `[Utility]`. The README documents `[GUI]` and `[WIDGETS]` instead. See [Mismatches with the README](#mismatches-with-the-readme).
 
@@ -111,7 +131,7 @@ Colour values go to Qt style sheets and `QColor`, so any CSS-style name or `#rrg
 
 **Fonts are always monospace.** RudeChat ships the Hack font (`Resources/Fonts`, MIT licence) and loads it at start-up. Each `*_font_family` key is checked when the file is read (`usable_family` in [`Util/fonts.py`](../src/rudechat4/Util/fonts.py)): a font that isn't installed, or isn't monospace, is replaced by Hack and one warning goes to `RudeChat4.log`. The config editor refuses such a name when you press Apply, and nothing is saved. Every style sheet lists the chosen font, then `Hack`, then a real monospace font the system has (`Menlo`, `Consolas`, `DejaVu Sans Mono` and similar; the generic name `monospace` only if none is found, because asking Qt for it logs a font-alias warning and slows start-up), and chat text carries the same list, so a font that fails to load still gives a monospace face. The system's colour emoji font (`Apple Color Emoji`, `Segoe UI Emoji`, `Noto Color Emoji` and a few others, found by `emoji_family`) is added last, so emoji draw from it and letters never do. If none is installed, one warning goes to the log; on Linux install `fonts-noto-color-emoji`. Setting `window_font_family` also styles the topic bar, the nickname and channel label and the list headings.
 
-The DCC transfers window and the settings windows use the same colours, so they match the configuration instead of the operating system's theme (see [pyqt.md](pyqt.md#styling-and-theming)): `window_bg`, `window_fg` and `window_font_*` for the window, `entry_bg` and `entry_fg` for fields and buttons, `list_bg` and `list_channel_fg` for tables, `list_channel_current_bg` for selections and `scrollbar_bg` for scroll bars. Applying the GUI settings updates windows that are open.
+The DCC transfers window and the settings window use the same colours, so they match the configuration instead of the operating system's theme (see [pyqt.md](pyqt.md#styling-and-theming)): `window_bg`, `window_fg` and `window_font_*` for the window, `entry_bg` and `entry_fg` for fields and buttons, `list_bg` and `list_channel_fg` for tables, `list_channel_current_bg` for selections and `scrollbar_bg` for scroll bars. Applying the GUI settings updates windows that are open.
 
 Values are checked when the file is read (`checked_color` and `checked_font_size` in [`Util/config_values.py`](../src/rudechat4/Util/config_values.py)). A colour Qt can't parse, such as `#ff00zz`, or a font size that isn't a whole number from 4 to 96, is replaced by its default and one warning naming the key goes to `RudeChat4.log`. Without the check Qt would draw an unreadable colour as black with no error. Valid colours are used as written.
 
@@ -158,14 +178,14 @@ Values are checked when the file is read (`checked_color` and `checked_font_size
 | `list_channel_fg` | colour | `#C0FFEE` | Channel list text. | `read_config`, used in `set_gui_theme`, `highlight_who_channels` |
 | `list_channel_needwho_fg` | colour | `#a4a4a4` | Text colour for channels still waiting for their WHO reply. | `read_config`, used in `highlight_who_channels` |
 | `list_channel_current_bg` | colour | `blue` | Selection colour in the channel list, and the server-box highlight for the selected server. | `read_config`, used in `on_server_change`, `on_channel_click`, `set_gui_theme` |
-| `list_channel_select_bg` | colour | `blue` | Background set on a channel item when you click it. Not in the shipped `gui_config.ini` and not in the editor's label map, so it only works if you add it by hand. | `read_config`, used in `the_force_click` |
+| `list_channel_select_bg` | colour | `blue` | Background set on a channel item when you click it. Not in the shipped defaults and not in the editor's label map, so it only works if you add it by hand. | `read_config`, used in `the_force_click` |
 | `list_server_fg` | colour | `#C0FFEE` | Text colour for server entries when they're highlighted. | `read_config`
 
 ### `[Utility]`
 
 | Key | Type | Default | What it does | Read at |
 | --- | --- | --- | --- | --- |
-| `main_nickname_color` | colour | `#39ff14` | Colour of your own nickname when nickname colouring is on. It always wins over a colour saved for your nick in `nickname_colours.json`, and a change applies to new lines as soon as you apply the settings. Lines already in the history keep the colour they were written with. | `read_config`
+| `main_nickname_color` | colour | `#39ff14` | Colour of your own nickname when nickname colouring is on. It always wins over a saved colour for your nick, and a change applies to new lines as soon as you apply the settings. Lines already in the history keep the colour they were written with. | `read_config`
 | `generate_nickname_colors` | bool | `True` | `True`: give each new nickname a random colour. `False`: every nickname uses `window_fg`. See [text-formatting.md](text-formatting.md#nickname-colouring). | `read_config`
 | `minimize_to_tray` | bool | `True` | Close button hides the window to the tray instead of quitting. With no tray available it minimises the window instead. Cmd+Q, Dock Quit and logging off still quit. | `read_config`, used in `send_to_tray``__main__.py` |
 | `turn_logging_on` | bool | `False` | GUI debug logging. Stored as `RudeGui.log_on`. Also lets DEBUG lines into `RudeChat4.log`. | `read_config`, used in `the_force_click` |
@@ -175,7 +195,7 @@ Values are checked when the file is read (`checked_color` and `checked_font_size
 
 ### `[Shortcuts]`
 
-Edit these in the GUI settings window (Ctrl+W by default). Click a field and press the new keys. The clear button in the field turns that action off, and **Reset Shortcuts to Defaults** puts every field back. Nothing changes until you press Apply, and Apply applies them with no restart.
+Edit these on the Shortcuts tab of the settings window (Ctrl+W by default). Click a field and press the new keys. The clear button in the field turns that action off, and **Reset Shortcuts to Defaults** puts every field back. Nothing changes until you press Apply, and Apply applies them with no restart.
 
 A key that is missing from the file uses its default. A key that is present and blank turns the action off. The file is read with [`Util/shortcuts.py`](../src/rudechat4/Util/shortcuts.py). A value Qt can't read, a key with no Ctrl or Alt that would stop you typing it (function keys, PgUp and PgDown are fine alone), or a copy, paste or undo key (Ctrl+C, V, X, Z, Y, A) is logged and replaced by the default. If two actions share a key, the first one in the table keeps it and the other goes back to its default, or off if that is taken as well. The editor refuses to save any of these and says why. Key names are Qt's portable text, such as `Ctrl+Shift+B`. On macOS, `Ctrl` means the Command key.
 
@@ -186,8 +206,8 @@ A key that is missing from the file uses its default. A key that is present and 
 | `previous_channel` | `Ctrl+[` | Previous channel |
 | `previous_channel_alt` | `PgUp` | Previous channel, second key |
 | `next_server` | `Ctrl+Shift+\` | Next server |
-| `open_gui_config` | `Ctrl+W` | Open the GUI settings window |
-| `open_server_config` | `Ctrl+E` | Open the server settings window |
+| `open_gui_config` | `Ctrl+W` | Open the settings window on Appearance |
+| `open_server_config` | `Ctrl+E` | Open the settings window on Servers |
 | `format_bold` | `Ctrl+B` | Bold the selected text |
 | `format_italic` | `Ctrl+I` | Italicise the selected text |
 | `format_underline` | `Ctrl+U` on macOS and Windows, `Ctrl+N` elsewhere | Underline the selected text |
@@ -197,13 +217,13 @@ A key that is missing from the file uses its default. A key that is present and 
 | `format_last_color` | `Ctrl+Shift+K` | Use the last colour again |
 | `toggle_format_bar` | `Ctrl+Shift+F` | Show or hide the formatting buttons, from the main window or a pop-out |
 
-`/help` lists the keys you have set, not the defaults. It reads them when you run it, so a change shows as soon as you press Apply. An action that is turned off is left out.
+`/help` lists the keys you have set, not the defaults. It reads them when you run it, so a change shows as soon as you press Save. An action that is turned off is left out.
 
-The shipped `gui_config.ini` has no `[Shortcuts]` section. The editor adds it with the defaults when you open it, and the file gets it when you press Apply.
+The shipped defaults have no `Shortcuts` group. The Shortcuts tab shows the defaults, and `settings.json` gets a shortcut when you change it and press Save.
 
 ### `[DCC]`
 
-Read by `DccSettings.from_config` in [`Util/dcc.py`](../src/rudechat4/Util/dcc.py). A missing or invalid value is logged and the default is used. The settings window shows them under **Dcc**. See [dcc.md](dcc.md) for what each one protects.
+Read by `DccSettings.from_config` in [`Util/dcc.py`](../src/rudechat4/Util/dcc.py). A missing or invalid value is logged and the default is used. They are on the **DCC** tab of the settings window. See [dcc.md](dcc.md) for what each one protects.
 
 | Key | Type | Default | What it does |
 | --- | --- | --- | --- |
@@ -218,13 +238,13 @@ Read by `DccSettings.from_config` in [`Util/dcc.py`](../src/rudechat4/Util/dcc.p
 | `dcc_port_range` | `low-high` | empty | Ports to listen on, such as `50000-50100`, both 1024 or above. Empty lets the system choose. |
 | `dcc_offer_timeout` | seconds | `300` | How long an offer waits for an answer, either way, 10 to 3600. |
 
-### Other readers of `gui_config.ini`
+### Other readers of the app settings
 
 | Reader | Keys | Notes |
 | --- | --- | --- |
 | `GUI/rude_shutdown.py:20` | `[Chat] window_bg`, `window_fg` | Same defaults as above.
 
-When the file is missing entirely, every key takes the default from `read_config`. The shipped `gui_config.ini` differs from both in one key: `entry_bg` is `#2a2e32` there and `#1b1e20` in the code.
+When a key is missing, it takes the default from `read_config`. The shipped `DefaultConfig/gui_config.ini`, which fills a new `settings.json`, differs from that in one key: `entry_bg` is `#2a2e32` there and `#1b1e20` in the code.
 
 ## SASL setup
 
@@ -234,7 +254,7 @@ When the file is missing entirely, every key takes the default from `read_config
 4. If the server rejects a mechanism before it starts the exchange (it doesn't support it), the client tries the next one. After a server has started a password exchange, a failure stops SASL, because it may be a wrong password and a second try counts as a second failed login. A failed `EXTERNAL` still falls back to the next mechanism, since no password was involved.
 5. On numeric 903 the client sends `CAP END` and writes "SASL authentication successful with <mechanism>" to `RudeChat4.log`. The same log records each mechanism it tries ("Trying SASL mechanism ..."), the server's list from numeric 908, and "SASL was not started" or "skipped" reasons. The chat view shows only failures, warnings and certificate errors. If every mechanism fails, it prints the failure and still sends `CAP END` so registration can finish.
 
-`PLAIN` over a connection without TLS sends the password in the clear, and the client says so when it happens. The SCRAM mechanisms don't send the password, and the client checks the server's proof, but `.rudeserver` still stores `sasl_password` in plain text. A client certificate's private key is also a credential, so keep it readable by your account only.
+`PLAIN` over a connection without TLS sends the password in the clear, and the client says so when it happens. The SCRAM mechanisms don't send the password, and the client checks the server's proof, but `settings.json` still stores `sasl_password` in plain text. A client certificate's private key is also a credential, so keep it readable by your account only.
 
 ### ECDSA-NIST256P-CHALLENGE
 
@@ -279,40 +299,55 @@ The proxy is never skipped. If it is down or refuses the connection, RudeChat re
 
 ## The config editor windows
 
-Both editors are `QScrollArea` forms built from a label map.
+All settings are in one window, `SettingsWindow` in `GUI/settings_window.py`, with a tab for each subject:
 
-- **GUI editor** (`GUI/rude_config_gui.py`, class `RudeConfigGui`): opened with Ctrl+W or the Config menu. It reads `gui_config.ini` and shows one group box per section.
-- **Server editor** (`GUI/rude_config_server.py`, class `RudeConfigServer`): opened with Ctrl+E or the Config menu. It extends `RudeConfigGui`, replaces `label_map` with the `.rudeserver` keys and adds a file picker and an "Apply" button in `RudeGui.open_client_config_window`. `FirstRun` uses the same class with a "Start Client" button.
+| Tab | What it edits |
+| --- | --- |
+| Servers | One server at a time, picked from a drop-down |
+| Appearance | The colours and fonts in `app` |
+| Chat & Entry | The rest of `app`, apart from the two sections below |
+| Shortcuts | `[Shortcuts]` |
+| DCC | `[DCC]` |
+| Nickname Colours | `nickname_colours` |
+
+Config > Edit Servers (Ctrl+E), Config > Edit GUI (Ctrl+W) and Colors > Color Selector open the window on the matching tab. The first-run window shows the server form on its own, with a "Start Client" button.
+
+**Unsaved changes.** Each tab has its own Save and Revert buttons, enabled only while something differs, and a `•` marks its title. Changing tabs, picking another server, closing the window or quitting with unsaved changes asks whether to Save, Discard or Cancel. A save that is refused keeps you where you are. Saving while quitting stores the settings without applying them.
+
+**What a save writes.** Only the fields you changed on that tab, over the file as it is now, so other tabs and changes made meanwhile are kept. Nickname colour changes are held until Save too, and nicknames that were given a colour meanwhile are kept.
+
+The forms are `QScrollArea` widgets built from a label map (`RudeConfigGui`, and `RudeConfigServer` for servers).
 
 How they work:
 
 - **Label map.** Each key maps to a label and a widget type: `bool` (checkbox), `string` (line edit), `password` (line edit with hidden text), `port` (whole number 1 to 65535), `minutes` (whole number 1 to 1440), `int` (line edit with a two-digit mask, used for font sizes, which must be 4 to 96), `color` (`RudeColorOption`, a line edit plus a colour picker) and `channels` (a button that opens `ChannelExp`, the list editor for `auto_join_channels`).
-- **Every known key is shown.** The server editor lists all keys from its label map, in groups: Connection, Authentication, ZNC, Channels, Display, Notifications, Behaviour and Logging. If your file lacks a key, the field shows the template's value (blank for credentials and channels) and saving writes it into the file. The GUI editor still shows only the keys already in `gui_config.ini`.
+- **Every known key is shown.** The server editor lists all keys from its label map, in groups: Connection, Authentication, ZNC, Channels, Display, Notifications, Behaviour and Logging. If a server lacks a key, the field shows the template's value (blank for credentials and channels), and it is written only when you change it. The app settings tabs show the keys in `app`, plus the newer options it lacks.
 - **Unknown keys.** A key the editor doesn't know is shown as a plain text field in an "Other" group and is written back unchanged.
 - **Dependent fields.** A field is greyed out while its checkbox is off: the NickServ password with `use_nickserv_auth`, the SASL fields with `sasl_enabled`, the ZNC fields with `znc_connection`, `auto_join_channels` with `use_auto_join`, `ignore_cert` with `ssl_enabled` and `auto_away_minutes` with `use_auto_away`. The values are still saved. Ticking `znc_connection` in the editor also unticks `sasl_enabled` and `use_nickserv_auth`, because the ZNC login handles authentication. Ticking `sasl_enabled` unticks `znc_connection`. Ticking `use_nickserv_auth` leaves ZNC alone.
 - **Validation.** A port or minutes value that isn't a whole number in range, a font size outside 4 to 96, or a colour Qt can't parse shows a message and nothing is saved. Other save failures also show a message instead of only writing to the log.
-- **Saving.** `save_config` builds a new `ConfigParser` from the widgets, so comments and key order from your hand-edited file are lost. Booleans are written as `True` or `False`. A file with password fields is created readable by its owner only (mode 0600).
-- **Server name unchanged: update the file.** The values go back into the file you opened, whatever it is called.
-- **Server name changed: create a new file.** The values are written to `<new name, lowercase>.rudeserver` in the same folder, and the file you opened stays as it was. This is how you add another server config. The name can't be empty, start with a dot, or contain spaces or any of `\ / : * ? " < > |`. If that file already exists, nothing is saved.
-- **Picking another server file.** The combo box at the top reloads the form from the chosen file. If you edit one file and then switch before pressing Apply, the edits aren't kept.
+- **Saving.** `save_config` reads the settings again, sets the changed fields and writes them through `config_store.write_file`.
+- **Server name unchanged: update the server.** The values go back into the server you opened, whatever its name under `servers` is.
+- **Adding a server.** **Add Server** on the Servers tab shows an empty form (Server Name, Server Address and Nickname blank, the rest at their defaults). **Save Server** stores it and connects it; **Cancel** goes back to the server you were on.
+- **Required fields.** Server Name, Server Address, Port and Nickname are marked `*` and outlined while empty. A save with any of them empty names them and writes nothing.
+- **Server name changed: create a new server.** All the values are saved as `<new name, lowercase>`, and the server you opened stays as it was. This copies a server. The name can't be empty, start with a dot, or contain spaces or any of `\ / : * ? " < > |`. If a server of that name exists, nothing is saved.
 - **Editing channels.** "Edit Channels..." opens the list editor even when the list is empty.
 
 ## Reload after editing
 
-Both windows call a close callback after saving. The callback waits 100 ms, reloads, waits another 100 ms and closes the window (`QTimer.singleShot(100, ...)` and `(200, ...)`).
+The window stays open after a save. 100 ms later the saved settings are applied.
 
-**After the GUI editor:** `RudeGui.open_gui_config_window` calls `read_config()` and then `apply_settings()`. That re-reads every key in the tables above, rebuilds the style sheets (`set_gui_theme`), reloads `nickname_colours.json` and re-highlights away users. `apply_font_change` then gives the chat font family and size to the text already in the chat view and in every open pop-out (`restyle_font` in `Util/rude_formatter.py`), keeping each run's colour, bold and links, and each pop-out re-applies its own style sheet (`RudePopout.apply_font_change`). A font change therefore shows at once and needs no restart. Chat colours already drawn in old lines are not rebuilt: new lines use the new colours.
+**After saving app settings:** `RudeGui.apply_app_settings` calls `read_config()` and then `apply_settings()`. That re-reads every key in the tables above, rebuilds the style sheets (`set_gui_theme`), reloads the nickname colours and re-highlights away users. `apply_font_change` then gives the chat font family and size to the text already in the chat view and in every open pop-out (`restyle_font` in `Util/rude_formatter.py`), keeping each run's colour, bold and links, and each pop-out re-applies its own style sheet (`RudePopout.apply_font_change`). A font change therefore shows at once and needs no restart. Chat colours already drawn in old lines are not rebuilt: new lines use the new colours.
 
-**After the server editor:** `open_client_config_window` does two things.
+**After saving a server:** `RudeGui.apply_server_settings` does two things.
 
-1. Each client is reloaded with `reload_config` from the file it was loaded from, whatever that file is called. Keys that reload: `auto_join_channels` (and new channels are joined), `mention_note_color`, `activity_note_color`, `use_time_stamp`, `show_hostmask`, `show_join_part_quit_nick`, `use_beep_noise`, `auto_whois`, `custom_sounds`, `use_logging`, `use_irc_colors`, `replace_pronouns`, `display_user_modes`, `send_ctcp_response`, `green_text`, `use_auto_away`, `auto_join_invite`, `use_emojis`, `log_on` and `auto_away_minutes`.
-2. `new_server_config_connect` looks for `.rudeserver` files that no client was loaded from and starts a new client for each. That's how a new server connects without a restart. A new client still respects `auto_connect_to_networks`. A file is never loaded twice, and a file whose `server_name` is already taken (ignoring case) is skipped with a message in the chat view, so give each file its own `server_name`. A file that failed to load or was skipped isn't retried until it is edited; `/connect <name>` tries it again at once.
+1. Each client is reloaded with `reload_config` from the settings it was loaded from. Keys that reload: `auto_join_channels` (and new channels are joined), `mention_note_color`, `activity_note_color`, `use_time_stamp`, `show_hostmask`, `show_join_part_quit_nick`, `use_beep_noise`, `auto_whois`, `custom_sounds`, `use_logging`, `use_irc_colors`, `replace_pronouns`, `display_user_modes`, `send_ctcp_response`, `green_text`, `use_auto_away`, `auto_join_invite`, `use_emojis`, `log_on` and `auto_away_minutes`.
+2. `new_server_config_connect` looks for servers that no client was loaded from and starts a new client for each. That's how a new server connects without a restart. A new client still respects `auto_connect_to_networks`. A server is never loaded twice, and one whose `server_name` is already taken (ignoring case) is skipped with a message in the chat view, so give each server its own `server_name`. A server that failed to load or was skipped isn't retried until its settings change; `/connect <name>` tries it again at once.
 
-**Applies at the next connect, no restart:** `server`, `port`, `ssl_enabled`, `ignore_cert`, `nickname`, `server_password`, `use_nickserv_auth`, `nickserv_password`, `sasl_*`, `znc_*`, `proxy_*`, `use_auto_join` and `auto_rejoin`. The client reads them from the file again at the start of every connect and every automatic reconnect. A live connection keeps what it has, so after Apply the chat says which of them changed and how to apply them now: `/reconnect <server>` disconnects and connects again (`/disconnect <server>` then `/connect <server>` does the same). The chat also lists the names that changed, never the values. If the file can't be read or has a bad value, the connect goes ahead with the settings already loaded and says so.
+**Applies at the next connect, no restart:** `server`, `port`, `ssl_enabled`, `ignore_cert`, `nickname`, `server_password`, `use_nickserv_auth`, `nickserv_password`, `sasl_*`, `znc_*`, `proxy_*`, `use_auto_join` and `auto_rejoin`. The client reads them from the settings again at the start of every connect and every automatic reconnect. A live connection keeps what it has, so after a save the chat says which of them changed and how to apply them now: `/reconnect <server>` disconnects and connects again (`/disconnect <server>` then `/connect <server>` does the same). The chat also lists the names that changed, never the values. If the settings can't be read or have a bad value, the connect goes ahead with the settings already loaded and says so.
 
 **Needs a restart of RudeChat:** only `server_name` (it names the client and its files) and `auto_connect_to_networks` (it is only used at start-up).
 
-If you edit a file by hand in a text editor, nothing watches the file. Open the server editor and press Apply (even without changes) to trigger the reload, or restart the app. Applying rewrites the file, so it also strips your comments.
+If you edit a file by hand in a text editor, nothing watches the file. Save a change in the Servers tab to trigger the reload, or restart the app. Saving rewrites the file, so it also strips your comments.
 
 ## Send pacing
 

@@ -6,10 +6,10 @@ import os
 from rudechat4.Client import rude_ircutil
 from rudechat4.Client.client_common import normalize_note_color
 from rudechat4.Client.rude_auto_away import AutoAway
+from rudechat4.Util import config_store
 from rudechat4.Util.background import spawn
 from rudechat4.Util.proxy import PROXY_NONE, check_proxy_settings
 from rudechat4.Util.rude_logger import enable_debug_logging
-from rudechat4.Util.server_defaults import layered_server_config, server_default
 
 
 class SettingsMixin:
@@ -80,15 +80,15 @@ class SettingsMixin:
 
     @staticmethod
     def _load_config(config_file):
-        """Read a server file over the template defaults.
+        """Read a server's settings over the template defaults.
 
             Raises:
                 ValueError: The file is missing or cannot be parsed. The message names the file.
         """
-        if not os.path.isfile(config_file):
-            raise ValueError(f"The config file {config_file} does not exist.")
         try:
-            return layered_server_config(config_file)
+            if not config_store.server_exists(config_file):
+                raise ValueError(f"There are no settings for the server '{config_file}'.")
+            return config_store.read_server_settings(config_file)
         except configparser.Error as e:
             raise ValueError(f"The config file could not be parsed: {e}")
 
@@ -124,8 +124,8 @@ class SettingsMixin:
             raise ValueError(f"The option 'send_interval_ms' must be from 0 to 60000, not {values['send_interval_ms']}.")
         values['auto_join_channels'] = cls._parse_channel_list(config.get('IRC', 'auto_join_channels', fallback=''))
         values['pronoun_channels'] = cls._parse_channel_list(config.get('IRC', 'pronoun_channels', fallback=''))
-        values['mention_note_color'] = normalize_note_color(config.get('IRC', 'mention_note_color'), server_default('mention_note_color'))
-        values['activity_note_color'] = normalize_note_color(config.get('IRC', 'activity_note_color'), server_default('activity_note_color'))
+        values['mention_note_color'] = normalize_note_color(config.get('IRC', 'mention_note_color'), config_store.server_default('mention_note_color'))
+        values['activity_note_color'] = normalize_note_color(config.get('IRC', 'activity_note_color'), config_store.server_default('activity_note_color'))
         return values
 
     async def read_config(self, config_file):

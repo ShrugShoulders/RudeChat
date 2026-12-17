@@ -1,13 +1,13 @@
 # Data files
 
-RudeChat keeps its files in `~/.config/rudechat` (`G_CONFIG_DIR` in [`global_variables.py`](../src/rudechat4/global_variables.py)). On first run, `CopyConfigs` fills that folder from `src/rudechat4/DefaultConfig` if it is empty.
+RudeChat keeps its files in `~/.config/rudechat` (`G_CONFIG_DIR` in [`global_variables.py`](../src/rudechat4/global_variables.py)). At start-up `config_store.initialise` creates `settings.json` there if it is missing.
 
 | File or folder | Written by | Contents |
 | --- | --- | --- |
-| `*.rudeserver` | You, or the server config window | One INI file per server. Keys are listed in the repo README. |
-| `gui_config.ini` | You, or the GUI config window | Fonts and colours for the main window and widgets |
+| `settings.json` | The settings window, `RudeGui` | All settings: the app settings, every server and the nickname colours. See [configuration.md](configuration.md#the-settings-file). Readable only by the owner where the system allows it. |
+| `settings.json.bak` | `config_store` | The settings as they were before the last change to them |
+| `old_config/` | `config_store` | The `gui_config.ini`, `.rudeserver` and nickname colour files of an earlier version, after they were converted |
 | `first_run.txt` | `FirstRun` | `1` once first-run setup is done |
-| `nickname_colours.json`, `nickname_colours_bak.json` | `RudeGui` | Colour assigned to each nickname, plus a backup |
 | `channel_messages_<server>.json` | `save_channel_messages` | Saved channel history for one server, loaded on startup |
 | `<server>_away_users.json` | `save_away_users_to_file` | Users known to be away on one server |
 | `<server_name>_open_dms.txt` | `save_dm_list` | DMs open on one server, restored on startup |
@@ -20,5 +20,5 @@ RudeChat keeps its files in `~/.config/rudechat` (`G_CONFIG_DIR` in [`global_var
 
 ## Sensitive data
 
-- `.rudeserver` files can hold NickServ, SASL and ZNC passwords in plain text. Keep the folder private to your user account and don't commit it or attach it to bug reports.
+- `settings.json`, `settings.json.bak` and the files in `old_config/` can hold NickServ, SASL, server, proxy and ZNC passwords in plain text. Keep the folder private to your user account and don't commit it or attach it to bug reports. The upload confirmation warns when the chosen file is in this folder.
 - Chat logs, saved history, WHOIS results and the log file can contain nicknames, hostmasks and message content from other people. Treat them as personal data before sharing them, and redact or use synthetic data in any bug report, screenshot or demo.

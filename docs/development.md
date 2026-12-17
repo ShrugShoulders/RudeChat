@@ -68,21 +68,20 @@ The ones you need while developing:
 | File or folder | Use |
 | --- | --- |
 | `RudeChat4.log` | Application log. `configure_logging()` in `Util/rude_logger.py` sends INFO and above to this file (DEBUG too when `log_on` or `turn_logging_on` is set) and DEBUG to the console. The file rolls over at 1 MB and keeps two older copies. |
-| `*.rudeserver` | One INI file per server. `CopyConfigs` seeds `libera.rudeserver` on first run. |
-| `gui_config.ini` | Fonts and colours. |
+| `settings.json` | All settings. A new one holds the defaults and a `libera` server. |
 | `first_run.txt` | Holds `1` after the first-run window is done. |
 | `Logs/` | Plain text chat logs, when `use_logging` is on. |
 
 Things that trip people up:
 
-- `CopyConfigs` copies the defaults only when `~/.config/rudechat` is empty. A new key in `DefaultConfig/` never reaches an existing folder. Add it by hand to your copy.
-- Delete the folder, or move it aside, to see the first-run flow again. Deleting only `first_run.txt` should also reopen the first-run window, since `FirstRun.load_first_run` treats a missing file as a first run. The window needs at least one `.rudeserver` file in the folder or it shows a warning.
-- The `log_on` option in a `.rudeserver` file and `turn_logging_on` in `gui_config.ini` turn on extra debug logging inside the client and the GUI. Both default to off.
+- A new key in `DefaultConfig/` reaches an existing `settings.json` only through its fallback default. It isn't added to the file until it is saved.
+- Delete the folder, or move it aside, to see the first-run flow again. Deleting only `first_run.txt` should also reopen the first-run window, since `FirstRun.load_first_run` treats a missing file as a first run. The window needs at least one server in the settings or it shows a warning.
+- The `log_on` option of a server and the app setting `turn_logging_on` turn on extra debug logging inside the client and the GUI. Both default to off.
 - Resources (macros, fortunes, splashes, sounds, icons) are read from the package folder (`G_SOURCE_DIR`), not from the config folder. In a source run that's `src/rudechat4/Resources`.
 
 ### Sensitive data
 
-`.rudeserver` files hold NickServ, SASL and ZNC passwords in plain text. Logs, saved history, WHOIS files and `RudeChat4.log` contain nicknames, hostmasks and message text from other people, which counts as personal data. Don't commit the config folder, and don't paste its contents into issues. For the smoke test below, use a throwaway nickname and a test channel you control, and redact anything you share.
+`settings.json` holds NickServ, SASL and ZNC passwords in plain text. Logs, saved history, WHOIS files and `RudeChat4.log` contain nicknames, hostmasks and message text from other people, which counts as personal data. Don't commit the config folder, and don't paste its contents into issues. For the smoke test below, use a throwaway nickname and a test channel you control, and redact anything you share.
 
 A message to a services bot or a ZNC module is not written to the debug log, the history or the chat log, because a password is typed there. `hide_secrets` decides that: the targets are `NickServ`, `ChanServ`, `AuthServ`, `UserServ`, `SaslServ`, `HostServ`, `MemoServ`, `BotServ`, `OperServ`, `GroupServ`, `NS`, `CS`, `Q`, `X`, any `*module`, and any `nick@server` target such as `Q@CServe.quakenet.org`. A direct message to a person whose nickname is `Q` or `X` is hidden too. To cover another network's bot, add its nickname to `_SERVICE_NICKS` in `Client/client_sending.py`. Such a line is also kept out of the saved history and the chat log, and the echo of it that comes back with `echo-message` is masked in the debug log (`hide_received`).
 
@@ -108,10 +107,11 @@ Run it after a change that touches the area. Each item names the code that handl
 
 **Startup and config**
 
-- [ ] With an empty `~/.config/rudechat` (move the real one aside), the app copies `libera.rudeserver` and `gui_config.ini` and shows the first-run server window. Applying it starts the client. (`CopyConfigs`, `FirstRun`)
+- [ ] With an empty `~/.config/rudechat` (move the real one aside), the app writes `settings.json` with a `libera` server and shows the first-run server window. Applying it starts the client. (`config_store.initialise`, `FirstRun`)
+- [ ] With the files of 4.2 in the folder, the settings carry over and the old files move to `old_config/`. (`config_store.initialise`)
 - [ ] On the next launch the first-run window doesn't reappear. (`first_run.txt`)
 - [ ] The main window shows splash art from `Resources/Splashes`, then the server's MOTD after connecting. (`show_startup_art`)
-- [ ] With two `.rudeserver` files, both connect, and the server combo box switches between them. (`initialize_clients`, `on_server_change`)
+- [ ] With two servers, both connect, and the server combo box switches between them. (`initialize_clients`, `on_server_change`)
 - [ ] A server with a bad address reports an error in the console or log and doesn't block the next server.
 
 **Channels and messages**
@@ -149,12 +149,13 @@ Run it after a change that touches the area. Each item names the code that handl
 **Windows and menus**
 
 - [ ] Pop out a channel from the channel list's context menu. Send a message from the pop-out. `/sw #channel` brings it back. Slash commands in pop-outs behave differently. See [extending.md](extending.md).
-- [ ] Config > Edit GUI (Ctrl+W) changes a colour. Apply updates the main window without a restart.
-- [ ] Config > Edit Servers (Ctrl+E) changes a setting. Apply reloads it. A new server file connects automatically.
+- [ ] Config > Edit GUI (Ctrl+W) changes a colour. Save updates the main window without a restart.
+- [ ] Config > Edit Servers (Ctrl+E) changes a setting. Save reloads it. Add Server shows an empty form; saving it with a required field empty is refused, and a filled-in server connects automatically.
 - [ ] Colors > Color Selector opens, and Save Colors and Reset Colors work.
+- [ ] With an unsaved change, switching tabs, switching servers, closing the settings window and quitting each ask to Save, Discard or Cancel.
 - [ ] Chat > Clear Chat clears the view and the saved messages for the channel.
 - [ ] Ctrl+] and Ctrl+[ (and PgUp and PgDown) cycle channels. Ctrl+Shift+\ cycles servers.
-- [ ] Config > Edit GUI > Shortcuts: change a key, press Apply, and the new key works with no restart and the old one stops. Setting two actions to one key is refused. Reset Shortcuts to Defaults restores the table.
+- [ ] Config > Edit GUI > Shortcuts: change a key, press Save, and the new key works with no restart and the old one stops. Setting two actions to one key is refused. Reset Shortcuts to Defaults restores the table.
 
 **Tray and exit**
 

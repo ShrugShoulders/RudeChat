@@ -14,7 +14,7 @@ These docs describe the code in `src/rudechat4`. The README in the repo root cov
 | [state-and-persistence.md](state-and-persistence.md) | In-memory state, background tasks, history limits, what is saved and when |
 | [dcc.md](dcc.md) | DCC file transfers and chats: how to use them, what is refused and why, settings, protocol details |
 | [commands.md](commands.md) | Every slash command the input box accepts |
-| [configuration.md](configuration.md) | Every `.rudeserver` and `gui_config.ini` key, with defaults and where each is read |
+| [configuration.md](configuration.md) | The settings file and every setting in it, with defaults and where each is read |
 | [text-formatting.md](text-formatting.md) | IRC and ANSI colour codes, decoder, nickname colours, emoji, pronoun filter, cowsay and macros |
 | [data-files.md](data-files.md) | Where RudeChat reads and writes files on disk |
 | [build-and-release.md](build-and-release.md) | Build targets, CI, versions, and the update script |

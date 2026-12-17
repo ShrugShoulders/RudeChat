@@ -8,6 +8,7 @@ from unittest import mock
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 try:
+    from rudechat4.Util import config_store
     from PyQt6.QtGui import QFont, QFontDatabase
     from PyQt6.QtWidgets import QApplication, QTextEdit
     from rudechat4.Util import fonts
@@ -15,6 +16,12 @@ try:
     IMPORT_ERROR = None
 except ImportError as e:  # PyQt6 is not installed
     IMPORT_ERROR = e
+
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from settings_helper import save, temporary_settings
 
 
 def css_monospace():
@@ -216,12 +223,11 @@ class InTheWindows(unittest.TestCase):
         from rudechat4 import rude_gui
         from rudechat4.GUI import gui_settings
         with tempfile.TemporaryDirectory() as folder:
-            with open(os.path.join(folder, "gui_config.ini"), "w", encoding="utf-8") as handle:
-                handle.write("[Chat]\nchat_font_family = No Such Font Anywhere\nwindow_font_family = hack\n"
-                             "[Lists]\nlist_font_family =\n")
+            temporary_settings(self, folder)
+            save(config_store.APP, "[Chat]\nchat_font_family = No Such Font Anywhere\nwindow_font_family = hack\n"
+                                   "[Lists]\nlist_font_family =\n")
             gui = types.SimpleNamespace()
-            with mock.patch.object(gui_settings, "G_CONFIG_DIR", folder):
-                rude_gui.RudeGui.read_config(gui)
+            rude_gui.RudeGui.read_config(gui)
         self.assertEqual(gui.chat_font_family, "Hack")
         self.assertEqual(gui.window_font_family, "Hack")
         self.assertEqual(gui.list_font_family, "Hack")

@@ -65,7 +65,7 @@ The art appears at the top of the chat view, so check it at your usual window wi
 The code doesn't offer a sound-picker. It plays a fixed file.
 
 1. The notification sound is `Resources/Sounds/Notification4.wav` (a 24-bit mono WAV, 48 kHz). `mac_trigger_sound` and `linux_trigger_sound` in `Client/client_alerts.py` build the path from that name. To change the sound, replace that file and keep the name and the WAV format, or edit the two functions.
-2. Turn on `custom_sounds = True` in the `.rudeserver` file. With it off, macOS plays the system `Ping.aiff` and Linux writes a terminal bell.
+2. Turn on `custom_sounds` for the server. With it off, macOS plays the system `Ping.aiff` and Linux writes a terminal bell.
 3. `use_beep_noise` must be on as well. `trigger_beep_notification` only runs for a mention when it is.
 4. Playback uses `afplay` on macOS and `paplay` on Linux. Both are checked with `shutil.which` first. The Windows path (`win_trigger_sound`) ignores `custom_sounds` and plays a `winsound.Beep` tone. A custom file has no effect there.
 5. `/sounds` opens the folder in your file manager.
@@ -74,12 +74,12 @@ To add a new platform or a second sound, add a trigger method in `RudeChatClient
 
 ## A GUI config key
 
-GUI settings live in `gui_config.ini` in the config folder. The sections are `Chat`, `Entry`, `Lists` and `Utility`. A key touches four places.
+App settings live under `app` in `settings.json`. The groups are `Chat`, `Entry`, `Lists` and `Utility`, which the code reads as `ConfigParser` sections. A key touches four places.
 
-1. **Default file.** Add the key to the right section of [`DefaultConfig/gui_config.ini`](../src/rudechat4/DefaultConfig/gui_config.ini). This only helps new installs, because `CopyConfigs` copies the defaults when `~/.config/rudechat` is empty. Existing users have to add the line by hand.
-2. **Read it.** In `RudeGui.read_config` in `GUI/gui_settings.py`, add a line in the `if os.path.exists(config_file)` branch, for example `self.my_key = config.getboolean('Utility', 'my_key', fallback=False)`. Add the same attribute with a literal default in the `else` branch, which is used when the file is missing. Both branches exist, so you need both lines.
-3. **Show it in the editor.** In `RudeConfigGui.start` in [`GUI/rude_config_gui.py`](../src/rudechat4/GUI/rude_config_gui.py), add an entry to `label_map`: `'my_key': ['Label shown', 'bool']`. The second item picks the widget. The types the code handles are `bool` (a checkbox), `string`, `int` (a line edit with a two-digit mask, so values over 99 can't be typed) and `color` (a `RudeColorOption` with a picker). The editor builds a row for every key that is in the user's file, and `save_config` writes every row back, so the new key round-trips with no more code. `save_config` writes a fresh file, so comments in the user's `.ini` are lost.
-4. **Use it.** Read `self.my_key` where it matters. If the key is a colour or font, apply it in `RudeGui.set_gui_theme`. The Apply button runs `read_config` and then `apply_settings`, and `apply_settings` calls `set_gui_theme`, so a style change shows without a restart. A behaviour flag needs no extra wiring, but any code that cached the old value won't see the change.
+1. **Default file.** Add the key to the right section of [`DefaultConfig/gui_config.ini`](../src/rudechat4/DefaultConfig/gui_config.ini). It fills a new `settings.json`, and its value tells `config_store` whether to store the key as true/false, a number or text. Existing users get the fallback from step 2.
+2. **Read it.** In `RudeGui.read_config` in `GUI/gui_settings.py`, add a line such as `self.my_key = config.getboolean('Utility', 'my_key', fallback=False)`.
+3. **Show it in the editor.** In `RudeConfigGui.start` in [`GUI/rude_config_gui.py`](../src/rudechat4/GUI/rude_config_gui.py), add an entry to `label_map`: `'my_key': ['Label shown', 'bool']`. The second item picks the widget. The types the code handles are `bool` (a checkbox), `string`, `int` (a line edit with a two-digit mask, so values over 99 can't be typed) and `color` (a `RudeColorOption` with a picker). The editor builds a row for every key in the user's settings; add the key to `NEW_OPTIONS` in that class so existing users see it too.
+4. **Use it.** Read `self.my_key` where it matters. If the key is a colour or font, apply it in `RudeGui.set_gui_theme`. Saving runs `read_config` and then `apply_settings`, and `apply_settings` calls `set_gui_theme`, so a style change shows without a restart. A behaviour flag needs no extra wiring, but any code that cached the old value won't see the change.
 
 Do not skip step 3. The editor looks keys up with `self.label_map.get(option, option)`. For a key missing from the map, the lookup returns the key's own name, so `[0]` and `[1]` pick single characters. The `match` then finds no case and the row has no widget. I expect that to raise an error or reuse the previous row's widget, though I haven't tested it. Two keys are in this state today: `list_channel_select_bg` is read by `read_config` but has no map entry, and `highlight_all_nicknames` is in the map but nothing reads it. The README's "GUI Config Example" shows `[GUI]` and `[WIDGETS]` sections and keys such as `master_color`. `read_config` doesn't read those, so the README example is out of date for this file.
 
@@ -87,16 +87,16 @@ Pop-out windows and other windows read attributes from the main `RudeGui`, for e
 
 ## A server config key
 
-Server settings live in `<name>.rudeserver`, section `[IRC]`. The README lists the keys.
+Server settings live under `servers.<name>` in `settings.json`, which the code reads as an `[IRC]` section. The README lists the keys.
 
-1. **Default file.** Add the key and its default to [`DefaultConfig/libera.rudeserver`](../src/rudechat4/DefaultConfig/libera.rudeserver). This file is the single source of defaults: the client and the editor read it at run time (`Util/server_defaults.py`), so existing files that lack the key get this value. It also seeds an empty config folder. If the key identifies the network or the user and shouldn't be inherited, add it to `NO_DEFAULT_OPTIONS` in that module.
-2. **Read it at connect time.** In `RudeChatClient.read_config` in `Client/client_settings.py`, add `self.my_key = config.getboolean('IRC', 'my_key')` with the right getter. Don't add a `fallback=`: `read_config` starts from the default file's values, so old files still load. That method is a coroutine that runs when the client is set up.
-3. **Reload it when the user clicks Apply.** `RudeChatClient.reload_config` repeats a subset of those reads. `RudeGui.open_client_config_window` calls it after the server editor closes. Add your line there if the setting should take effect without a reconnect. Connection settings such as `server`, `port`, `ssl_enabled`, `nickname` and the NickServ, SASL and ZNC fields are in `_CONNECT_SETTINGS` instead. They are read again at every connect (`refresh_connection_settings`), so a change needs `/reconnect`, not a restart.
+1. **Default file.** Add the key and its default to [`DefaultConfig/libera.rudeserver`](../src/rudechat4/DefaultConfig/libera.rudeserver). This file is the single source of defaults: the client and the editor read it at run time (`Util/server_defaults.py`), so existing servers that lack the key get this value. It also fills the first server of a new `settings.json`. If the key identifies the network or the user and shouldn't be inherited, add it to `NO_DEFAULT_OPTIONS` in that module.
+2. **Read it at connect time.** In `RudeChatClient.read_config` in `Client/client_settings.py`, add `self.my_key = config.getboolean('IRC', 'my_key')` with the right getter. Don't add a `fallback=`: `read_config` starts from the default file's values, so existing servers still load. That method is a coroutine that runs when the client is set up.
+3. **Reload it when the user saves.** `RudeChatClient.reload_config` repeats a subset of those reads. `RudeGui.apply_server_settings` calls it after a server is saved. Add your line there if the setting should take effect without a reconnect. Connection settings such as `server`, `port`, `ssl_enabled`, `nickname` and the NickServ, SASL and ZNC fields are in `_CONNECT_SETTINGS` instead. They are read again at every connect (`refresh_connection_settings`), so a change needs `/reconnect`, not a restart.
 4. **Show it in the editor.** Add the key to `label_map` in `RudeConfigServer.start` in [`GUI/rude_config_server.py`](../src/rudechat4/GUI/rude_config_server.py) and to one of the `GROUPS` lists, or it appears under "Other" as plain text. The types are `bool`, `string`, `password`, `port`, `minutes`, `int`, `color` and `channels`. Add the key to `DEPENDENCIES` if a checkbox should switch it on and off.
-5. **Special case.** `auto_away_minutes` isn't read in `read_config`. The `AutoAway` class in `Client/rude_auto_away.py` opens the file itself, through `layered_server_config`, so it also gets the template default. If your key belongs to a helper class, follow that pattern and make the helper reload it from `reload_config`.
+5. **Special case.** `auto_away_minutes` isn't read in `read_config`. The `AutoAway` class in `Client/rude_auto_away.py` reads the settings itself, through `config_store.read_server_settings`, so it also gets the template default. If your key belongs to a helper class, follow that pattern and make the helper reload it from `reload_config`.
 6. **Document it.** Add it to the "Server Config Example" in the README.
 
-Existing `.rudeserver` files won't have the new key. The server editor shows it with the default file's value, and `read_config` uses that value until the user saves.
+Existing servers won't have the new key. The server editor shows it with the default file's value, and `read_config` uses that value until the user saves.
 
 ## A new widget in Components/
 

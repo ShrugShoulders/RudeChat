@@ -115,8 +115,8 @@ class ThemeMixin:
         self.highlight_who_channels()
         self.apply_window_themes()
 
-    # The separate windows that are kept: the DCC transfers window and the two settings windows.
-    THEMED_WINDOWS = ("dcc_window", "server_settings_window", "gui_settings_window")
+    # The separate windows that are kept: the DCC transfers window and the settings window.
+    THEMED_WINDOWS = ("dcc_window", "settings_window")
 
     def apply_window_themes(self):
         """Give the windows that exist the current colours and font. Called whenever the theme is applied."""

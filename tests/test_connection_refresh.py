@@ -13,6 +13,12 @@ from test_capabilities import make_client, RudeChatClient
 
 TEMPLATE = Path(__file__).resolve().parent.parent / "src" / "rudechat4" / "DefaultConfig" / "libera.rudeserver"
 
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from rudechat4.Util import config_store
+from settings_helper import save, temporary_settings
+
 
 def write_server_file(folder, **changes):
     """A copy of the template with some options changed."""
@@ -20,9 +26,7 @@ def write_server_file(folder, **changes):
     for key, value in changes.items():
         text, count = re.subn(rf"^{key}\s*=.*$", f"{key} = {value}", text, flags=re.M)
         assert count == 1, key
-    path = os.path.join(folder, "libera.rudeserver")
-    Path(path).write_text(text, encoding="utf-8")
-    return path
+    return save("libera", text)
 
 
 @unittest.skipIf(RudeChatClient is None, "GUI dependencies are missing")
@@ -30,6 +34,7 @@ class Refresh(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.dir.cleanup)
+        temporary_settings(self, self.dir.name)
 
     def client(self, **settings):
         values = dict(ssl_enabled=True, ignore_cert=False, server="old.example.net", port=6697, server_password=None,
@@ -112,7 +117,7 @@ class Refresh(unittest.TestCase):
 
     def test_a_file_that_cannot_be_read_keeps_the_settings_and_says_so(self):
         client = self.client(ssl_enabled=False, server="keep.example.net", port=6667)
-        self.assertIsNone(self.connect(client, os.path.join(self.dir.name, "missing.rudeserver")))
+        self.assertIsNone(self.connect(client, "missing"))
         self.assertEqual((client.ssl_enabled, client.server, client.port), (False, "keep.example.net", 6667))
         self.assertIn("Connecting with the settings already loaded", "".join(client.shown))
 
@@ -152,6 +157,7 @@ class ReloadNotice(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.dir.cleanup)
+        temporary_settings(self, self.dir.name)
 
     def client(self, path, connected, **settings):
         values = client_values_from(path)

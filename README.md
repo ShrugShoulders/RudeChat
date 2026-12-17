@@ -161,7 +161,7 @@ For how the installers are built, see [docs/build-and-release.md](docs/build-and
 
 ## Configuration
 
-Each server has a `<server_name>.rudeserver` file. Edit them using the menus at the top of the app (on macOS they're in the bar at the top of your screen).
+Settings are kept in `~/.config/rudechat/settings.json`. Edit them using the menus at the top of the app (on macOS they're in the bar at the top of your screen). Settings from 4.2 and earlier are converted the first time you start.
 
 Every setting is described in [docs/configuration.md](docs/configuration.md). Type `/help` in the app for the list of commands.
 

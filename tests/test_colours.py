@@ -16,6 +16,9 @@ try:
 except ImportError:  # GUI dependencies are missing
     RudeColours = None
 
+from rudechat4.Util import config_store
+from settings_helper import temporary_settings
+
 
 @unittest.skipIf(RudeColours is None, "GUI dependencies are missing")
 class NicknameColours(unittest.TestCase):
@@ -24,20 +27,15 @@ class NicknameColours(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def window(self, colours):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        path = os.path.join(folder.name, "nickname_colours.json")
-        Path(path).write_text(json.dumps(colours))
+        temporary_settings(self)
+        config_store.write_nickname_colors(colours)
         window = RudeColours(lambda: None)
-        window.colors_json_path = path
-        window.load_color_options()
-        window.update_list()
         self.addCleanup(window.close)
-        return window, path
+        return window, None
 
     @staticmethod
     def saved(path):
-        return json.loads(Path(path).read_text())
+        return config_store.read_nickname_colors()
 
     def test_adding_while_a_row_is_selected_keeps_that_row(self):
         window, path = self.window({"alice": "#111111"})

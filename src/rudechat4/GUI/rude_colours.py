@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
-import json
 import logging
-import os
 
 from PyQt6.QtWidgets import (
     QHBoxLayout, QLineEdit, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
@@ -9,11 +7,12 @@ from PyQt6.QtWidgets import (
 )
 
 from rudechat4.GUI.nick_editor import NickEditor
-from rudechat4.Util.atomic_write import write_text_atomically_sync
-from rudechat4.global_variables import G_CONFIG_DIR
+from rudechat4.Util import config_store
 
 class RudeColours(QWidget):
-    def __init__(self, reset_colors):
+    autosave = True
+
+    def __init__(self, reset_colors, autosave=True, on_change=lambda: None):
         super().__init__()
 
         self.resize(350, 500)
@@ -24,36 +23,63 @@ class RudeColours(QWidget):
         self.selectedIndex = -1
 
         self.color_options = {}
-        self.colors_json_path = os.path.join(G_CONFIG_DIR, "nickname_colours.json")
         self.reset = reset_colors
+        self.autosave = autosave  # False: changes are held until commit()
+        self.on_change = on_change
 
         self.load_color_options()
+        self.saved = dict(self.color_options)
 
         self.create_widgets()
 
     def load_color_options(self):
-        """Read the saved colours. A missing, unreadable or damaged file gives an empty list, not a crash."""
+        """Read the saved colours. A missing, unreadable or damaged settings file gives an empty list, not a crash."""
         try:
-            with open(self.colors_json_path, "r", encoding="utf-8") as file:
-                loaded = json.load(file)
+            loaded = config_store.read_nickname_colors()
         except FileNotFoundError:
             self.color_options = {}
             return
         except (OSError, ValueError) as e:  # ValueError covers bad JSON and bytes that are not UTF-8.
-            logging.error(f"Could not read {self.colors_json_path}: {e}. Starting with no saved colours.")
+            logging.error(f"Could not read the saved nickname colours: {e}. Starting with no saved colours.")
             self.color_options = {}
             return
         if not isinstance(loaded, dict):
-            logging.error(f"{self.colors_json_path} does not hold a nickname to colour table. Starting with no saved colours.")
+            logging.error(f"The saved nickname colours do not hold a nickname to colour table. Starting with no saved colours.")
             self.color_options = {}
             return
         self.color_options = {str(nick): colour for nick, colour in loaded.items() if isinstance(colour, str)}
         dropped = len(loaded) - len(self.color_options)
         if dropped:
-            logging.warning(f"Ignored {dropped} entries in {self.colors_json_path} whose colour is not text.")
+            logging.warning(f"Ignored {dropped} entries in the saved nickname colours whose colour is not text.")
 
     def save_color_options(self):
-        write_text_atomically_sync(self.colors_json_path, json.dumps(self.color_options, indent=2))
+        if self.autosave:
+            config_store.write_nickname_colors(self.color_options)
+        else:
+            self.on_change()
+
+    def is_dirty(self):
+        return self.color_options != self.saved
+
+    def reload(self):
+        """Drop unsaved changes and show the file as it is now."""
+        self.load_color_options()
+        self.saved = dict(self.color_options)
+        self.selectedKey, self.selectedIndex = None, -1
+        self.edit_button.setEnabled(False)
+        self.filter_list(None)
+
+    def commit(self):
+        """Write the held changes over the file as it is now, which may have gained nicknames since it was read."""
+        removed = [nick for nick in self.saved if nick not in self.color_options]
+        changed = {nick: colour for nick, colour in self.color_options.items() if self.saved.get(nick) != colour}
+        self.load_color_options()
+        for nick in removed:
+            self.color_options.pop(nick, None)
+        self.color_options.update(changed)
+        config_store.write_nickname_colors(self.color_options)
+        self.saved = dict(self.color_options)
+        self.filter_list(None)
 
     def create_widgets(self):
         # Create a search entry widget
@@ -200,4 +226,5 @@ class RudeColours(QWidget):
             self.update_list()
             # Re-select the edited item. update_list shows every option in dictionary order, and new_key was just added.
             self.nicks_list.setCurrentCell(list(self.color_options).index(new_key), 0)
-            self.reset()
+            if self.autosave:
+                self.reset()

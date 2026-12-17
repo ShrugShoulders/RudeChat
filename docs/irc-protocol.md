@@ -19,7 +19,7 @@ Before tokenising, the receive loop strips `\x1b[?25h`, `\x1b[?7h`, `\x06` and `
 
 ## Server config keys
 
-`read_config` ([client_settings.py](../src/rudechat4/Client/client_settings.py)) reads the `[IRC]` section of a `.rudeserver` file. These keys decide the connection behaviour described below. For the full list and defaults, see [data-files.md](data-files.md).
+`read_config` ([client_settings.py](../src/rudechat4/Client/client_settings.py)) reads a server's settings. These keys decide the connection behaviour described below. For the full list and defaults, see [data-files.md](data-files.md).
 
 | Key | Effect on the protocol |
 | --- | --- |

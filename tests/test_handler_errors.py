@@ -8,6 +8,13 @@ import irctokens
 from test_capabilities import make_client
 from test_quit_reason import Chunks
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from rudechat4.Util import config_store
+from settings_helper import temporary_settings
+
 
 def client_with_failing_privmsg():
     client = make_client(loop_running=True, use_colors=True, _rx_leftover="", reader=None)
@@ -82,16 +89,10 @@ class Colours(unittest.TestCase):
         from PyQt6.QtWidgets import QApplication
         from rudechat4.GUI.rude_colours import RudeColours
         self.app = QApplication.instance() or QApplication([])  # Kept, so it outlives the window's cleanup.
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        path = os.path.join(folder.name, "nickname_colours.json")
-        with open(path, "w") as f:
-            json.dump({"alice": "#111111", "carol": "#333333"}, f)
+        temporary_settings(self)
+        config_store.write_nickname_colors({"alice": "#111111", "carol": "#333333"})
         window = RudeColours(lambda: None)
         self.addCleanup(window.close)
-        window.colors_json_path = path
-        window.load_color_options()
-        window.update_list()
         window.save_changes("bob", "#222222", adding=True)
         self.assertEqual(window.nicks_list.currentRow(), 2)
         self.assertEqual(window.nicks_list.item(2, 0).text(), "bob")

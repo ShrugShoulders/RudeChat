@@ -22,10 +22,18 @@ class ShutdownMixin:
         if self.shutting_down:
             return
         self.shutting_down = True
+        self.minimize_before_quit = getattr(self, 'minimize_to_tray', False)
         self.minimize_to_tray = False
         QTimer.singleShot(0, lambda: self.run_shutdown(quit_message))
 
     def run_shutdown(self, quit_message):
+        settings = getattr(self, 'settings_window', None)
+        if settings is not None and not settings.settle():
+            # Unsaved settings, and the user chose to stay.
+            self.shutting_down = False
+            self.minimize_to_tray = self.minimize_before_quit
+            return
+
         if self.log_on:
             logging.info("Attempting Client Shutdown.")
 

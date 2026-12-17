@@ -1,10 +1,9 @@
 """Loading the server files, and starting and finding their clients. Mixed into ``RudeGui``."""
 import asyncio
 import logging
-import os
 
+from rudechat4.Util import config_store
 from rudechat4.Util.background import spawn
-from rudechat4.global_variables import G_CONFIG_DIR
 from rudechat4.rude_client import RudeChatClient
 
 
@@ -18,21 +17,21 @@ class ServersMixin:
 
     # Client Management
     @staticmethod
-    def same_path(first, second):
-        """True when two paths point at the same file."""
-        return bool(first) and bool(second) and os.path.abspath(first) == os.path.abspath(second)
+    def same_server(first, second):
+        """True when two names are the same saved server."""
+        return bool(first) and bool(second) and first.lower() == second.lower()
 
     def server_checker(self, server):
-        """True when the config file named ``<server>.rudeserver`` is already loaded by a client.
+        """True when the saved server called ``server`` is already loaded by a client.
 
-        The file is matched by its path, not by the ``server_name`` inside it, so a file whose name
-        differs from its ``server_name`` is still recognised. With no such file on disk, the name is
+        It is matched by its name under ``servers``, not by its ``server_name`` setting, so one whose name
+        differs from that is still recognised. With no such saved server, the name is
         compared with the loaded server names instead.
         """
         name = server.lower().split(" ")[0]
         config_path = self.find_config_file(name)
         if config_path:
-            return any(self.same_path(getattr(client, "config", None), config_path) for client in self.clients.values())
+            return any(self.same_server(getattr(client, "config", None), config_path) for client in self.clients.values())
         return any(key.lower() == name for key in self.clients)
 
     def add_client(self, server_name, irc_client):
@@ -77,16 +76,17 @@ class ServersMixin:
     def note_unloaded(self, config_file):
         """Remember a file that was not loaded, so it isn't retried until it changes."""
         try:
-            self.skipped_configs[os.path.abspath(config_file)] = os.path.getmtime(config_file)
-        except OSError:
-            pass
+            self.skipped_configs[config_file] = config_store.server_stamp(config_file)
+        except config_store.SettingsError as e:
+            logging.error(str(e))
 
     def unchanged_since_skip(self, config_file):
         """True when the file was not loaded earlier and hasn't been edited since."""
         try:
-            return self.skipped_configs.get(os.path.abspath(config_file)) == os.path.getmtime(config_file)
-        except OSError:
+            stamp = config_store.server_stamp(config_file)
+        except config_store.SettingsError:
             return False
+        return stamp is not None and self.skipped_configs.get(config_file) == stamp
 
     async def discard_client(self, irc_client):
         """Stop a client that was never added, or is being dropped: cancel every task and close its socket."""
@@ -103,19 +103,19 @@ class ServersMixin:
         """
         # Refuse a file whose server name is already loaded, before building anything.
         # Two clients with one name would collide, and the second would replace the first.
-        file_name = os.path.basename(config_file)
+        file_name = config_file
         wanted_name = self.peek_server_name(config_file) or fallback_server_name
         existing_key, existing = self.find_client(wanted_name.lower(), config_file)
         if existing is not None:
             existing_file = getattr(existing, "config", None)
-            if self.same_path(existing_file, config_file):
+            if self.same_server(existing_file, config_file):
                 self.insert_text_widget(f"'{file_name}' is already loaded.\n")
             else:
                 self.note_unloaded(config_file)
                 self.insert_text_widget(
                     f"Skipped '{file_name}': a server named '{existing_key}' is already loaded"
-                    f"{' from ' + repr(os.path.basename(existing_file)) if existing_file else ''}. "
-                    f"Give each .rudeserver file its own server_name.\n")
+                    f"{' from ' + repr(existing_file) if existing_file else ''}. "
+                    f"Give each server its own server_name.\n")
             return
 
         irc_client = None
@@ -143,7 +143,7 @@ class ServersMixin:
             await self.discard_client(irc_client)
             self.note_unloaded(config_file)
             self.insert_text_widget(
-                f"Could not load '{os.path.basename(config_file)}': {e}\n"
+                f"Could not load '{config_file}': {e}\n"
                 f"The server was not added. Fix the file, then use /connect {fallback_server_name}.\n")
             return
 
@@ -163,7 +163,7 @@ class ServersMixin:
             self.note_unloaded(config_file)
             self.insert_text_widget(f"Skipped '{file_name}': a server named '{server_name}' is already loaded.\n")
             return
-        self.skipped_configs.pop(os.path.abspath(config_file), None)
+        self.skipped_configs.pop(config_file, None)
 
         if not irc_client.auto_connect_to_networks:
             return
@@ -270,16 +270,8 @@ class ServersMixin:
         return True
 
     def find_config_file(self, name):
-        """Case-insensitive lookup of <name>.rudeserver in the config directory."""
-        try:
-            files = sorted(os.listdir(G_CONFIG_DIR))
-        except OSError:
-            return None
-        wanted = f"{name}.rudeserver"
-        for file_name in files:
-            if file_name.lower() == wanted:
-                return os.path.join(G_CONFIG_DIR, file_name)
-        return None
+        """The saved server called ``name``, whatever its capitals, or None."""
+        return config_store.find_server(name)
 
     def find_client(self, name, config_path=None):
         """Find a client by the config file it was loaded from, otherwise by server name.
@@ -289,7 +281,7 @@ class ServersMixin:
         """
         if config_path:
             for key, client in self.clients.items():
-                if self.same_path(getattr(client, "config", None), config_path):
+                if self.same_server(getattr(client, "config", None), config_path):
                     return key, client
         for key, client in self.clients.items():
             if key.lower() == name:
@@ -304,14 +296,14 @@ class ServersMixin:
 
             if client is None:
                 if not config_path:
-                    self.insert_text_widget(f"No server or config file named '{name}' was found.\n")
+                    self.insert_text_widget(f"No server named '{name}' was found.\n")
                     return
                 # The config file exists but was never loaded (for example it was added after startup).
-                stem = os.path.splitext(os.path.basename(config_path))[0]
+                stem = config_path
                 await self.init_client_with_config(config_path, stem)
                 key, client = self.find_client(stem.lower(), config_path)
                 if client is None:
-                    self.insert_text_widget(f"Could not load the config file for '{name}'.\n")
+                    self.insert_text_widget(f"Could not load the settings for '{name}'.\n")
                     return
                 if client.is_connected:
                     self.find_and_select_server(key)
@@ -323,9 +315,9 @@ class ServersMixin:
 
             # Prefer the path the client was loaded from, otherwise the file found by name.
             client_config = getattr(client, "config", None)
-            path = client_config if client_config and os.path.exists(client_config) else config_path
+            path = client_config if client_config and config_store.find_server(client_config) else config_path
             if not path:
-                self.insert_text_widget(f"Config file '{name}.rudeserver' was not found for '{key}'.\n")
+                self.insert_text_widget(f"There are no saved settings named '{name}' for '{key}'.\n")
                 logging.warning(f"Configuration file for '{key}' not found.")
                 return
 

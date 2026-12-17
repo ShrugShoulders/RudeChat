@@ -15,6 +15,9 @@ import irctokens
 from rudechat4.Client import rude_ircutil as u
 from test_capabilities import make_client, RudeChatClient
 
+from rudechat4.Util import config_store
+from settings_helper import save
+
 
 def client(**settings):
     c = make_client(**settings)
@@ -191,16 +194,16 @@ class ConnectToServer(unittest.TestCase):
 
         c.gui.init_client_with_config = init
         with tempfile.TemporaryDirectory() as folder:
-            if exists:
-                Path(folder, f"{name}.rudeserver").write_text("[IRC]\n")
-            with mock.patch("rudechat4.Client.client_connection.G_CONFIG_DIR", folder):
+            with mock.patch("rudechat4.Util.config_store.G_CONFIG_DIR", folder):
+                if exists:
+                    save(name, "[IRC]\n")
                 asyncio.run(c.connect_to_specific_server(name))
         return c, started
 
     def test_a_missing_file_is_reported(self):
         c, started = self.run_connect("nowhere", exists=False)
         self.assertEqual(started, [])
-        self.assertEqual(c.shown, ["Config file 'nowhere.rudeserver' not found.\n"])
+        self.assertEqual(c.shown, ["No settings for a server named 'nowhere' were found.\n"])
 
     def test_an_existing_file_is_loaded(self):
         c, started = self.run_connect("there", exists=True)

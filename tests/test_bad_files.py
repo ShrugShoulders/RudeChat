@@ -16,11 +16,18 @@ from test_capabilities import make_client, RudeChatClient
 from rudechat4.Util.atomic_write import write_text_atomically_sync
 
 try:
+    from rudechat4.Util import config_store
     from rudechat4 import rude_gui
     from rudechat4.GUI import gui_settings
     from rudechat4.GUI.rude_colours import RudeColours
 except ImportError as e:  # A GUI dependency is missing.
     rude_gui = RudeColours = None
+
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from settings_helper import save, temporary_settings
 
 
 class Folder(unittest.TestCase):
@@ -67,23 +74,23 @@ class AtomicSync(Folder):
 class ColourFile(Folder):
     def load(self, text=None, binary=False):
         colours = RudeColours.__new__(RudeColours)
-        colours.colors_json_path = self.path("nickname_colours.json")
+        temporary_settings(self, self.dir.name)
         if text is not None:
-            self.write("nickname_colours.json", text, binary)
+            self.write("settings.json", text if binary else '{"nickname_colours": ' + text + '}', binary)
         colours.load_color_options()
         return colours
 
-    def test_a_good_file_loads(self):
+    def test_good_colours_load(self):
         self.assertEqual(self.load('{"bob": "#ff0000"}').color_options, {"bob": "#ff0000"})
 
     def test_a_missing_file_is_empty(self):
         self.assertEqual(self.load().color_options, {})
 
     def test_a_truncated_file_is_empty(self):
-        self.assertEqual(self.load('{"bob": "#ff00').color_options, {})
+        self.assertEqual(self.load(b'{"nickname_colours": {"bob": "#ff00', binary=True).color_options, {})
 
     def test_an_empty_file_is_empty(self):
-        self.assertEqual(self.load("").color_options, {})
+        self.assertEqual(self.load(b"", binary=True).color_options, {})
 
     def test_bytes_that_are_not_text_are_empty(self):
         self.assertEqual(self.load(b"\xff\xfe\x00\x01", binary=True).color_options, {})
@@ -98,18 +105,20 @@ class ColourFile(Folder):
         colours = self.load('{"bob": "#ff0000"}')
         colours.color_options["al"] = "#00ff00"
         colours.save_color_options()
-        self.assertEqual(self.read_json("nickname_colours.json"), {"bob": "#ff0000", "al": "#00ff00"})
-        self.assertEqual(os.listdir(self.dir.name), ["nickname_colours.json"])
+        self.assertEqual(self.read_json("settings.json")["nickname_colours"], {"bob": "#ff0000", "al": "#00ff00"})
+        self.assertEqual(os.listdir(self.dir.name), ["settings.json"])
 
 
 @unittest.skipIf(rude_gui is None, "GUI dependencies are missing")
 class GuiConfigFile(Folder):
-    def read(self, text=None):
+    def read(self, text=None, raw=None):
         gui = types.SimpleNamespace()
+        temporary_settings(self, self.dir.name)
         if text is not None:
-            self.write("gui_config.ini", text)
-        with mock.patch.object(gui_settings, "G_CONFIG_DIR", self.dir.name):
-            rude_gui.RudeGui.read_config(gui)
+            save(config_store.APP, text)
+        if raw is not None:
+            self.write("settings.json", raw, binary=True)
+        rude_gui.RudeGui.read_config(gui)
         return gui
 
     def test_good_values_are_read(self):
@@ -130,17 +139,10 @@ class GuiConfigFile(Folder):
         self.assertFalse(gui.minimize_to_tray)  # A good neighbour is still read.
 
     def test_a_file_that_does_not_parse_gives_the_defaults(self):
-        for text in ("no section header\n", "[Entry]\nspellcheck = no\nspellcheck = yes\n", "[Entry\nx = 1\n"):
-            gui = self.read(text)
-            self.assertTrue(gui.spellcheck_enabled, text)
-            self.assertEqual(gui.window_bg, "#1b1e20", text)
-
-    def test_a_file_that_is_not_text_gives_the_defaults(self):
-        self.write("gui_config.ini", b"\xff\xfe\x00[Entry]\n", binary=True)
-        gui = types.SimpleNamespace()
-        with mock.patch.object(gui_settings, "G_CONFIG_DIR", self.dir.name):
-            rude_gui.RudeGui.read_config(gui)
-        self.assertTrue(gui.spellcheck_enabled)
+        for raw in (b"no json", b"[1, 2]", b'{"app": {"Entry": 5}}', b"\xff\xfe\x00"):
+            gui = self.read(raw=raw)
+            self.assertTrue(gui.spellcheck_enabled, raw)
+            self.assertEqual(gui.window_bg, "#1b1e20", raw)
 
 
 @unittest.skipIf(RudeChatClient is None, "RudeChatClient could not be imported")

@@ -90,7 +90,7 @@ What is logged: each offer as it arrives (with the sender's address and port), e
 
 ## Settings
 
-The `[DCC]` section of `gui_config.ini`. See [configuration.md](configuration.md#dcc) for every key. The settings window shows them as **Dcc**.
+The `DCC` group of the app settings. See [configuration.md](configuration.md#dcc) for every key. They are on the **DCC** tab of the settings window.
 
 ## Code
 

@@ -1,23 +1,19 @@
 """The other windows: pop-outs, DCC, settings, colours, channel list and user info. Mixed into ``RudeGui``."""
 import logging
-import os
 
-from PyQt6.QtCore import QTimer
-from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (
-    QComboBox, QFileDialog, QInputDialog, QLabel, QMessageBox, QPushButton, QVBoxLayout, QWidget,
+    QMessageBox,
+    QFileDialog, QInputDialog, QWidget,
 )
 
 from rudechat4.GUI.dcc_window import DccWindow
 from rudechat4.GUI.list_window import ChannelListWindow
-from rudechat4.GUI.rude_colours import RudeColours
-from rudechat4.GUI.rude_config_gui import RudeConfigGui
-from rudechat4.GUI.rude_config_server import RudeConfigServer
 from rudechat4.GUI.rude_popout import RudePopout
+from rudechat4.GUI.settings_window import SettingsWindow
 from rudechat4.GUI.user_data_display import RudeUserData
 from rudechat4.GUI.window_theme import apply_window_theme
+from rudechat4.Util import config_store
 from rudechat4.Util.background import spawn
-from rudechat4.global_variables import G_CONFIG_DIR, ICON_FILE
 
 
 class WindowsMixin:
@@ -58,11 +54,25 @@ class WindowsMixin:
         if filename:
             spawn(client.dcc_send(nickname, filename), name="dcc_send", loop=client.loop)
 
-    def open_color_selector(self):
-        self.flush_nickname_colors()  # The editor reads the file, so it must be current.
-        self.color_selector = RudeColours(self.reset_nick_colors)
+    def open_settings(self, tab):
+        """Open the settings window on ``tab``, or bring the open one forward and switch to that tab."""
+        self.flush_nickname_colors()  # The colour tab reads the file, so it must be current.
+        problem = config_store.problem()
+        if problem:
+            QMessageBox.warning(None, "Settings", f"{problem}\n\nFix the file, or put settings.json.bak in its place.")
+            return
+        window = getattr(self, "settings_window", None)
+        if window is None or not window.isVisible():
+            window = SettingsWindow(self)
+            self.settings_window = window
+            apply_window_theme(window, self)
+        window.show_tab(tab)
+        window.show()
+        window.raise_()
+        window.activateWindow()
 
-        self.color_selector.show()
+    def open_color_selector(self):
+        self.open_settings("colours")
 
     def append_to_pop_out_dict(self, user_or_chan):
         if self.irc_client.server_name not in self.popped_out_channels:
@@ -148,140 +158,45 @@ class WindowsMixin:
 
     def new_server_config_connect(self):
         try:
-            files = os.listdir(G_CONFIG_DIR)
-            config_files = [f for f in files if f.endswith(".rudeserver")]
-            config_files.sort()
-            for config in config_files:
-                server_name = config.rsplit(".", 1)[0]
-                config_path = os.path.join(G_CONFIG_DIR, config)
-                if self.server_checker(server_name):
-                    continue  # this file is already loaded
-                if self.unchanged_since_skip(config_path):
+            for name in config_store.server_names():
+                if self.server_checker(name):
+                    continue  # already loaded
+                if self.unchanged_since_skip(name):
                     continue  # it failed or was skipped before and hasn't been edited, so don't repeat the notice
-                spawn(self.irc_client.connect_to_specific_server(server_name), loop=self.irc_client.loop)
+                spawn(self.irc_client.connect_to_specific_server(name), loop=self.irc_client.loop)
         except Exception as e:
             logging.error(f"Error in new_server_config_connect: {e}")
 
     def open_client_config_window(self):
-        existing = getattr(self, "server_settings_window", None)
-        if existing is not None and existing.isVisible():
-            existing.raise_()
-            existing.activateWindow()
-            return
-
-        def after_config_window_close():
-            # Reload configuration after the configuration window is closed
-            try:
-                # Each client is reloaded from the file it was loaded from, whatever that file is called.
-                for server_name, irc_client in list(self.clients.items()):
-                    config_path = getattr(irc_client, "config", None)
-                    if not config_path or not os.path.isfile(config_path):
-                        continue
-                    try:
-                        irc_client.reload_config(config_path)
-                    except Exception as e:
-                        # One bad file must not stop the others. The client keeps its old settings.
-                        config = os.path.basename(config_path)
-                        logging.error(f"Error reloading {config}: {e}")
-                        self.insert_text_widget(f"Could not reload '{config}': {e}\nKeeping the previous settings.\n")
-            except Exception as e:
-                logging.error(f"Error in after_config_window_close: {e}")
-
-            # Connect to new servers, if any
-            self.new_server_config_connect()
-
-        def close_window():
-            window.close()
-
-        def on_config_window_close():
-            QTimer.singleShot(100, after_config_window_close)
-            QTimer.singleShot(200, close_window)
-            return
-
-        window = QWidget()
-        self.server_settings_window = window
-        window.setWindowIcon(QIcon(ICON_FILE))
-        window.setWindowTitle("Rude Server configuration")
-        window.resize(450, 500)
-
-        files = os.listdir(G_CONFIG_DIR)
-        config_files = [f for f in files if f.endswith(".rudeserver")]
-        config_files.sort()
-
-        if not config_files:
-            QMessageBox.warning(window, "Warning", "No configuration files found.")
-            window.close()
-            return
-
-        window.layout = QVBoxLayout(window)
-        window.setContentsMargins(0, 0, 0, 0)
-
-        config_window = RudeConfigServer(window, os.path.join(G_CONFIG_DIR, config_files[0]), on_config_window_close)
-
-        def on_config_change(event):
-            selected_config_file = selected_config_file_var.currentText()
-            config_window.load_file(os.path.join(G_CONFIG_DIR, selected_config_file))
-
-        # Instruction label
-        instruction_label = QLabel("To create a new config file change the Server Name, then change the data in the fields to match the new server, when apply is clicked the file is saved. Any newly added server(s) connects automatically. Please do not use spaces or periods in server names, you'll have a bad time.")
-        instruction_label.setWordWrap(True)
-        window.layout.addWidget(instruction_label)
-
-        # Menu to choose configuration file
-        selected_config_file_var = QComboBox()
-        selected_config_file_var.addItems(config_files)
-        selected_config_file_var.currentIndexChanged.connect(on_config_change)
-        window.layout.addWidget(selected_config_file_var)
-
-        window.layout.addWidget(config_window)
-
-        save_button = QPushButton("Apply")
-        save_button.clicked.connect(config_window.save_config)
-        window.layout.addWidget(save_button)
-
-        apply_window_theme(window, self)
-        window.show()
+        self.open_settings("servers")
 
     def open_gui_config_window(self):
-        existing = getattr(self, "gui_settings_window", None)
-        if existing is not None and existing.isVisible():
-            existing.raise_()
-            existing.activateWindow()
-            return
+        self.open_settings("appearance")
 
-        def after_config_window_close():
-            self.read_config()
-            self.apply_settings()
+    def apply_app_settings(self):
+        """Put saved app settings into effect."""
+        self.read_config()
+        self.apply_settings()
 
-        def close_window():
-            window.close()
+    def apply_server_settings(self):
+        """Put saved server settings into effect, and connect to servers that are new."""
+        try:
+            # Each client is reloaded from the settings it was loaded from, whatever they are called.
+            for server_name, irc_client in list(self.clients.items()):
+                name = getattr(irc_client, "config", None)
+                try:
+                    if not name or not config_store.server_exists(name):
+                        continue
+                    irc_client.reload_config(name)
+                except Exception as e:
+                    # One bad server must not stop the others. The client keeps its old settings.
+                    logging.error(f"Error reloading {name}: {e}")
+                    self.insert_text_widget(f"Could not reload '{name}': {e}\nKeeping the previous settings.\n")
+        except Exception as e:
+            logging.error(f"Error in apply_server_settings: {e}")
 
-        def on_config_window_close():
-            QTimer.singleShot(100, after_config_window_close)
-            QTimer.singleShot(200, close_window)
-            return
-
-        window = QWidget()
-        self.gui_settings_window = window
-        window.setWindowTitle("Rude GUI configuration")
-        window.setWindowIcon(QIcon(ICON_FILE))
-        window.resize(450, 500)
-
-        config_file = os.path.join(G_CONFIG_DIR, 'gui_config.ini')
-
-        window.layout = QVBoxLayout(window)
-        window.setContentsMargins(0, 0, 0, 0)
-
-        config_window = RudeConfigGui(window, config_file, on_config_window_close)
-
-        window.layout.addWidget(config_window)
-
-        save_button = QPushButton("Apply")
-        save_button.clicked.connect(config_window.save_config)
-        window.layout.addWidget(save_button)
-
-        apply_window_theme(window, self)
-        window.show()
+        # Connect to new servers, if any
+        self.new_server_config_connect()
 
     def show_channel_list_window(self):
         self.channel_window = ChannelListWindow(self, self.master)

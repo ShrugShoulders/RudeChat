@@ -32,28 +32,3 @@ def checked_font_size(value, default, key=''):
         return size
     logging.warning(f"Invalid font size {value!r} for '{key}'. It must be a whole number from {low} to {high}. Using {default}.")
     return default
-
-
-def set_ini_value(text, section, option, value):
-    """``text`` (an ini file) with ``option`` in ``[section]`` set to ``value``, and nothing else changed.
-
-    Comments, order and spacing stay as they were. A missing option is added at the top of its section, and a
-    missing section at the end. Line endings are kept.
-    """
-    newline = "\r\n" if "\r\n" in text else "\n"
-    lines = text.split(newline)
-    header = f"[{section}]".lower()
-    start = next((i for i, line in enumerate(lines) if line.strip().lower() == header), None)
-    if start is None:
-        while lines and lines[-1] == "":
-            lines.pop()
-        lines += ["", f"[{section}]", f"{option} = {value}", ""]
-        return newline.join(lines)
-    end = next((i for i in range(start + 1, len(lines)) if lines[i].strip().startswith("[")), len(lines))
-    for i in range(start + 1, end):
-        key = lines[i].split("=", 1)[0].strip().lower() if "=" in lines[i] and not lines[i].lstrip().startswith(("#", ";")) else None
-        if key == option.lower():
-            lines[i] = f"{option} = {value}"
-            return newline.join(lines)
-    lines.insert(start + 1, f"{option} = {value}")
-    return newline.join(lines)

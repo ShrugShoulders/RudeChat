@@ -1,13 +1,26 @@
 #!/usr/bin/env python3
+from PyQt6.QtWidgets import QMessageBox
+
 from rudechat4.Client.rude_sasl import SETTING_CHOICES
 from rudechat4.GUI.rude_config_gui import RudeConfigGui
+from rudechat4.Util import config_store
 from rudechat4.Util.proxy import PROXY_TYPES
 from rudechat4.Util.rude_logger import configure_logging
-from rudechat4.Util.server_defaults import default_server_options
 
 class RudeConfigServer(RudeConfigGui):
     # Fields that start empty when a file has no value, instead of the template's placeholder.
     BLANK_BY_DEFAULT = ('nickserv_password', 'sasl_username', 'sasl_password', 'sasl_cert', 'sasl_key', 'sasl_ecdsa_key', 'znc_password', 'znc_user', 'server_password', 'proxy_host', 'proxy_username', 'proxy_password', 'auto_join_channels', 'pronoun_channels')
+
+    # A server can't be saved without these. The text is what an empty field shows.
+    REQUIRED = {
+        'server_name': 'A short name, e.g. OFTC',
+        'server': 'e.g. irc.oftc.net',
+        'port': '6697 with SSL, 6667 without',
+        'nickname': 'The name others will see',
+    }
+    # On a new server these start empty, not with the template's network and nickname.
+    BLANK_ON_A_NEW_SERVER = ('server_name', 'server', 'nickname')
+    MISSING_STYLE = "QLineEdit { border: 2px solid #e5534b; }"
 
     # Display order. An option in the file that isn't listed here goes in an "Other" group at the end.
     GROUPS = [
@@ -57,7 +70,7 @@ class RudeConfigServer(RudeConfigGui):
         super().__init__(parent, config_file, close_callback)
 
     def start(self):
-        self.defaults = {k: ('' if k in self.BLANK_BY_DEFAULT else v) for k, v in default_server_options().items()}
+        self.defaults = {k: ('' if k in self.BLANK_BY_DEFAULT else v) for k, v in config_store.default_server_options().items()}
         self.dependencies = dict(self.DEPENDENCIES)
         self.exclusions = dict(self.EXCLUSIONS)
 
@@ -121,6 +134,40 @@ class RudeConfigServer(RudeConfigGui):
 
         configure_logging()
         self.reload_channels()
+
+    def option_value(self, section, option):
+        if (self.config_file == config_store.NEW_SERVER and option in self.BLANK_ON_A_NEW_SERVER
+                and not self.config.has_option(section, option)):
+            return ''
+        return super().option_value(section, option)
+
+    def create_widgets(self):
+        super().create_widgets()
+        for option, hint in self.REQUIRED.items():
+            entry, label = self.entries[('IRC', option)], self.labels[('IRC', option)]
+            label.setText(f"{label.text()} *")
+            font = label.font()
+            font.setBold(True)
+            label.setFont(font)
+            entry.setPlaceholderText(hint)
+            entry.textChanged.connect(lambda _text, entry=entry: self.mark_missing(entry))
+            self.mark_missing(entry)
+
+    def mark_missing(self, entry):
+        """Outline a required field while it is empty."""
+        entry.setStyleSheet("" if entry.text().strip() else self.MISSING_STYLE)
+
+    def check_required(self):
+        missing = [option for option in self.REQUIRED if not self.entries[('IRC', option)].text().strip()]
+        if not missing:
+            return True
+        names = [self.option_info(option)[0] for option in missing]
+        QMessageBox.warning(self, "Missing Information",
+                            "Fill in these fields first:\n\n" + "\n".join(names) + "\n\nNothing was saved.")
+        entry = self.entries[('IRC', missing[0])]
+        self.ensureWidgetVisible(entry)
+        entry.setFocus()
+        return False
 
     def prepare_config(self):
         if not self.config.has_section('IRC'):

@@ -10,11 +10,11 @@ reaches the window the next time ``RudeGui.apply_window_themes`` runs.
 The colours that ``RudeGui`` holds were checked when the file was read, so they are always valid. A ``gui`` that lacks one
 (a test double) gets the default from ``gui_config.ini``.
 """
-import configparser
 import types
 
 from PyQt6.QtGui import QColor, QPalette
 
+from rudechat4.Util import config_store
 from rudechat4.Util.config_values import checked_color, checked_font_size
 from rudechat4.Util.fonts import css_family
 
@@ -34,13 +34,9 @@ SECTIONS = {
 }
 
 
-def theme_from_file(path):
-    """The same values as a ``RudeGui`` holds, read straight from ``gui_config.ini`` (defaults for what is missing or bad)."""
-    config = configparser.ConfigParser(interpolation=None)
-    try:
-        config.read(path, encoding="utf-8")
-    except (configparser.Error, OSError, UnicodeDecodeError):
-        pass
+def theme_from_settings():
+    """The same values as a ``RudeGui`` holds, read straight from the settings (defaults for what is missing or bad)."""
+    config = config_store.read_app_settings()
     values = {}
     for name, default in DEFAULTS.items():
         raw = config.get(SECTIONS[name], name, fallback=str(default)).strip() or str(default)

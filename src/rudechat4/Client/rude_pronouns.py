@@ -2,7 +2,7 @@
 """Optional gender-neutral rewriting of chat text.
 
     Text is only changed in channels listed (case-insensitive) in the
-    ``pronoun_channels`` option of the server's ``.rudeserver`` file, which
+    ``pronoun_channels`` setting of the server, which
     the server config window edits. URLs are never modified.
 """
 import re

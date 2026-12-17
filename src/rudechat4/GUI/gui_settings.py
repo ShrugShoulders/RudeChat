@@ -1,36 +1,24 @@
 """Reading gui_config.ini and applying changes to the running window. Mixed into ``RudeGui``."""
 import asyncio
-import configparser
 import logging
-import os
 
 from rudechat4.GUI.rude_shutdown import RudeShutdown
-from rudechat4.Util.atomic_write import write_text_atomically_sync
+from rudechat4.Util import config_store
 from rudechat4.Util.background import spawn
-from rudechat4.Util.config_values import checked_color, checked_font_size, set_ini_value
+from rudechat4.Util.config_values import checked_color, checked_font_size
 from rudechat4.Util.dcc import DccSettings
 from rudechat4.Util.event_loop import current_loop
 from rudechat4.Util.fonts import usable_family
 from rudechat4.Util.rude_formatter import restyle_font
 from rudechat4.Util.rude_logger import enable_debug_logging
 from rudechat4.Util.shortcuts import read_shortcuts
-from rudechat4.global_variables import G_CONFIG_DIR
 
 
 class GuiSettingsMixin:
     """Reading gui_config.ini and applying changes to the running window."""
 
     def read_config(self):
-        config_file = os.path.join(G_CONFIG_DIR, 'gui_config.ini')
-
-        config = configparser.ConfigParser(interpolation=None)
-        if os.path.exists(config_file):
-            try:
-                config.read(config_file, encoding="utf-8")
-            except (configparser.Error, UnicodeDecodeError, OSError) as e:
-                # A half-read file would give a mix of its values and the defaults. Use the defaults.
-                logging.error(f"Could not read {config_file}: {e}. Using the default settings.")
-                config = configparser.ConfigParser(interpolation=None)
+        config = config_store.read_app_settings()
 
         # A missing file, section or key gives the default. A colour or font size
         # Qt can't use is logged and replaced by its default.
@@ -169,16 +157,9 @@ class GuiSettingsMixin:
         visible = bool(visible)
         self.format_bar_enabled = visible
         self.apply_format_settings()
-        path = os.path.join(G_CONFIG_DIR, 'gui_config.ini')
         try:
-            try:
-                with open(path, encoding='utf-8', newline='') as handle:
-                    text = handle.read()
-            except FileNotFoundError:
-                text = ''
-            write_text_atomically_sync(path, set_ini_value(text, 'Entry', 'format_bar', 'true' if visible else 'false'),
-                                       newline='')  # The text was read with its own line endings
-        except (OSError, UnicodeError) as e:
+            config_store.set_app_option('Entry', 'format_bar', 'true' if visible else 'false')
+        except (OSError, config_store.SettingsError) as e:
             logging.error(f"Could not save the formatting buttons setting: {e}")
 
     def apply_format_shortcuts(self):

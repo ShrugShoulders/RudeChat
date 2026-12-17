@@ -4,13 +4,13 @@ import sys
 
 from PyQt6.QtCore import QTimer, Qt
 from PyQt6.QtGui import QIcon
-from PyQt6.QtWidgets import QApplication, QMainWindow
+from PyQt6.QtWidgets import QApplication, QMainWindow, QMessageBox
 
 from rudechat4 import __version__
 from rudechat4.Client.init_clients import initialize_clients  # Client Initialiser
 from rudechat4.GUI.rude_first_run import FirstRun  # First Run Config Window
 from rudechat4.Util.background import spawn
-from rudechat4.Util.copy_configs import CopyConfigs  # Config Copy Function
+from rudechat4.Util import config_store  # Settings, converted from older versions at start-up
 from rudechat4.Util.event_loop import LoopWatch, current_loop  # Finds or creates the asyncio loop, and times its passes
 from rudechat4.Util.fonts import load_bundled_fonts  # Gives Qt the bundled monospace font
 from rudechat4.Util.rude_logger import configure_logging  # Logging Initialiser
@@ -115,8 +115,15 @@ def __main__():
     # Python 3.14 no longer creates a loop on demand. Set one first, before anything can ask for it.
     loop = current_loop()
 
-    CopyConfigs()
     app = QApplication(sys.argv)
+    try:
+        problems = config_store.initialise()
+    except (config_store.SettingsError, OSError) as e:
+        QMessageBox.critical(None, "RudeChat", f"RudeChat can't start with these settings, and has not changed them.\n\n{e}\n\n"
+                             "Fix the file, or put settings.json.bak in its place.")
+        return 1
+    if problems:
+        QMessageBox.warning(None, "RudeChat", "\n\n".join(problems))
     app.setApplicationName("RudeChat4")
     app.setApplicationDisplayName("RudeChat4")
     app.setApplicationVersion(__version__)

@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 import configparser
-import io
 import logging
-import os
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor, QIntValidator, QKeySequence
@@ -14,8 +12,8 @@ from PyQt6.QtWidgets import (
 from rudechat4.Client import rude_ircutil
 from rudechat4.Components.rude_color_option import RudeColorOption
 from rudechat4.GUI.channel_expand import ChannelExp
+from rudechat4.Util import config_store
 from rudechat4.Util import shortcuts
-from rudechat4.Util.atomic_write import write_text_atomically_sync
 from rudechat4.Util.config_values import FONT_SIZE_RANGE
 from rudechat4.Util.fonts import BUNDLED_FAMILY, monospace_problem
 from rudechat4.Util.rude_logger import configure_logging
@@ -38,8 +36,7 @@ class RudeConfigGui(QScrollArea):
         self.parent().setMinimumSize(*self.MINIMUM_SIZE)
         self.parent().resize(*self.DEFAULT_SIZE)
 
-        self.config = configparser.ConfigParser(interpolation=None)
-        self.config.read(config_file)
+        self.config = config_store.read_file(config_file)
         self.add_new_options()
 
         self.defaults = {}      # option -> text shown when the file has no value for it
@@ -48,6 +45,8 @@ class RudeConfigGui(QScrollArea):
         self.entries = {}
         self.labels = {}
         self.channel_values = {}  # channel-list option -> comma separated text, edited in memory until saved
+        self.loaded = {}        # (section, option) -> what its field showed when the file was last read or saved
+        self.on_changed = lambda: None  # Called when a field changes, for whoever shows the unsaved state
 
         self.start()
 
@@ -65,7 +64,7 @@ class RudeConfigGui(QScrollArea):
 
     def add_new_options(self):
         """Fill gui_config.ini with the newer options it doesn't have yet. Other files are left alone."""
-        if os.path.basename(self.config_file) != 'gui_config.ini':
+        if self.config_file != config_store.APP:
             return
         for section, options in self.NEW_GUI_OPTIONS.items():
             if not self.config.has_section(section):
@@ -172,9 +171,9 @@ class RudeConfigGui(QScrollArea):
 
     def load_file(self, config_file):
         """Show another file. A fresh parser is used so nothing from the previous file carries over."""
-        self.config = configparser.ConfigParser(interpolation=None)
-        self.config.read(config_file)
+        self.config = config_store.read_file(config_file)
         self.config_file = config_file
+        self.add_new_options()
         self.prepare_config()
         self.rebuild()
 
@@ -191,6 +190,7 @@ class RudeConfigGui(QScrollArea):
             for option in options:
                 label_text, kind = self.option_info(option)
                 label = QLabel(section_frame, text=label_text)
+                label.setWordWrap(True)  # A long label takes a second line instead of being cut off
                 label.setSizePolicy(QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred))
 
                 label.setAlignment(Qt.AlignmentFlag.AlignRight|Qt.AlignmentFlag.AlignTrailing|Qt.AlignmentFlag.AlignVCenter)
@@ -262,6 +262,46 @@ class RudeConfigGui(QScrollArea):
 
         self.apply_dependencies()
         self.apply_exclusions()
+        self.loaded = self.raw_values()
+        for entry in self.entries.values():
+            self.watch(entry)
+        self.on_changed()
+
+    def watch(self, entry):
+        """Report edits to ``entry``."""
+        if isinstance(entry, QCheckBox):
+            signal = entry.toggled
+        elif isinstance(entry, QComboBox):
+            signal = entry.currentTextChanged
+        elif isinstance(entry, QKeySequenceEdit):
+            signal = entry.keySequenceChanged
+        elif isinstance(entry, RudeColorOption):
+            signal = entry.inputField.textChanged
+        elif isinstance(entry, QLineEdit):
+            signal = entry.textChanged
+        else:
+            return  # A button. Its channel list reports through set_channels.
+        signal.connect(lambda *_: self.on_changed())
+
+    def raw_values(self):
+        """What every field shows now, as text, without checking it."""
+        values = {}
+        for (section, option), entry in self.entries.items():
+            if isinstance(entry, QCheckBox):
+                value = str(entry.isChecked())
+            elif isinstance(entry, QComboBox):
+                value = entry.currentText()
+            elif isinstance(entry, QKeySequenceEdit):
+                value = entry.keySequence().toString(QKeySequence.SequenceFormat.PortableText)
+            elif isinstance(entry, QPushButton):
+                value = self.channel_values.get(option, '')
+            else:
+                value = entry.text()
+            values[(section, option)] = value
+        return values
+
+    def is_dirty(self):
+        return self.raw_values() != self.loaded
 
     def reset_shortcuts(self):
         """Put every shortcut field back to its default. Nothing is saved until Apply."""
@@ -312,13 +352,22 @@ class RudeConfigGui(QScrollArea):
         if self.config.has_section('IRC'):
             self.config.set('IRC', option, new_channels)
             self.channel_values[option] = new_channels
+            self.on_changed()
         else:
             logging.error("IRC section missing in config for channel save.")
 
+    def check_required(self):
+        """False, after telling the user, when a field that must be filled in is empty."""
+        return True
+
     def save_config(self):
+        """Check the fields and write the ones that changed. Returns False when nothing was saved."""
         try:
+            if not self.check_required():
+                return False
+
             # Create a new configuration object
-            new_config = configparser.ConfigParser(interpolation=None)
+            new_config = config_store.new_settings()
 
             for (section, option), entry in self.entries.items():
                 label_text, kind = self.option_info(option)
@@ -334,14 +383,14 @@ class RudeConfigGui(QScrollArea):
                         if not QColor(value).isValid():
                             QMessageBox.warning(self, "Invalid Colour",
                                                 f"'{label_text}' isn't a colour Qt understands. Use a name such as blue or a hex value such as #1b1e20.\n\nNothing was saved.")
-                            return
+                            return False
                     case 'int':
                         value = entry.text().strip()
                         low, high = FONT_SIZE_RANGE
                         if not (value.isdigit() and low <= int(value) <= high):
                             QMessageBox.warning(self, "Invalid Value",
                                                 f"'{label_text}' must be a whole number from {low} to {high}.\n\nNothing was saved.")
-                            return
+                            return False
                     case 'shortcut':
                         value = entry.keySequence().toString(QKeySequence.SequenceFormat.PortableText)
                     case 'port' | 'minutes' | 'lines' | 'milliseconds':
@@ -349,7 +398,7 @@ class RudeConfigGui(QScrollArea):
                         if not entry.hasAcceptableInput():
                             QMessageBox.warning(self, "Invalid Value",
                                                 f"'{label_text}' must be a whole number from {low} to {high}.\n\nNothing was saved.")
-                            return
+                            return False
                         value = entry.text()
                     case _:
                         value = entry.text()
@@ -358,7 +407,7 @@ class RudeConfigGui(QScrollArea):
                             if problem:
                                 QMessageBox.warning(self, "Invalid Font",
                                                     f"'{label_text}': {problem}\n\nUse a monospace font, such as {BUNDLED_FAMILY}, which comes with RudeChat.\n\nNothing was saved.")
-                                return
+                                return False
 
                 # Add the entry to the new configuration
                 if not new_config.has_section(section):
@@ -370,13 +419,11 @@ class RudeConfigGui(QScrollArea):
                 if problems:
                     QMessageBox.warning(self, "Shortcuts",
                                         "\n".join(problems) + "\n\nNothing was saved.")
-                    return
+                    return False
 
-            # Get the directory of the current config file
-            config_dir = os.path.dirname(self.config_file)
                 
-            # Unchanged server name: update the file that was opened.
-            # Changed server name: create a new <server_name>.rudeserver and leave the opened file alone.
+            # Unchanged server name: update the server that was opened.
+            # Changed server name: create a new server and leave the opened one alone.
             target_file = self.config_file
             if new_config.has_option('IRC', 'server_name'):
                 original_name = self.option_value('IRC', 'server_name').strip()
@@ -385,30 +432,38 @@ class RudeConfigGui(QScrollArea):
                 if new_server_name != original_name:
                     new_server_name = new_server_name.lower()
 
-                    # The name becomes a file name, so it must not be empty or contain path or shell-special characters.
+                    # The name is used in file names (history, friends), so it must not be empty or contain path or shell-special characters.
                     problem = rude_ircutil.server_name_problem(new_server_name)
                     if problem:
                         QMessageBox.warning(self, "Invalid Server Name", f"{problem}\n\nNothing was saved.")
-                        return
+                        return False
 
-                    target_file = os.path.join(config_dir, f"{new_server_name}.rudeserver")
+                    target_file = new_server_name
 
-                    # Don't overwrite a different server's config file.
-                    if os.path.exists(target_file):
+                    # Don't overwrite a different server's settings.
+                    if config_store.find_server(new_server_name):
                         QMessageBox.warning(self, "Server Name In Use",
-                                            f"A config file named '{new_server_name}.rudeserver' already exists.\n\nNothing was saved.")
-                        return
+                                            f"There is already a server named '{new_server_name}'.\n\nNothing was saved.")
+                        return False
 
-            # A file with password fields is created readable by the owner only.
-            has_secrets = any(self.option_info(option)[1] == 'password' for (_, option) in self.entries)
-            # The whole text is written to a temporary file first and swapped in, so a failed write
-            # (a full disk, a crash) leaves the old config as it was. The encoding is the one the readers use.
-            text = io.StringIO()
-            new_config.write(text)
-            write_text_atomically_sync(target_file, text.getvalue(), private=has_secrets, encoding=None)
+            # Only what changed here is written over the saved settings, so a save never undoes a change made to it
+            # elsewhere since it was read. A new file gets every field.
+            write_all = target_file != self.config_file or not config_store.exists(self.config_file)
+            output = config_store.read_file(self.config_file)
+            shown = self.raw_values()
+            for (section, option) in self.entries:
+                if write_all or shown[(section, option)] != self.loaded.get((section, option)):
+                    if not output.has_section(section):
+                        output.add_section(section)
+                    output.set(section, option, new_config.get(section, option))
+
+            config_store.write_file(target_file, output)
 
             self.config_file = target_file
+            self.loaded = shown
+            self.on_changed()
             self.close_callback()
+            return True
                 
         except configparser.NoOptionError as e:
             logging.error(f"Error saving configuration: Option '{e.option}' not found in section '{e.section}'.")
@@ -416,3 +471,4 @@ class RudeConfigGui(QScrollArea):
         except Exception as e:
             logging.error(f"Error saving configuration: {e}")
             QMessageBox.warning(self, "Save Failed", f"The configuration could not be saved:\n{e}")
+        return False

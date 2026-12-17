@@ -3,14 +3,15 @@
 from datetime import datetime, timedelta
 import logging
 
-from rudechat4.Util.server_defaults import layered_server_config, server_default
+from rudechat4.Util import config_store
+
 
 class AutoAway:
     """Tracks how long it has been since the user last sent a message.
 
         Attributes:
             last_message_time: Time of the last recorded activity.
-            config: Path to the ``.rudeserver`` file the threshold is read from.
+            config: Name of the saved server the threshold is read from.
             minutes: Idle minutes allowed before the user counts as away.
     """
     def __init__(self, config_file):
@@ -18,7 +19,7 @@ class AutoAway:
         """Start the idle timer and read the threshold.
 
             Args:
-                config_file: Path to the ``.rudeserver`` file to read
+                config_file: Name of the saved server to read
                     ``auto_away_minutes`` from.
         """
         self.last_message_time = datetime.now()
@@ -29,13 +30,13 @@ class AutoAway:
     def load_configuration(self):
     	# Reads config and loads it
         """Read ``auto_away_minutes`` from the config file, using the value in the default config if it is missing."""
-        config = layered_server_config(self.config)
+        config = config_store.read_server_settings(self.config)
 
         try:
             self.minutes = int(config.get('IRC', 'auto_away_minutes'))
         except ValueError:
             logging.error("auto_away_minutes is not a number. Using the default.")
-            self.minutes = int(server_default('auto_away_minutes'))
+            self.minutes = int(config_store.server_default('auto_away_minutes'))
 
     def reload_config(self):
     	# Reloads configuration

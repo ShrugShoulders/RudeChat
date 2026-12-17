@@ -26,6 +26,13 @@ DARK = dict(window_bg="#101820", window_fg="#e0f0e0", entry_bg="#203040", entry_
             list_channel_fg="#aaddff", list_channel_current_bg="#7a1f1f", scrollbar_bg="#304050", url_color="#77aaff",
             window_font_family="Hack", window_font_size=12)
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from rudechat4.Util import config_store
+from settings_helper import save, temporary_settings
+
 
 def pixel(widget, x=3, y=3):
     return widget.grab().toImage().pixelColor(x, y).name()
@@ -105,16 +112,16 @@ class Theme(unittest.TestCase):
 
     def test_the_file_is_read_for_a_window_shown_before_the_main_window(self):
         with tempfile.TemporaryDirectory() as folder:
-            path = os.path.join(folder, "gui_config.ini")
-            with open(path, "w") as f:
-                f.write("[Chat]\nwindow_bg = #123456\nwindow_fg = oops\nwindow_font_size = 99999\n[Entry]\nentry_bg = #654321\n")
-            theme = wt.theme_from_file(path)
+            temporary_settings(self, folder)
+            save(config_store.APP, "[Chat]\nwindow_bg = #123456\nwindow_fg = oops\nwindow_font_size = 99999\n[Entry]\nentry_bg = #654321\n")
+            theme = wt.theme_from_settings()
         self.assertEqual(theme.window_bg, "#123456")
         self.assertEqual(theme.window_fg, wt.DEFAULTS["window_fg"])        # Bad colour
         self.assertEqual(theme.window_font_size, wt.DEFAULTS["window_font_size"])   # Out of range
         self.assertEqual(theme.entry_bg, "#654321")
         self.assertEqual(theme.list_bg, wt.DEFAULTS["list_bg"])            # Missing
-        self.assertEqual(wt.theme_from_file(os.path.join(folder, "none.ini")).window_bg, wt.DEFAULTS["window_bg"])
+        temporary_settings(self)
+        self.assertEqual(wt.theme_from_settings().window_bg, wt.DEFAULTS["window_bg"])
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"PyQt6 is not available: {IMPORT_ERROR}")
@@ -130,11 +137,11 @@ class SettingsWindowTheme(unittest.TestCase):
         template = Path(wt.__file__).resolve().parent.parent / "DefaultConfig" / "gui_config.ini"
         for colors in (LIGHT, DARK):
             with self.subTest(bg=colors["window_bg"]), tempfile.TemporaryDirectory() as folder:
-                path = os.path.join(folder, "gui_config.ini")
-                shutil.copy(template, path)
+                temporary_settings(self, folder)
+                save(config_store.APP, template.read_text(encoding="utf-8"))
                 window = QWidget()
                 layout = QVBoxLayout(window)
-                form = RudeConfigGui(window, path, lambda: None)
+                form = RudeConfigGui(window, config_store.APP, lambda: None)
                 layout.addWidget(form)
                 wt.apply_window_theme(window, types.SimpleNamespace(**colors))
                 window.show()
@@ -143,7 +150,7 @@ class SettingsWindowTheme(unittest.TestCase):
                 self.assertEqual(pixel(window, 2, 2), colors["window_bg"])
                 self.assertEqual(pixel(form.widget, 2, 2), colors["window_bg"])
                 field = form.widget.findChildren(QLineEdit)[0]
-                self.assertEqual(pixel(field, field.width() // 2, field.height() // 2), colors["entry_bg"])
+                self.assertEqual(pixel(field, field.width() - 5, field.height() // 2), colors["entry_bg"])  # Clear of the text
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"PyQt6 is not available: {IMPORT_ERROR}")
@@ -188,7 +195,7 @@ class DccWindowTheme(unittest.TestCase):
         RudeGui.apply_window_themes(gui)   # No error
 
     def test_every_kept_window_is_in_the_list(self):
-        self.assertEqual(set(RudeGui.THEMED_WINDOWS), {"dcc_window", "server_settings_window", "gui_settings_window"})
+        self.assertEqual(set(RudeGui.THEMED_WINDOWS), {"dcc_window", "settings_window"})
 
 
 if __name__ == "__main__":

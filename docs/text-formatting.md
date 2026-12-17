@@ -116,7 +116,7 @@ The main window and the pop-outs share one decoder, `RudeFormatter` in `Util/rud
 
 ## Nickname colouring
 
-Each nickname gets one hex colour, stored in `nickname_colours.json` in the config folder. It maps nickname to `#rrggbb`.
+Each nickname gets one hex colour, stored under `nickname_colours` in `settings.json`. It maps nickname to `#rrggbb`.
 
 ### Choosing a colour
 
@@ -128,13 +128,13 @@ Each nickname gets one hex colour, stored in `nickname_colours.json` in the conf
 
 ### Saving and the backup file
 
-- `save_nickname_colors` writes `nickname_colours.json` after passing the dictionary through `clean_nicknames`. The client does not call it per nickname. It calls `schedule_nickname_colors_save`, and `flush_nickname_colors` writes once after 2 seconds of quiet.
-- `nickname_colours_bak.json` keeps the real colours. `save_nickname_colors_bak` writes it, and `update_bak_file` adds any nickname the backup is missing.
+- `save_nickname_colors` writes `nickname_colours` after passing the dictionary through `clean_nicknames`. The client does not call it per nickname. It calls `schedule_nickname_colors_save`, and `flush_nickname_colors` writes once after 2 seconds of quiet.
+- `nickname_colours_backup` keeps the real colours. `save_nickname_colors_bak` writes it, and `update_bak_file` adds any nickname the backup is missing.
 - `load_nickname_colors` (`GUI/gui_nick_colors.py`) handles the switch between modes. With generation off, it returns the saved names all set to `window_fg` and leaves the backup alone. With generation on, it reads the main file. If the first nickname's colour equals `window_fg`, it assumes the file was overwritten while generation was off and loads the backup instead. If there's no backup, it generates new random colours. This "first entry" check is a heuristic. A genuine first entry that happens to equal `window_fg` triggers it.
 
 ### `nick_cleaner`
 
-`Util/nick_cleaner.py` keeps junk out of `nickname_colours.json`. `is_valid_nickname` rejects names that:
+`Util/nick_cleaner.py` keeps junk out of `nickname_colours`. `is_valid_nickname` rejects names that:
 
 - contain a space, comma, `*`, `?` or `!`,
 - start with `$`, `:`, `#` or `&`,
@@ -144,7 +144,7 @@ An empty string raises `IndexError`. `clean_nicknames` returns a new dictionary 
 
 ### Editing colours by hand
 
-The Colors menu opens `RudeColours` (`GUI/rude_colours.py`), a table of nicknames and colours with Add, Edit and Delete buttons. It writes `nickname_colours.json` directly and then reloads the colours into the GUI. `NickEditor` has a free text colour field and a colour picker.
+The Colors menu opens the settings window on the Nickname Colours tab, which holds `RudeColours` (`GUI/rude_colours.py`), a table of nicknames and colours with Add, Edit and Delete buttons. Changes are written to `settings.json` when you press Save, and the colours are then reloaded into the GUI. `NickEditor` has a free text colour field and a colour picker.
 
 Only `#rrggbb` values work for display. `ansi_color_nickname` strips a leading `#` and requires exactly six hex digits. A colour name such as `red` fails that check and the nickname shows with no colour. The editor doesn't validate the text you type.
 
@@ -168,7 +168,7 @@ The rules live in [`Util/emoji_filter.py`](../src/rudechat4/Util/emoji_filter.py
 2. **Aliases.** `emoji.emojize(text, language="alias")` turns `:smile:` and English names such as `:grinning_face:` into emoji, outside code spans and addresses. Unknown names stay as typed.
 3. **Failures.** `convert` never raises. If a step fails it is logged and the text is returned unchanged, so the result is always a string.
 
-It doesn't run on `/mock`, notices or macros. In the entry box, typing `:smi` lists matching names (`emoji_autocomplete` in `gui_config.ini`); accepting one inserts the emoji itself.
+It doesn't run on `/mock`, notices or macros. In the entry box, typing `:smi` lists matching names (the `emoji_autocomplete` app setting); accepting one inserts the emoji itself.
 
 ## URL detection and tagging
 
@@ -189,9 +189,9 @@ Channel names are linked the same way. `find_channels` looks for a channel prefi
 
 ## Pronoun filter
 
-`Client/rude_pronouns.py` rewrites gendered pronouns to neutral ones in text you send. It is off unless `replace_pronouns = True` in the server file, and it only applies to channels you list.
+`Client/rude_pronouns.py` rewrites gendered pronouns to neutral ones in text you send. It is off unless `replace_pronouns` is on for the server, and it only applies to channels you list.
 
-**Setup.** Turn on **Replace Pronouns?** in the server config window, then click **Pronoun Channels** and add the channels to filter. The list is saved as `pronoun_channels` (comma separated) in the `.rudeserver` file. Matching ignores case, and the list reloads with the rest of the server config. An empty list filters nothing. `filtered_channels.txt` is no longer read; copy its channels into the list.
+**Setup.** Turn on **Replace Pronouns?** in the server config window, then click **Pronoun Channels** and add the channels to filter. The list is saved as `pronoun_channels` (comma separated) in the server's settings. Matching ignores case, and the list reloads with the rest of the server config. An empty list filters nothing. `filtered_channels.txt` is no longer read; copy its channels into the list.
 
 **What it changes.** `handle_user_input` calls `replace_pronouns(text, current_channel)` once per line you send (`Client/client_input.py`). It leaves incoming text alone. Parts of the text that look like `http://` or `https://` links are left untouched. The rules run in this order, and each one keeps the original capitalisation (all caps, first letter capital, or lower case):
 

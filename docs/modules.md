@@ -13,8 +13,8 @@ Paths are relative to `src/rudechat4`. "Docstrings" shows how many classes and f
 | `GUI/gui_layout.py` | Building the main window: its size, widgets and keyboard shortcuts. | |
 | `GUI/gui_navigation.py` | Choosing the server and channel that are shown. | |
 | `GUI/gui_nick_colors.py` | Nickname colours and the file that keeps them. | |
-| `GUI/gui_servers.py` | Loading the server files, and starting and finding their clients. | |
-| `GUI/gui_settings.py` | Reading gui_config.ini and applying changes to the running window. | |
+| `GUI/gui_servers.py` | Loading the servers, and starting and finding their clients. | |
+| `GUI/gui_settings.py` | Reading the app settings and applying changes to the running window. | |
 | `GUI/gui_shutdown.py` | Leaving the servers and closing down. | |
 | `GUI/gui_theme.py` | Colours and fonts for the main window and the windows it opens. | |
 | `GUI/gui_tray.py` | The system tray icon and desktop notifications. | |
@@ -29,7 +29,7 @@ Logic that belongs to an IRC connection but isn't protocol handling.
 
 | Module | Purpose | Docstrings |
 | --- | --- | --- |
-| `init_clients.py` | `initialize_clients(app)` finds `*.rudeserver` files and starts one client per file. | 0 / 1 |
+| `init_clients.py` | `initialize_clients(app)` starts one client per server in the settings. | 0 / 1 |
 | `rude_auto_away.py` | `AutoAway` tracks the last message time and reports when the `auto_away_minutes` threshold passes. | 0 / 7 |
 | `rude_friends.py` | `RudeFriends` loads and saves `friend_list.txt` and tracks which friends are online. | 6 / 8 |
 | `rude_pronouns.py` | `replace_pronouns(text, channel=None)` rewrites gendered pronouns to neutral wording. Used when `replace_pronouns` is on. | 0 / 7 |
@@ -66,11 +66,12 @@ Dialogs and secondary windows.
 | --- | --- | --- |
 | `rude_popout.py` | `RudePopout` and helpers for channel and DM pop-out windows | 4 / 49 |
 | `rude_config_gui.py` | `RudeConfigGui`, base class for the config editors | 0 / 7 |
-| `rude_config_server.py` | `RudeConfigServer`, the `.rudeserver` editor. Extends `RudeConfigGui`. | 0 / 4 |
+| `rude_config_server.py` | `RudeConfigServer`, the server editor. Extends `RudeConfigGui`. | 0 / 4 |
+| `settings_window.py` | `SettingsWindow`, the tabbed window that holds all the settings | - |
 | `rude_first_run.py` | `FirstRun`, first-launch detection and the setup window | 0 / 10 |
 | `window_theme.py` | `apply_window_theme`: the configured colours and font for the DCC and settings windows | 0 / 0 |
 | `dcc_window.py` | `DccWindow`, the table of every transfer and chat on every server, with Accept, Decline and Cancel | 0 / 1 |
-| `rude_colours.py` | `RudeColours`, the window for viewing, saving and resetting nickname colours | 0 / 12 |
+| `rude_colours.py` | `RudeColours`, the nickname colour list on the settings window | 0 / 12 |
 | `rude_shutdown.py` | `RudeShutdown`, a small window that shows a random goodbye message while the app closes | 0 / 5 |
 | `channel_expand.py` | `ChannelExp`, a window with a channel name input | 0 / 7 |
 | `list_window.py` | `ChannelListWindow`, results of `/list` | 0 / 10 |
@@ -81,11 +82,11 @@ Dialogs and secondary windows.
 
 | Module | Purpose | Docstrings |
 | --- | --- | --- |
-| `copy_configs.py` | `CopyConfigs()` copies `DefaultConfig/` into the config folder when it's empty. It copies file contents only, not permission bits, so a read-only install (the Nix store) does not make the config folder read-only. | 0 / 1 |
 | `rude_logger.py` | `configure_logging()` sets up console logging at DEBUG and rotating file logging at INFO, once. `enable_debug_logging()` lowers the file to DEBUG. Log file is `RudeChat4.log` in the config folder. | 0 / 1 |
 | `nick_cleaner.py` | `is_valid_nickname` and `clean_nicknames` filter out nicknames IRC wouldn't accept. | 0 / 2 |
-| `config_values.py` | `checked_color` and `checked_font_size` check colours and font sizes from `gui_config.ini` and fall back to the default with a logged warning. | 2 / 2 |
-| `shortcuts.py` | The shortcut actions and their defaults. `read_shortcuts` reads the `[Shortcuts]` section of `gui_config.ini`, and `problem_with`, `conflicts` and `problems_in` check keys for the editor. `help_lines` builds the Key Bindings part of `/help` from the keys in use. | 7 / 7 |
+| `config_store.py` | The one place `settings.json` is read and written, and where the files of earlier versions are converted. | - |
+| `config_values.py` | `checked_color` and `checked_font_size` check colours and font sizes from the app settings and fall back to the default with a logged warning. | 2 / 2 |
+| `shortcuts.py` | The shortcut actions and their defaults. `read_shortcuts` reads the `[Shortcuts]` section of the app settings, and `problem_with`, `conflicts` and `problems_in` check keys for the editor. `help_lines` builds the Key Bindings part of `/help` from the keys in use. | 7 / 7 |
 | `event_loop.py` | `current_loop` returns the running loop, else the loop set for the thread, else makes and sets one. Python 3.14 no longer creates a loop on demand, so nothing calls `get_event_loop()` directly. | 1 / 1 |
 | `dcc.py` | DCC without sockets: `parse_offer` reads an offer, `safe_filename` and `address_problem` decide what is acceptable, and `DccSettings` reads the `[DCC]` section. See [dcc.md](dcc.md). | 0 / 14 |
 | `format_codes.py` | Colour and format codes without Qt: wrap, insert, strip, `scan` (what a line of codes looks like, for the preview) and `shorthand_to_codes`. | 
@@ -95,13 +96,13 @@ Dialogs and secondary windows.
 | `background.py` | `spawn` starts a coroutine as a task, keeps it until it ends and logs any exception it raises, so fire-and-forget work cannot fail silently. | 0 / 1 |
 | `upload_check.py` | The text of the upload confirmation (`upload_question`) and `looks_secret`, which flags file names that usually hold keys or passwords. | 0 / 3 |
 | `proxy.py` | `connect_through_proxy` opens a tunnel through a SOCKS5 or HTTP CONNECT proxy and returns the socket. The proxy resolves the server name. `check_proxy_settings` validates the options. | 4 / 7 |
-| `server_defaults.py` | `default_server_options`, `server_default` and `layered_server_config` read `DefaultConfig/libera.rudeserver`, the single source of `.rudeserver` defaults. | 3 / 3 |
+| `server_defaults.py` | `default_server_options`, `server_default` and `layered_server_config` read `DefaultConfig/libera.rudeserver`, the single source of server defaults. | 3 / 3 |
 | `rude_formatter.py` | `RudeFormatter` decodes IRC and ANSI text into Qt format runs, caches the formats and marks URLs and channel names as links (`find_channels`, `JOIN_PREFIX`). `escape_color_codes` and the `IRC_COLORS` table live here. Used by the main window, the pop-outs and the client. | 3 / 5 |
 | `rude_log_writer.py` | `write_line`, `log_file_path` and `flush_and_stop`: a background thread that appends chat log lines in batches. | 3 / 4 |
 
 ## Non-code resources
 
-- `DefaultConfig/` holds the starter `gui_config.ini` and `libera.rudeserver`.
+- `DefaultConfig/` holds the default app settings (`gui_config.ini`) and server settings (`libera.rudeserver`).
 - `Resources/Macros` has ASCII art for `/mac`. `Fortunes` feeds `/fortune` and `/cowsay`. `Splashes` has the startup art. `Icons` and `Sounds` hold app icons and the notification sound.
 
 ## Outside the package

@@ -17,6 +17,9 @@ try:
 except ImportError:  # GUI dependencies are missing
     shortcuts = None
 
+from rudechat4.Util import config_store
+from settings_helper import save, temporary_settings
+
 
 def parsed(text):
     config = configparser.ConfigParser(interpolation=None)
@@ -145,42 +148,39 @@ class Widgets(unittest.TestCase):
         self.assertIn("\x02hello", entry.toPlainText())
 
     def test_editor_saves_a_changed_shortcut_and_refuses_a_clash(self):
-        with tempfile.TemporaryDirectory() as folder:
-            path = os.path.join(folder, "gui_config.ini")
-            Path(path).write_text("[Chat]\nwindow_bg = #000000\n")
-            saved = []
-            parent = QWidget()
-            editor = RudeConfigGui(parent, path, lambda: saved.append(True))
-            editor.entries[("Shortcuts", "format_bold")].setKeySequence(
-                shortcuts.QKeySequence("Ctrl+Shift+B"))
-            editor.save_config()
-            self.assertEqual(saved, [True])
-            self.assertEqual(shortcuts.read_shortcuts(parsed(Path(path).read_text()))["format_bold"], "Ctrl+Shift+B")
+        temporary_settings(self)
+        save(config_store.APP, "[Chat]\nwindow_bg = #000000\n")
+        saved = []
+        parent = QWidget()
+        editor = RudeConfigGui(parent, config_store.APP, lambda: saved.append(True))
+        editor.entries[("Shortcuts", "format_bold")].setKeySequence(shortcuts.QKeySequence("Ctrl+Shift+B"))
+        editor.save_config()
+        self.assertEqual(saved, [True])
+        self.assertEqual(shortcuts.read_shortcuts(config_store.read_app_settings())["format_bold"], "Ctrl+Shift+B")
 
-            # A clash is refused and nothing is written. The warning box is replaced so the test doesn't block.
-            from rudechat4.GUI import rude_config_gui
-            shown = []
-            original = rude_config_gui.QMessageBox.warning
-            rude_config_gui.QMessageBox.warning = lambda *a, **k: shown.append(a[2])
-            try:
-                before = Path(path).read_text()
-                editor.entries[("Shortcuts", "format_italic")].setKeySequence(shortcuts.QKeySequence("Ctrl+Shift+B"))
-                editor.save_config()
-            finally:
-                rude_config_gui.QMessageBox.warning = original
-            self.assertEqual(saved, [True])
-            self.assertEqual(Path(path).read_text(), before)
-            self.assertIn("both use", shown[0])
+        # A clash is refused and nothing is written. The warning box is replaced so the test doesn't block.
+        from rudechat4.GUI import rude_config_gui
+        shown = []
+        original = rude_config_gui.QMessageBox.warning
+        rude_config_gui.QMessageBox.warning = lambda *a, **k: shown.append(a[2])
+        try:
+            before = Path(config_store.settings_path()).read_text(encoding="utf-8")
+            editor.entries[("Shortcuts", "format_italic")].setKeySequence(shortcuts.QKeySequence("Ctrl+Shift+B"))
+            editor.save_config()
+        finally:
+            rude_config_gui.QMessageBox.warning = original
+        self.assertEqual(saved, [True])
+        self.assertEqual(Path(config_store.settings_path()).read_text(encoding="utf-8"), before)
+        self.assertIn("both use", shown[0])
 
     def test_reset_button_restores_the_defaults(self):
-        with tempfile.TemporaryDirectory() as folder:
-            path = os.path.join(folder, "gui_config.ini")
-            Path(path).write_text("[Shortcuts]\nformat_bold = Ctrl+Shift+B\n")
-            parent = QWidget()
-            editor = RudeConfigGui(parent, path, lambda: None)
-            editor.reset_shortcuts()
-            entry = editor.entries[("Shortcuts", "format_bold")]
-            self.assertEqual(entry.keySequence().toString(), "Ctrl+B")
+        temporary_settings(self)
+        save(config_store.APP, "[Shortcuts]\nformat_bold = Ctrl+Shift+B\n")
+        parent = QWidget()
+        editor = RudeConfigGui(parent, config_store.APP, lambda: None)
+        editor.reset_shortcuts()
+        entry = editor.entries[("Shortcuts", "format_bold")]
+        self.assertEqual(entry.keySequence().toString(), "Ctrl+B")
 
 
 if __name__ == "__main__":

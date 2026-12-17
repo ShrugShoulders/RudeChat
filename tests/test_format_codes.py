@@ -9,6 +9,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from rudechat4.Util import format_codes as fc
 
 try:
+    from rudechat4.Util import config_store
     from PyQt6.QtGui import QFont, QTextCursor
     from PyQt6.QtWidgets import QApplication, QWidget
     from rudechat4.Components.rude_message_entry import RudeMessageEntry
@@ -17,6 +18,12 @@ try:
     IMPORT_ERROR = None
 except ImportError as e:
     IMPORT_ERROR = e
+
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from settings_helper import save, temporary_settings
 
 
 class Helpers(unittest.TestCase):
@@ -422,25 +429,6 @@ class Settings(unittest.TestCase):
             self.assertIn(option, RudeConfigGui.NEW_GUI_OPTIONS["Entry"])
 
 
-class IniEdit(unittest.TestCase):
-    def test_an_existing_value_is_replaced_and_the_rest_is_untouched(self):
-        from rudechat4.Util.config_values import set_ini_value
-        text = "[Chat]\nformat_bar = true\n\n[Entry]\n# note\nspellcheck = true\nFormat_Bar=true\nother = 1\n"
-        out = set_ini_value(text, "Entry", "format_bar", "false")
-        self.assertEqual(out, "[Chat]\nformat_bar = true\n\n[Entry]\n# note\nspellcheck = true\nformat_bar = false\nother = 1\n")
-
-    def test_a_missing_option_or_section_is_added(self):
-        from rudechat4.Util.config_values import set_ini_value
-        self.assertEqual(set_ini_value("[Entry]\na = 1\n", "Entry", "format_bar", "false"), "[Entry]\nformat_bar = false\na = 1\n")
-        self.assertEqual(set_ini_value("[Chat]\na = 1\n", "Entry", "format_bar", "false"), "[Chat]\na = 1\n\n[Entry]\nformat_bar = false\n")
-        self.assertEqual(set_ini_value("", "Entry", "format_bar", "true"), "\n[Entry]\nformat_bar = true\n")
-
-    def test_line_endings_and_other_sections_are_kept(self):
-        from rudechat4.Util.config_values import set_ini_value
-        out = set_ini_value("[Entry]\r\nformat_bar = true\r\n[Lists]\r\nformat_bar = x\r\n", "Entry", "format_bar", "false")
-        self.assertEqual(out, "[Entry]\r\nformat_bar = false\r\n[Lists]\r\nformat_bar = x\r\n")
-
-
 @unittest.skipIf(IMPORT_ERROR is not None, f"PyQt6 is not available: {IMPORT_ERROR}")
 class ToggleBar(unittest.TestCase):
     @classmethod
@@ -466,28 +454,24 @@ class ToggleBar(unittest.TestCase):
         action.toggled.connect(gui.set_format_bar)
         parent.show()
         self.addCleanup(parent.hide)
-        patch = mock.patch.object(gui_settings, "G_CONFIG_DIR", folder)
-        patch.start()
-        self.addCleanup(patch.stop)
+        temporary_settings(self, folder)
         return gui, entry, action, rude_gui
 
     def test_the_shortcut_hides_and_shows_the_bar_keeps_the_menu_in_step_and_saves(self):
         import tempfile
         with tempfile.TemporaryDirectory() as folder:
-            path = os.path.join(folder, "gui_config.ini")
-            with open(path, "w") as handle:
-                handle.write("[Entry]\n# keep me\nformat_bar = true\nspellcheck = true\n")
+            temporary_settings(self, folder)
+            save(config_store.APP, "[Entry]\nformat_bar = true\nspellcheck = true\n")
             gui, entry, action, rude_gui = self.gui(folder)
             rude_gui.RudeGui.toggle_format_bar(gui)
             self.assertFalse(entry.format_bar.isVisible())
             self.assertFalse(action.isChecked())
-            self.assertEqual(open(path).read(), "[Entry]\n# keep me\nformat_bar = false\nspellcheck = true\n")
-            with open(path, "rb") as handle:  # On Windows a second newline translation would leave "\r\r\n".
-                self.assertNotIn(b"\r\r", handle.read())
+            saved = config_store.read_app_settings()
+            self.assertEqual((saved.getboolean("Entry", "format_bar"), saved.getboolean("Entry", "spellcheck")), (False, True))
             rude_gui.RudeGui.toggle_format_bar(gui)
             self.assertTrue(entry.format_bar.isVisible())
             self.assertTrue(action.isChecked())
-            self.assertIn("format_bar = true", open(path).read())
+            self.assertTrue(config_store.read_app_settings().getboolean("Entry", "format_bar"))
 
     def test_the_menu_item_does_the_same(self):
         import tempfile
@@ -496,7 +480,7 @@ class ToggleBar(unittest.TestCase):
             action.setChecked(False)
             self.assertFalse(entry.format_bar.isVisible())
             self.assertFalse(gui.format_bar_enabled)
-            self.assertIn("format_bar = false", open(os.path.join(folder, "gui_config.ini")).read())
+            self.assertFalse(config_store.read_app_settings().getboolean("Entry", "format_bar"))
 
     def test_a_file_that_cannot_be_written_still_changes_the_bar(self):
         import tempfile
@@ -510,10 +494,10 @@ class ToggleBar(unittest.TestCase):
         from rudechat4 import rude_gui
         from rudechat4.GUI import gui_settings
         with tempfile.TemporaryDirectory() as folder:
-            open(os.path.join(folder, "gui_config.ini"), "w").write("[Chat]\nwindow_bg = #000000\n")
+            temporary_settings(self, folder)
+            save(config_store.APP, "[Chat]\nwindow_bg = #000000\n")
             gui = types.SimpleNamespace()
-            with mock.patch.object(gui_settings, "G_CONFIG_DIR", folder):
-                rude_gui.RudeGui.read_config(gui)
+            rude_gui.RudeGui.read_config(gui)
         self.assertFalse(gui.format_bar_enabled)
         self.assertTrue(gui.format_preview_enabled)
 

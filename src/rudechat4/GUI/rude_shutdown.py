@@ -1,32 +1,16 @@
 #!/usr/bin/env python3
-import configparser
-import os
 import random
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
-from rudechat4.global_variables import G_CONFIG_DIR
-
 class RudeShutdown(QWidget):
     def __init__(self, master):
         super().__init__()
         self.master = master
 
-        self.read_config()
-
         self.init_layout()
-
-    def read_config(self): 
-        config_file = os.path.join(G_CONFIG_DIR, 'gui_config.ini')
-
-        if os.path.exists(config_file):
-            config = configparser.ConfigParser(interpolation=None)
-            config.read(config_file)
-
-            self.window_bg = config.get('Chat', 'window_bg', fallback='#1b1e20')
-            self.window_fg = config.get('Chat', 'window_fg', fallback='#C0FFEE')
 
     def center(self):
         screen = QGuiApplication.primaryScreen().geometry()

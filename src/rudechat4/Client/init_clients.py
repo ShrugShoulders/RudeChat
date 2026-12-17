@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """Startup helper that creates one IRC client per server config file."""
 import logging
-import os
 
-from rudechat4.global_variables import G_CONFIG_DIR
+from rudechat4.Util import config_store
+
 
 async def initialize_clients(app):
-    # Construct absolute paths for *.rudeserver files
-    """Start a client for every ``.rudeserver`` file in the config folder.
+    """Start a client for every server in the settings.
 
         Files are processed in sorted order and named ``Server_1``, ``Server_2``
         and so on as a fallback name. Each server is added to the GUI in turn, but its
@@ -19,11 +18,10 @@ async def initialize_clients(app):
             app: The ``RudeGui`` instance that owns the server list and
                 provides ``init_client_with_config``.
     """
-    config_files = [os.path.join(G_CONFIG_DIR, f) for f in os.listdir(G_CONFIG_DIR) if f.endswith(".rudeserver")]
-    config_files.sort()
+    config_files = config_store.server_names()
 
     if not config_files:
-        logging.error("No .rudeserver configuration files found.")
+        logging.error("No servers are set up.")
         return
 
     for i, config_file in enumerate(config_files):

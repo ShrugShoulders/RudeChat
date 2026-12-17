@@ -12,8 +12,8 @@ A client has two server identifiers, and different dictionaries use different on
 
 | Attribute | Comes from | Used as the key for |
 | --- | --- | --- |
-| `server` | `server =` in the `.rudeserver` file (a hostname) | `channel_messages` (outer key) |
-| `server_name` | `server_name =` in the `.rudeserver` file (a label) | `highlighted_channels`, `motd_dict`, GUI `clients`, `popped_out_channels`, `channel_topics`, and the file names `channel_messages_<server_name>.json`, `<server_name>_away_users.json`, `<server_name>_open_dms.txt` |
+| `server` | the server's `server` setting (a hostname) | `channel_messages` (outer key) |
+| `server_name` | the server's `server_name` setting (a label) | `highlighted_channels`, `motd_dict`, GUI `clients`, `popped_out_channels`, `channel_topics`, and the file names `channel_messages_<server_name>.json`, `<server_name>_away_users.json`, `<server_name>_open_dms.txt` |
 
 If `server_name` is empty, `init_client_with_config` falls back to `Server_1`, `Server_2` and so on for the GUI key, but the client's own `server_name` attribute stays `None`. See [known-issues.md](known-issues.md).
 
@@ -130,7 +130,7 @@ Bang channels (`!HELP!`, `!WHOIS!`, `!MENTIONS!`) live in `channel_messages` lik
 | `ignore_list` | `list[str]`. Entries are `*!user@host` masks from the GUI menu, or whatever text you typed after `/ignore`. | `ignore_user`, `unignore_user`, `ignore_user_from_gui`, `unignore_user_from_gui`, `load_ignore_list` | `should_ignore_sender`, which matches with `rude_ircutil.mask_matches` against `nick!user@host` | `ignore_list.txt`. One file for all servers, rewritten in full on every change. |
 | `friends` | `RudeFriends` with `friend_list` (`list[str]`) and `online_friends` (`list[str]`) | `/watch`, `prtcl_JOIN`, `prtcl_QUIT` | `prtcl_JOIN`, `prtcl_ACCOUNT` | `friend_list.txt`, shared by all servers, rewritten in full on every change. `online_friends` is memory only. |
 | `ASCII_ART_MACROS` | `{file name without .txt: text}` | `load_ascii_art_macros`, `update_available_macros` | `cmd_mac`, `handle_pop_out_mac_command` | No. Reloaded from `Resources/Macros`. |
-| `config` | Path of the `.rudeserver` file (`''` until `read_config` finishes) | `read_config` | `AutoAway` | No |
+| `config` | Name of the server under `servers` (`''` until `read_config` finishes) | `read_config` | `AutoAway` | No |
 
 Each client holds its own copy of `ignore_list` and its own `RudeFriends`, loaded once at startup. Two servers editing the shared files overwrite each other's later changes. See [known-issues.md](known-issues.md).
 
@@ -142,9 +142,9 @@ Each client holds its own copy of `ignore_list` and its own `RudeFriends`, loade
 
 `RudeGui` ([`rude_gui.py`](../src/rudechat4/rude_gui.py)) builds its state in this order: `__init__`, `read_config`, `init_layout`, `set_misc_variables`, `set_gui_theme`, `init_client`.
 
-### Settings from `gui_config.ini`
+### App settings
 
-`read_config` fills about 30 plain attributes (`window_bg`, `chat_font_size`, `list_user_away_fg`, `url_color` and so on). It runs at startup and again after the GUI config window closes (`open_gui_config_window`). Nothing in `RudeGui` writes the file; `RudeConfigGui` does. Missing keys fall back to defaults in the code. The flags are:
+`read_config` fills about 30 plain attributes (`window_bg`, `chat_font_size`, `list_user_away_fg`, `url_color` and so on). It runs at startup and again after app settings are saved (`apply_app_settings`). Nothing in `RudeGui` writes the file; `RudeConfigGui` does. Missing keys fall back to defaults in the code. The flags are:
 
 | Attribute | Config key | Effect |
 | --- | --- | --- |
@@ -157,7 +157,7 @@ Each client holds its own copy of `ignore_list` and its own `RudeFriends`, loade
 
 | Attribute | Shape | Written by | Read by | Saved |
 | --- | --- | --- | --- | --- |
-| `nickname_colors` | `{nickname: '#rrggbb'}` | `load_nickname_colors`, `reset_nick_colors`, `update_nickname_colors`, `prtcl_353` | `ansi_color_nickname`, `RudeColours` window | `nickname_colours.json` and `nickname_colours_bak.json`. See below. |
+| `nickname_colors` | `{nickname: '#rrggbb'}` | `load_nickname_colors`, `reset_nick_colors`, `update_nickname_colors`, `prtcl_353` | `ansi_color_nickname`, `RudeColours` window | `nickname_colours` and `nickname_colours_backup` in `settings.json`. See below. |
 | `clients` | `{server_name: RudeChatClient}` | `add_client` (refuses a name already taken, ignoring case) | `on_server_change`, `client_connect`, quit and away fan-out, the shutdown path | No |
 | `channel_topics` | `{server_name: {channel: topic}}` | `bprtcl_topic`, `display_help` | `switch_channel`, `RudePopout.set_topic` | No |
 | `entry_history` | `list[str]`, last 10 inputs | `on_enter_key` | `show_previous_entry`, `show_next_entry` | No |
@@ -179,7 +179,7 @@ Each client holds its own copy of `ignore_list` and its own `RudeFriends`, loade
 | `irc_client` | The current client. `init_client` first creates a stray client with no server config. `on_server_change` replaces it with `clients[selected server]`. Code compares `self.gui.irc_client == self` to ask "is this the server on screen?". |
 | `channel_window` | `ChannelListWindow`, created by `show_channel_list_window` for `/list`. The `322` handler uses it inside a `try`. |
 | `tray_icon`, `tab_filter`, `arrow_key_filter` | Qt helpers created in `init_layout`. |
-| `server_settings_window`, `gui_settings_window` | The server and GUI settings windows. Opening one that is already visible raises it instead of making a second. |
+| `settings_window` | The settings window. Opening it while it is visible brings it forward instead of making a second. |
 | `color_selector`, `user_info_window`, `user_info_ui` | The most recent colour or user-info window. Overwritten on each open. |
 
 ### Nickname colours on disk
@@ -263,7 +263,7 @@ The old `writer` is closed by `close_connection` before each new connection.
 
 `/disconnect <server>` or the server list menu calls `disconnect(server_name)` on the current client. For the target client it sets `disconnect_requested`, sends `QUIT`, sets `is_connected = False` and then calls `shutdown_connection()`. That sets `loop_running = False`, cancels only that client's tasks (`cancel_client_tasks`) and closes only that client's socket (`close_connection`). It then clears the ping label and calls `reset_state()` on the target client. It does not save history. The one-shot `load_ascii_art_macros` task is left alone.
 
-`/connect <server>` goes through `client_connect`. It finds the client by name (or by the config file it was loaded from) and finds the `.rudeserver` file without regard to case. If the client does not exist yet but the file does, it loads it first. It then calls `create_tasks`, which cancels any leftover tasks, sets `disconnect_requested = False` and `loop_running = True`, and runs `connect`. If the connection fails, it prints the reason, starts no tasks and leaves `is_connected` false so you can try again. Because the old tasks are cancelled first, a quick disconnect and connect no longer leaves two copies of a loop running.
+`/connect <server>` goes through `client_connect`. It finds the client by name (or by the saved server it was loaded from) and finds the saved server without regard to case. If the client does not exist yet but the settings does, it loads it first. It then calls `create_tasks`, which cancels any leftover tasks, sets `disconnect_requested = False` and `loop_running = True`, and runs `connect`. If the connection fails, it prints the reason, starts no tasks and leaves `is_connected` false so you can try again. Because the old tasks are cancelled first, a quick disconnect and connect no longer leaves two copies of a loop running.
 
 ### Exit
 
@@ -280,6 +280,6 @@ The old `writer` is closed by `close_connection` before each new connection.
 
 ## Sensitive data
 
-The state above holds IRC nicknames, hostmasks (`user@host`, which can carry an IP address or hostname), account names, message text, away messages and WHOIS results. `.rudeserver` files hold NickServ, SASL and ZNC passwords in plain text. Rules that likely apply if the data is shared or collected: GDPR and general PII handling for hostmasks and message content, and SOC 2 expectations for credentials at rest. FERPA and COPPA would apply only if the client is used for student or child chat, which the code does not indicate. Before sharing logs, history files or screenshots, redact them or use synthetic data. Security and Privacy review is worth considering for the plain-text credentials and for the upload command described in [known-issues.md](known-issues.md). See also the "Sensitive data" section of [data-files.md](data-files.md).
+The state above holds IRC nicknames, hostmasks (`user@host`, which can carry an IP address or hostname), account names, message text, away messages and WHOIS results. `settings.json` holds NickServ, SASL and ZNC passwords in plain text. Rules that likely apply if the data is shared or collected: GDPR and general PII handling for hostmasks and message content, and SOC 2 expectations for credentials at rest. FERPA and COPPA would apply only if the client is used for student or child chat, which the code does not indicate. Before sharing logs, history files or screenshots, redact them or use synthetic data. Security and Privacy review is worth considering for the plain-text credentials and for the upload command described in [known-issues.md](known-issues.md). See also the "Sensitive data" section of [data-files.md](data-files.md).
 
 Files the client writes that [data-files.md](data-files.md) does not list: `<server_name>_open_dms.txt`, and `channel_messages_<server_name>.json.tmp` (only exists during a save).
