@@ -16,7 +16,10 @@ class CapabilitiesMixin:
 
     # Capabilities worth asking for when the server lists them. away-notify, account-notify,
     # extended-join and sasl are requested separately.
-    CAP_EXTRAS = ('server-time', 'multi-prefix', 'userhost-in-names', 'chghost', 'setname', 'account-tag', 'invite-notify', 'message-tags', 'echo-message', 'batch')
+    # The capabilities whose ACK or NAK ends the negotiation
+    CAP_MAIN = ('away-notify', 'account-notify', 'extended-join', 'sasl')
+
+    CAP_EXTRAS = ('server-time', 'multi-prefix', 'userhost-in-names', 'chghost', 'setname', 'account-tag', 'invite-notify', 'message-tags', 'echo-message', 'batch', 'znc.in/self-message', 'znc.in/playback')
 
     # Values from ISUPPORT that change how names are compared and how targets are read.
     casemapping = 'rfc1459'
@@ -38,7 +41,7 @@ class CapabilitiesMixin:
         self.rejoin_times = {}     # Folded channel -> when we were kicked and rejoined, for the rejoin limit.
         self.batches = {}          # Open IRCv3 batches: reference -> {type, params, parent, opened, channels}.
         self.last_msgid = {}       # Folded target -> the msgid tag of the last message seen there (message-tags).
-        self.rx_decoder = codecs.getincrementaldecoder('utf-8')(errors='ignore')  # Bytes of a character cut by a read boundary wait here.
+        self.rx_decoder = codecs.getincrementaldecoder('utf-8')(errors=rude_ircutil.LEGACY_FALLBACK)  # Bytes of a character cut by a read boundary wait here.
 
     async def cap_end(self):
         """End capability negotiation. The server needs it once, however many ACKs and NAKs arrive."""
@@ -58,22 +61,33 @@ class CapabilitiesMixin:
 
         A read can end in the middle of a character. Decoding each read alone dropped that character,
         so the decoder keeps the first part of it until the rest arrives. Bytes that are not UTF-8 are
-        skipped, as before. One decoder serves a whole connection and starts over with the next one.
+        read as Windows-1252. One decoder serves a whole connection and starts over with the next one.
         """
         decoder = getattr(self, 'rx_decoder', None)
         if decoder is None:
-            decoder = self.rx_decoder = codecs.getincrementaldecoder('utf-8')(errors='ignore')
+            decoder = self.rx_decoder = codecs.getincrementaldecoder('utf-8')(errors=rude_ircutil.LEGACY_FALLBACK)
         return decoder.decode(data)
 
     def cap_extras_wanted(self):
-        """The extra capabilities the server lists and we have not asked for yet."""
-        return [cap for cap in self.CAP_EXTRAS
-                if cap in self.server_caps and cap not in self.enabled_caps and cap not in self.cap_requested]
+        """The extra capabilities the server lists and we have not asked for yet, the user's own included."""
+        own = [cap for cap in self.cap_list('request_capabilities')
+               if cap not in self.CAP_EXTRAS and cap not in self.CAP_MAIN]
+        return [cap for cap in (*self.CAP_EXTRAS, *own)
+                if self.cap_allowed(cap) and cap in self.server_caps
+                and cap not in self.enabled_caps and cap not in self.cap_requested]
+
+    def cap_list(self, setting):
+        """The capability names in ``request_capabilities`` or ``disabled_capabilities``."""
+        return list(dict.fromkeys((getattr(self, setting, '') or '').replace(',', ' ').lower().split()))
+
+    def cap_allowed(self, cap):
+        """False for a capability the user turned off. ``sasl`` is left to its own setting."""
+        return cap not in self.cap_list('disabled_capabilities')
 
     async def cap_request(self, cap):
         """Ask for one capability, once per connection. The answer takes a moment, and in that time a
         second LS or NEW line would otherwise ask again and get a second ACK."""
-        if cap in self.cap_requested:
+        if cap in self.cap_requested or not self.cap_allowed(cap):
             return
         self.cap_requested.add(cap)
         await self.send_message(f'CAP REQ :{cap}')
@@ -104,6 +118,35 @@ class CapabilitiesMixin:
 
     def is_own_nick(self, nickname):
         return bool(nickname) and self.casefold(nickname) == self.casefold(self.nickname)
+
+    def is_own_line(self, tokens):
+        """True for a PRIVMSG or NOTICE that we sent: the server's echo, or through ZNC, another client's.
+
+        With ``znc.in/self-message`` alone, a line from our nick *to* our nick stays an ordinary one.
+        """
+        if not tokens.hostmask or not self.is_own_nick(tokens.hostmask.nickname):
+            return False
+        if self.echo_message_active():
+            return True
+        return 'znc.in/self-message' in getattr(self, 'enabled_caps', ()) and not self.is_own_nick(tokens.params[0])
+
+    def note_playback_time(self, tokens):
+        """Remember the newest server-time seen, which is where the next ZNC playback starts."""
+        if 'znc.in/playback' in getattr(self, 'enabled_caps', ()) and tokens.tags and tokens.tags.get('time'):
+            when = rude_ircutil.parse_server_time(tokens.tags['time'])
+            if when is not None:
+                self.playback_since = max(self.playback_since, when.timestamp())
+
+    async def request_playback(self):
+        """Ask ZNC's playback module for what arrived since the last line we have.
+
+        With the capability on, ZNC no longer replays its buffers by itself, so this has to follow every
+        connect. ``playback_from`` was taken before connecting, so lines that arrive while registering don't
+        move it past the gap. It starts a millisecond late: ZNC's times are finer than the ones it sends.
+        """
+        if 'znc.in/playback' in self.enabled_caps:
+            since = self.playback_from + 0.001 if self.playback_from else 0
+            await self.send_message(f'PRIVMSG *playback :Play * {since:.3f}' if since else 'PRIVMSG *playback :Play * 0')
 
     # A server that never closes a batch must not make the table grow, so there is a limit on how many are
     # kept and on how long one is kept.
@@ -347,6 +390,8 @@ class CapabilitiesMixin:
                 await self.cap_request(cap)
             if self.sasl_enabled:
                 await self.send_message("CAP REQ :sasl")
+            elif not self.cap_requested.intersection(self.CAP_MAIN):
+                await self.cap_end()  # No ACK is coming that would end the negotiation.
 
         # Check if the server has acknowledged a capability request
         elif "ACK" in tokens.params:
@@ -359,8 +404,8 @@ class CapabilitiesMixin:
                     else:
                         self.enabled_caps.add(cap.lower())
                 logging.info(f"{self.server_name}: Server acknowledged {' '.join(acknowledged_capabilities)}.")
-                if all(cap.lower() in self.CAP_EXTRAS for cap in acknowledged_capabilities):
-                    # An extra capability only. The ACKs of the main ones end the negotiation.
+                if not any(cap.lstrip('-').lower() in self.CAP_MAIN for cap in acknowledged_capabilities):
+                    # Extra capabilities only. The ACKs of the main ones end the negotiation.
                     return
 
                 # Handle away-notify ACK
@@ -402,7 +447,7 @@ class CapabilitiesMixin:
             try:
                 rejected_capabilities = tokens.params[2].split()
                 logging.warning(f"{self.server_name}: Server refused {' '.join(rejected_capabilities)}.")
-                if all(cap.lower() in self.CAP_EXTRAS for cap in rejected_capabilities):
+                if not any(cap.lower() in self.CAP_MAIN for cap in rejected_capabilities):
                     return  # An extra we could do without. It must not end the negotiation for the main ones.
 
                 if "away-notify" in rejected_capabilities:

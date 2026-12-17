@@ -639,7 +639,7 @@ class EventsMixin:
     def prtcl_NOTICE(self, tokens):
         """Handle notices between users and to channels"""
         try:
-            if self.echo_message_active() and tokens.hostmask and self.is_own_nick(tokens.hostmask.nickname):
+            if self.is_own_line(tokens):
                 return False  # Our own NOTICE sent back. /notice already said it was sent.
             sender = tokens.hostmask if tokens.hostmask else "Server"
             target = tokens.params[0]
@@ -824,8 +824,10 @@ class EventsMixin:
     async def prtcl_PRIVMSG(self, tokens, znc_privmsg=False):
             """Handle private messages between users, and messages to channels"""
 
-            # The server sends our own line back after echo-message. It goes to show_own_message.
-            if self.echo_message_active() and tokens.hostmask and self.is_own_nick(tokens.hostmask.nickname):
+            self.note_playback_time(tokens)
+
+            # A line we sent, echoed back or sent by another client through ZNC. It goes to show_own_message.
+            if self.is_own_line(tokens):
                 await self.handle_echoed_privmsg(tokens, self.message_time(tokens))
                 return
 

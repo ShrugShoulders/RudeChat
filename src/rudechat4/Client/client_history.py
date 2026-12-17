@@ -135,6 +135,19 @@ class HistoryMixin:
 
         await asyncio.gather(*(save_one(client) for client in list(self.gui.clients.values()) if client))
 
+    def playback_path(self):
+        return os.path.join(G_CONFIG_DIR, f'{self.server_name}_playback.txt')
+
+    def load_playback_time(self):
+        """The time of the newest line in the saved history, for ZNC playback. 0 when there is none."""
+        try:
+            with open(self.playback_path(), encoding='utf-8') as file:
+                self.playback_since = max(self.playback_since, float(file.read().strip()))
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError) as e:
+            logging.error(f"Could not read the playback time: {e}")
+
     async def save_channel_messages(self):
         file_path = os.path.join(G_CONFIG_DIR, f'channel_messages_{self.server_name}.json')
         temp_path = file_path + '.tmp'
@@ -142,6 +155,7 @@ class HistoryMixin:
         # One lock per server name, shared by every client, so saves of the same file never overlap.
         # It is released on any exit, including a cancelled wait_for at shutdown.
         async with self.gui.save_lock(self.server_name):
+            since = self.playback_since  # Taken now: no newer than the lines about to be written
             try:
                 # Read existing data
                 existing_messages = {}
@@ -172,6 +186,10 @@ class HistoryMixin:
                 async with aiofiles.open(temp_path, 'w') as file:
                     await file.write(json.dumps(existing_messages, indent=2))
                 os.replace(temp_path, file_path)
+                if since:
+                    touch_private(self.playback_path())
+                    with open(self.playback_path(), 'w', encoding='utf-8') as file:
+                        file.write(str(since))
 
             except Exception as e:
                 logging.error(f"Error occurred while saving channel messages: {e}")

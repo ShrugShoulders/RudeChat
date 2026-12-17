@@ -27,6 +27,7 @@ import random
 import struct
 import time
 
+from rudechat4.Client import rude_ircutil
 from rudechat4.Util import dcc
 
 # Every DCC event goes to this logger. It has no handler of its own, so the lines reach the root logger's
@@ -920,7 +921,7 @@ class DccManager:
                     raise DccError("The other side sent a line that was too long.") from None
                 if not raw:
                     break
-                text = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+                text = raw.decode("utf-8", errors=rude_ircutil.LEGACY_FALLBACK).rstrip("\r\n")
                 if not text.strip():
                     continue
                 action = text.startswith("\x01ACTION ") and text.endswith("\x01")

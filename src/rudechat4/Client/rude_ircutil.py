@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Small IRC text helpers that need no socket and no GUI, so they can be tested on their own."""
+import codecs
 from datetime import datetime, timezone
 import re
 
@@ -10,6 +11,19 @@ _RFC1459 = {**_STRICT_RFC1459, ord("^"): ord("~")}
 _CASEMAPS = {"ascii": _ASCII, "strict-rfc1459": _STRICT_RFC1459, "rfc1459": _RFC1459}
 
 DEFAULT_PREFIXES = "~&@%+"
+
+
+# IRC has no declared character set. Nearly all of it is UTF-8, and what isn't comes from older clients that
+# send Windows-1252 (Latin-1 with curly quotes and the euro sign). Used as the ``errors`` of a UTF-8 decoder.
+LEGACY_FALLBACK = "rudechat-cp1252"
+
+
+def _decode_legacy(error):
+    """The bytes a UTF-8 decoder refused, read as Windows-1252. The five bytes it leaves undefined are dropped."""
+    return error.object[error.start:error.end].decode("cp1252", errors="ignore"), error.end
+
+
+codecs.register_error(LEGACY_FALLBACK, _decode_legacy)
 
 
 def casefold(text, mapping="rfc1459"):

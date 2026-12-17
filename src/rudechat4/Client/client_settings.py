@@ -35,6 +35,8 @@ class SettingsMixin:
         ('sasl_key', 'sasl_key', 'str', ''),
         ('sasl_ecdsa_key', 'sasl_ecdsa_key', 'str', ''),
         ('server_name', 'server_name', 'str', None),
+        ('request_capabilities', 'request_capabilities', 'str', ''),
+        ('disabled_capabilities', 'disabled_capabilities', 'str', ''),
         ('znc_connection', 'znc_connection', 'bool', _MISSING),
         ('znc_password', 'znc_password', 'str', None),
         ('server_password', 'server_password', 'str', None),
@@ -160,6 +162,7 @@ class SettingsMixin:
         if unnamed and name:
             self.move_server_files(self.server, name)  # Lists an earlier version kept under the address
         await self.load_channel_messages(unnamed=unnamed)
+        self.load_playback_time()
         self.load_away_users_from_file()
         self.friends.use_server(self.list_file_key())
         self.load_ignore_list()

@@ -191,15 +191,15 @@ class SplitCharacters(unittest.TestCase):
         client = self.receive([bytes([b]) for b in self.LINE])
         self.assertEqual(client.received, ["caf\u00e9 \u20ac \U0001F600 end"])
 
-    def test_bytes_that_are_not_utf8_are_still_skipped(self):
+    def test_bytes_that_are_not_utf8_are_read_as_windows_1252(self):
         client = self.receive([b":a!u@h PRIVMSG #chan :a\xffb\r\n"])
-        self.assertEqual(client.received, ["ab"])
+        self.assertEqual(client.received, ["a\u00ffb"])
 
     def test_half_a_character_from_an_old_connection_does_not_join_the_new_one(self):
         client = make_client()
         client.decode_received("\u00e9".encode()[:1])
         client.cap_reset()  # A new connection starts here
-        self.assertEqual(client.decode_received(b"\xa9x"), "x")
+        self.assertEqual(client.decode_received(b"\xa9x"), "\u00a9x")  # Not the old half's \u00e9
 
     def test_decoding_works_on_a_client_that_never_reset(self):
         client = make_client()

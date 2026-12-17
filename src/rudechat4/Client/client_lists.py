@@ -114,7 +114,8 @@ class ListsMixin:
     def server_files(name):
         """The files kept for the server called ``name``."""
         return (f'channel_messages_{name}.json', f'{name}_away_users.json', f'{name}_ignore_list.txt',
-                f'{name}_open_dms.txt', f'{name}_friend_list.txt')
+                f'{name}_open_dms.txt', f'{name}_friend_list.txt',
+                f'{name}_playback.txt')
 
     @classmethod
     def move_server_files(cls, old, new):

@@ -13,9 +13,11 @@ class ConnectionMixin:
     """Opening, closing and reopening the connection."""
 
     async def connect(self, config_file):
+        self.playback_from = self.playback_since
         await self.connect_to_server(config_file)
         await self.send_initial_commands()
         await self.wait_for_welcome(config_file)
+        await self.request_playback()
 
     async def open_stream(self, context, timeout):
         """Open the connection to the server, through the proxy when one is set.

@@ -371,9 +371,9 @@ class Registration:
         for tokens in self.privmsg_tokens:
             await client.prtcl_PRIVMSG(tokens, znc_privmsg=True)
         client.show_text(f'\x0303\x02DONE!\x0F\n')
-        await client.send_message('CAP REQ :away-notify')
-        await client.send_message('CAP REQ :account-notify')
-        await client.send_message('CAP REQ :extended-join')
+        for cap in ('away-notify', 'account-notify', 'extended-join'):
+            if client.cap_allowed(cap):
+                await client.send_message(f'CAP REQ :{cap}')
         await client.send_message("AWAY")
         await asyncio.sleep(0.8)
         client.clear_chat_if_displayed()

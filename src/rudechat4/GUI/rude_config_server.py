@@ -9,7 +9,7 @@ from rudechat4.Util.rude_logger import configure_logging
 
 class RudeConfigServer(RudeConfigGui):
     # Fields that start empty when a file has no value, instead of the template's placeholder.
-    BLANK_BY_DEFAULT = ('nickserv_password', 'sasl_username', 'sasl_password', 'sasl_cert', 'sasl_key', 'sasl_ecdsa_key', 'znc_password', 'znc_user', 'server_password', 'proxy_host', 'proxy_username', 'proxy_password', 'auto_join_channels', 'pronoun_channels')
+    BLANK_BY_DEFAULT = ('nickserv_password', 'sasl_username', 'sasl_password', 'sasl_cert', 'sasl_key', 'sasl_ecdsa_key', 'znc_password', 'znc_user', 'server_password', 'proxy_host', 'proxy_username', 'proxy_password', 'auto_join_channels', 'pronoun_channels', 'request_capabilities', 'disabled_capabilities')
 
     # A server can't be saved without these. The text is what an empty field shows.
     REQUIRED = {
@@ -29,6 +29,7 @@ class RudeConfigServer(RudeConfigGui):
                             'sasl_mechanism', 'sasl_cert', 'sasl_key', 'sasl_ecdsa_key']),
         ('Proxy', ['proxy_type', 'proxy_host', 'proxy_port', 'proxy_username', 'proxy_password']),
         ('ZNC', ['znc_connection', 'znc_user', 'znc_password']),
+        ('Capabilities', ['request_capabilities', 'disabled_capabilities']),
         ('Channels', ['use_auto_join', 'auto_join_channels', 'auto_rejoin', 'auto_join_invite']),
         ('Display', ['use_time_stamp', 'show_hostmask', 'show_join_part_quit_nick', 'display_user_modes',
                      'use_irc_colors', 'green_text', 'replace_pronouns', 'pronoun_channels', 'use_emojis',
@@ -108,6 +109,8 @@ class RudeConfigServer(RudeConfigGui):
             'proxy_username': ['Proxy Username', 'string'],
             'proxy_password': ['Proxy Password', 'password'],
             'znc_connection': ['Use ZNC Connection', 'bool'],
+            'request_capabilities': ['Also Request (comma separated)', 'string'],
+            'disabled_capabilities': ['Never Request (comma separated)', 'string'],
             'znc_password': ['ZNC Password', 'password'],
             'ignore_cert': ['Ignore SSL Certs?', 'bool'],
             'znc_user': ['ZNC Username', 'string'],

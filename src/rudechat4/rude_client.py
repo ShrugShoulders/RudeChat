@@ -62,6 +62,8 @@ class RudeChatClient(
         self.channellen = 50
         self.topiclen = 390
         self.current_channel = ''
+        self.playback_since = 0  # Newest server-time seen, for ZNC playback
+        self.playback_from = 0   # playback_since as it was when this connection started
         self.pending_parts = []  # Channels this client has sent PART for, awaiting the server's reply
         self.nickname = ''
         self.display_user_modes = True 

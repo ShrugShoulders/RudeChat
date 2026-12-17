@@ -11,7 +11,7 @@ The client reads bytes, splits them into lines, and hands each line to `irctoken
 Two details are easy to miss:
 
 - Lines end at `\n`, and a `\r` before it is dropped, so a server, bridge or bouncer that sends a bare `\n` works as well as CRLF. A buffer of over 65536 characters with no line break is dropped, in both the welcome loop and the main loop.
-- Each `read(4096)` chunk goes through one incremental UTF-8 decoder per connection (`decode_received`, reset by `cap_reset`), so a character cut by the end of a read is completed by the next one. Bytes that are not UTF-8 are skipped. Both [`handle_incoming_message`](../src/rudechat4/Client/client_dispatch.py) and [`_await_welcome_message`](../src/rudechat4/Client/client_registration.py) use it.
+- Each `read(4096)` chunk goes through one incremental UTF-8 decoder per connection (`decode_received`, reset by `cap_reset`), so a character cut by the end of a read is completed by the next one. Bytes that are not UTF-8 are read as Windows-1252, which older clients send. DCC chat lines are read the same way. Both [`handle_incoming_message`](../src/rudechat4/Client/client_dispatch.py) and [`_await_welcome_message`](../src/rudechat4/Client/client_registration.py) use it.
 
 Outgoing lines are built as f-strings in [`send_message`](../src/rudechat4/Client/client_sending.py).
 
@@ -132,7 +132,7 @@ After registration, `handle_znc_status_message` ([client_messages.py](../src/rud
 
 ## Capabilities
 
-`prtcl_CAP` ([client_capabilities.py](../src/rudechat4/Client/client_capabilities.py)) handles `CAP`. The client always requests `away-notify`, `account-notify` and `extended-join`, and `sasl` when it is enabled. It also requests the extra capabilities below, but only when the server lists them in `CAP LS` or `CAP NEW`. The client records every listed capability in `server_caps` and every acknowledged one in `enabled_caps`. Both are cleared for each connection by `cap_reset`.
+`prtcl_CAP` ([client_capabilities.py](../src/rudechat4/Client/client_capabilities.py)) handles `CAP`. The client always requests `away-notify`, `account-notify` and `extended-join`, and `sasl` when it is enabled. It also requests the extra capabilities below, but only when the server lists them in `CAP LS` or `CAP NEW`. The client records every listed capability in `server_caps` and every acknowledged one in `enabled_caps`. Both are cleared for each connection by `cap_reset`. The server settings `request_capabilities` adds names to the extras, and `disabled_capabilities` stops any capability except `sasl` from being requested.
 
 | Capability | Requested | Flag | Behaviour change |
 | --- | --- | --- | --- |
@@ -150,6 +150,8 @@ After registration, `handle_znc_status_message` ([client_messages.py](../src/rud
 | `message-tags` | If listed | `enabled_caps` | Lets the server send tags other than the ones asked for by name, and `TAGMSG`. `note_msgid` keeps the `msgid` tag of the last message in each channel or chat in `last_msgid` (by folded name), ready for `chathistory` and replies. `TAGMSG` is ignored, so typing notices are not shown. Client tags are not sent yet. |
 | `echo-message` | If listed | `enabled_caps` | The server sends our own `PRIVMSG` back. While it is on, `local_echo()` is false and the places that send a line (`send_message_chunks`, `/me`, `/msg`, `/query`, `/mock`, `/mac`, `/broadcast`, `/cowsay`, `/fortune` and the pop-out `/me` and `/mac`) draw nothing themselves. `prtcl_PRIVMSG` sends a line from our own nick to `handle_echoed_privmsg`, and `show_own_message` shows, stores and logs it, in the pop-out if there is one. A private message goes in the tab of the other person. An echo does not highlight the tab or count as a mention. CTCP requests we sent, and any line to services or a `*` ZNC module (where a password is typed), are not drawn. An echoed `NOTICE` is ignored, because `/notice` already says it was sent. DCC chat lines are not IRC, so the sender still draws them. |
 | `batch` | If listed | `enabled_caps` | `prtcl_BATCH` keeps each open batch in `batches` (reference, type, parameters, parent, and the nicks seen per channel). The table holds at most 64 batches and drops one after 5 minutes, and `cap_reset` clears it. Lines in a batch are handled at once, as if untagged, so nothing is delayed. A `JOIN` or `QUIT` in a `netsplit` or `netjoin` batch (also when nested in another batch) still updates the user lists, but is not shown on its own. When the batch closes, each channel gets one line such as `Netsplit a.net ⇄ b.net: 12 users left #x: u0, u1, u2, u3, u4 and 7 more`. The `show_join_part_quit_nick` setting turns that line off as well. Other batch types are only tracked. |
+| `znc.in/self-message` | If listed | `enabled_caps` | ZNC also sends what our other clients send. `is_own_line` sends a `PRIVMSG` from our nick to `show_own_message`, so a private message lands in the other person's tab. A line from our nick to our nick is left as an ordinary one. |
+| `znc.in/playback` | If listed (ZNC's `playback` module) | `enabled_caps` | ZNC stops replaying its buffers by itself. After registration, `request_playback` sends `PRIVMSG *playback :Play * <since>`, where `<since>` is just after the newest `time` tag in the saved history (`0` the first time). The time is kept in `<server_name>_playback.txt`, written with the history. |
 
 ### MONITOR
 
