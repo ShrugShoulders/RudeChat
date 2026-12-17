@@ -107,7 +107,9 @@ class SaveConfig(unittest.TestCase):
         before = self.contents()
         for family in ("No Such Font Anywhere", ""):
             with self.subTest(family=family):
-                editor.entries[("Chat", "chat_font_family")].setText(family)
+                picker = editor.entries[("Chat", "chat_font_family")]
+                picker.addItem(family)  # The picker offers no such font. This is the check behind it.
+                picker.setCurrentIndex(picker.count() - 1)
                 editor.save_config()
                 self.assertEqual(self.contents(), before)
                 self.assertEqual(self.saved, [])
@@ -116,7 +118,7 @@ class SaveConfig(unittest.TestCase):
 
     def test_the_bundled_font_is_accepted(self):
         editor = self.editor(config_store.APP)
-        editor.entries[("Chat", "chat_font_family")].setText("hack")
+        editor.entries[("Chat", "chat_font_family")].setCurrentText("Hack")
         editor.save_config()
         self.assertEqual(self.saved, [True])
         self.assertEqual(self.warnings, [])

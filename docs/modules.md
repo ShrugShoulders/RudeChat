@@ -56,6 +56,7 @@ Small Qt widget subclasses used by `RudeGui`.
 | `rude_format_bar.py` | `RudeFormatBar`, the row of formatting buttons under an entry | |
 | `rude_color_picker.py` | `RudeColorPicker`, the popup grid of the 99 IRC colours with recent picks | |
 | `rude_format_preview.py` | `RudeFormatPreview`, a highlighter that shows codes' effect in the entry while typing | |
+| `rude_font_picker.py` | `RudeFontPicker`, the drop-down of installed fonts in the settings window | |
 | `rude_color_option.py` | `RudeColorOption`, a label with a colour picker (`pickColor`) | 0 / 5 |
 
 ## GUI/

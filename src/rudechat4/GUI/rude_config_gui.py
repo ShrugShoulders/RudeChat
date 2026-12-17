@@ -11,11 +11,12 @@ from PyQt6.QtWidgets import (
 
 from rudechat4.Client import rude_ircutil
 from rudechat4.Components.rude_color_option import RudeColorOption
+from rudechat4.Components.rude_font_picker import RudeFontPicker
 from rudechat4.GUI.channel_expand import ChannelExp
 from rudechat4.Util import config_store
 from rudechat4.Util import shortcuts
 from rudechat4.Util.config_values import FONT_SIZE_RANGE
-from rudechat4.Util.fonts import BUNDLED_FAMILY, monospace_problem
+from rudechat4.Util.fonts import BUNDLED_FAMILY, font_choices, monospace_problem
 from rudechat4.Util.rude_logger import configure_logging
 
 class RudeConfigGui(QScrollArea):
@@ -77,17 +78,17 @@ class RudeConfigGui(QScrollArea):
         self.label_map = {
             'window_bg' : ['Window BG Color', 'color'],
             'window_fg' : ['Window FG Color', 'color'],
-            'window_font_family' : ['Window Font Family', 'string'],
+            'window_font_family' : ['Window Font Family', 'font'],
             'window_font_size' : ['Window Font Size', 'int'],
             'chat_bg' : ['Chat BG Color', 'color'],
             'chat_fg' : ['Chat FG Color', 'color'],
-            'chat_font_family' : ['Chat Font Family', 'string'],
+            'chat_font_family' : ['Chat Font Family', 'font'],
             'chat_font_size' : ['Chat Font Size', 'int'],
 
             'entry_bg' : ['Entry BG Color', 'color'],
             'entry_fg' : ['Entry FG Color', 'color'],
             'entry_selected_bg' : ['Entry Selection Colour', 'color'],
-            'entry_font_family' : ['Entry Font Family', 'string'],
+            'entry_font_family' : ['Entry Font Family', 'font'],
             'entry_font_size' : ['Entry Font Size', 'int'],
             'spellcheck' : ['Check Spelling', 'bool'],
             'spellcheck_language' : ['Spell Check Language (en, es, fr, de...)', 'string'],
@@ -97,7 +98,7 @@ class RudeConfigGui(QScrollArea):
             'format_shorthand' : ['Turn *bold*, _italic_, __underline__ and ~~strike~~ into Formatting', 'bool'],
 
             'list_bg' : ['List BG Color', 'color'],
-            'list_font_family' : ['List Font Family', 'string'],
+            'list_font_family' : ['List Font Family', 'font'],
             'list_font_size' : ['List Font Size', 'int'],
             'list_channel_current_bg' : ['Current Channel BG Color', 'color'],
             'list_channel_needwho_fg' : ['Pending Channels FG Color', 'color'],
@@ -162,6 +163,13 @@ class RudeConfigGui(QScrollArea):
                 widget.deleteLater()
         self.entries = {}
         self.labels = {}
+        self._font_choices = None
+
+    def font_choices(self):
+        """The installed fonts, gathered once for all the pickers of one build."""
+        if self._font_choices is None:
+            self._font_choices = font_choices()
+        return self._font_choices
 
     def prepare_config(self):
         """Hook for subclasses to adjust ``self.config`` after a file is read."""
@@ -231,6 +239,9 @@ class RudeConfigGui(QScrollArea):
                             choices.append(value)  # Keep a value this editor doesn't list, so saving never drops it.
                         entry.addItems(choices)
                         entry.setCurrentText(value)
+
+                    case 'font':
+                        entry = RudeFontPicker(section_frame, self.font_choices(), value)
 
                     case 'shortcut':
                         entry = QKeySequenceEdit(section_frame)
@@ -405,6 +416,13 @@ class RudeConfigGui(QScrollArea):
                         value = self.channel_values.get(option, '')
                     case 'choice':
                         value = entry.currentText()
+                    case 'font':
+                        value = entry.currentText()
+                        problem = monospace_problem(value)
+                        if problem:
+                            QMessageBox.warning(self, "Invalid Font",
+                                                f"'{label_text}': {problem}\n\nUse a monospace font, such as {BUNDLED_FAMILY}, which comes with RudeChat.\n\nNothing was saved.")
+                            return False
                     case 'color':
                         value = entry.text().strip()
                         if not QColor(value).isValid():
@@ -429,12 +447,6 @@ class RudeConfigGui(QScrollArea):
                         value = entry.text()
                     case _:
                         value = entry.text()
-                        if option.endswith('_font_family'):
-                            problem = monospace_problem(value)
-                            if problem:
-                                QMessageBox.warning(self, "Invalid Font",
-                                                    f"'{label_text}': {problem}\n\nUse a monospace font, such as {BUNDLED_FAMILY}, which comes with RudeChat.\n\nNothing was saved.")
-                                return False
 
                 # Add the entry to the new configuration
                 if not new_config.has_section(section):

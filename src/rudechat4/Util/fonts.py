@@ -36,14 +36,46 @@ def _have_application():
     return QGuiApplication.instance() is not None
 
 
+_FOUNDRY = re.compile(r"\s*\[[^\[\]]*\]\s*$")
+
+
+def plain_family(name):
+    """``name`` without the maker Qt adds in brackets, as in ``Hack [SRC]``.
+
+    Windows and Linux list a family that way, and not under its plain name, when copies from two makers are
+    present, such as the bundled Hack beside one the user installed.
+    """
+    return _FOUNDRY.sub("", name).strip()
+
+
+def _installed_names():
+    """``{name in one case: plain name as Qt spells it}`` for every installed family."""
+    return {plain_family(name).casefold(): plain_family(name) for name in installed_families()}
+
+
 def installed_families():
     """The font families Qt can use, bundled ones included."""
     return QFontDatabase.families()
 
 
 def is_fixed(family):
-    """True when Qt says every character of ``family`` has the same width."""
-    return QFontDatabase.isFixedPitch(family)
+    """True when Qt says every character of ``family`` has the same width, in any maker's copy of it."""
+    wanted = plain_family(family).casefold()
+    return QFontDatabase.isFixedPitch(family) or any(
+        QFontDatabase.isFixedPitch(name) for name in installed_families() if plain_family(name).casefold() == wanted)
+
+
+def font_choices():
+    """The installed families as ``(monospace, others)``, each sorted by name and listed once."""
+    groups = {}
+    for name in installed_families():
+        if not QFontDatabase.isPrivateFamily(name):  # The system's own interface fonts
+            groups.setdefault(plain_family(name), []).append(name)
+    monospace, others = [], []
+    for family in sorted(groups, key=str.casefold):
+        fixed = any(QFontDatabase.isFixedPitch(name) for name in groups[family])
+        (monospace if fixed else others).append(family)
+    return monospace, others
 
 
 def load_bundled_fonts(directory=None):
@@ -77,11 +109,7 @@ def load_bundled_fonts(directory=None):
 
 def _installed_spelling(family):
     """The spelling Qt uses for ``family``, whatever capitals were typed, or None when it is not installed."""
-    wanted = family.strip().casefold()
-    for name in installed_families():
-        if name.casefold() == wanted:
-            return name
-    return None
+    return _installed_names().get(plain_family(family).casefold())
 
 
 def monospace_problem(family):
@@ -127,7 +155,7 @@ def emoji_family(refresh=False):
     if not _have_application():
         return None
     if _emoji is _UNSET or refresh:
-        installed = {name.casefold(): name for name in installed_families()}
+        installed = _installed_names()
         _emoji = next((installed[name.casefold()] for name in EMOJI_FAMILIES if name.casefold() in installed), None)
         if _emoji is None:
             logging.warning("No emoji font was found (looked for " + ", ".join(EMOJI_FAMILIES) + "). Emoji may "
@@ -141,7 +169,7 @@ def system_monospace(refresh=False):
     if not _have_application():
         return GENERIC
     if _system_mono is _UNSET or refresh:
-        installed = {name.casefold(): name for name in installed_families()}
+        installed = _installed_names()
         found = (installed[n.casefold()] for n in SYSTEM_MONOSPACE if n.casefold() in installed)
         _system_mono = next((n for n in found if is_fixed(n)), GENERIC)
     return _system_mono
