@@ -43,6 +43,7 @@ def make_client(**settings):
     client.znc_connection = False
     client.away_notify = client.account_notify = client.extended_join = False
     client.chantypes = ["#"]
+    client.pending_parts = []
     client.mode_values = ["@", "+"]
     client.mode_to_symbol = {}
     client.channel_users = {}

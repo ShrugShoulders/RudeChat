@@ -2,6 +2,7 @@
 import logging
 
 from PyQt6.QtGui import QColor
+from rudechat4.GUI.gui_theme import users_label_style
 
 
 class UserListMixin:
@@ -21,7 +22,7 @@ class UserListMixin:
             if self.irc_client.is_away:
                 away_text = f"You're Away"
                 self.user_selector_label.setText(away_text)
-                self.user_selector_label.setStyleSheet("color: red;")
+                self.user_selector_label.setStyleSheet(users_label_style(self, "red"))
             else:
                 user_num = len(self.irc_client.channel_users.get(self.irc_client.current_channel, []))
 
@@ -30,7 +31,7 @@ class UserListMixin:
 
                 back_text = f"Users ({user_num})"
                 self.user_selector_label.setText(back_text)
-                self.user_selector_label.setStyleSheet(f"color: {self.window_fg};")
+                self.user_selector_label.setStyleSheet(users_label_style(self, self.window_fg))
 
         except AttributeError as e:
             logging.error(f"AttributeError in update_users_label: {e}")

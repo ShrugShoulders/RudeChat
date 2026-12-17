@@ -127,6 +127,7 @@ class MessagesMixin:
             return target
 
     async def handle_znc_status_message(self, target, sender, message, mode_symbol, timestamp):
+        """Show a ``*status`` message. ``prepare_direct_message``, the caller, has already saved it."""
         if self.log_on:
             logging.info(f"handle_znc_status_message variables: Target: {target} / Sender: {sender} / Message: {message} / Mode symbol: {mode_symbol}")
         try:
@@ -138,7 +139,6 @@ class MessagesMixin:
                 self.account_notify = False
 
             elif sender != self.current_channel and self.server_name in self.gui.popped_out_channels and sender not in self.gui.popped_out_channels[self.server_name]:
-                self.save_message(self.server, target, sender, message, mode_symbol, is_sent=False, timestamp=timestamp)
                 user_mention = self.is_it_a_mention(message)
                 if not user_mention:
                     self.highlight_channel_if_not_current(target, sender, user_mention)
@@ -146,7 +146,6 @@ class MessagesMixin:
                     self.highlight_channel_if_not_current(target, sender, user_mention)
 
             else:
-                self.save_message(self.server, target, sender, message, mode_symbol, is_sent=False, timestamp=timestamp)
                 if self.server_name in self.gui.popped_out_channels and sender not in self.gui.popped_out_channels[self.server_name]:
                     self.display_message(timestamp, sender, message, target, mode_symbol, is_direct=True)
                 else:
@@ -451,7 +450,8 @@ class MessagesMixin:
             return False
         nick_chars = r"A-Za-z0-9_\-\[\]\\`^{|}"
         pattern = rf"(?<![{nick_chars}]){re.escape(self.nickname)}(?![{nick_chars}])"
-        return re.search(pattern, message, re.IGNORECASE) is not None
+        # A colour code ends in digits, which would otherwise read as the start of the nick after it.
+        return re.search(pattern, rude_ircutil.strip_formatting(message), re.IGNORECASE) is not None
 
     def get_mode_symbol(self, modes):
         """Return the combined symbols for a list of IRC modes, e.g. ['o', 'v'] -> '@+'."""

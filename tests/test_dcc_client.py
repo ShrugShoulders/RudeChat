@@ -315,7 +315,7 @@ class ChatTab(unittest.TestCase):
     def test_closing_the_tab_ends_the_chat(self):
         client = make_client()
         chat = self.open_chat(client)
-        client.gui.force_click = lambda: None
+        client.gui.irc_client = None
         client.close_dm("=bob")
         self.assertEqual(chat.state, "cancelled")
         self.assertNotIn("=bob", client.joined_channels)

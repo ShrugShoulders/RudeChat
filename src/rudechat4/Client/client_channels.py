@@ -508,10 +508,24 @@ class ChannelMixin:
         # Update the GUI's list of channels
         self.update_gui_channel_list()
 
-        self.gui.force_click()
+        self.keep_view_after_closing(nickname)
 
         # Display a message indicating the DM was closed
         self.show_text(f"Private message with {nickname} closed.\n")
+
+    def keep_view_after_closing(self, closed):
+        """Move to the first tab only if ``closed`` was the one being read; otherwise keep its row selected."""
+        if not self.is_displayed():
+            return
+        current = self.current_channel or ""
+        if self.casefold(current) == self.casefold(closed):
+            self.gui.force_click()
+            return
+        rows = self.gui.channel_selector_list
+        for index in range(rows.count()):
+            if rows.item(index).text() == current:
+                rows.setCurrentRow(index)
+                break
 
     def forget_channel_state(self, channel):
         """Drop what is kept about a channel we have left: the topic, the WHO mark and the mentions.
@@ -536,6 +550,7 @@ class ChannelMixin:
                 await self.send_message(f'PART {channel} :{reason}')
             else:
                 await self.send_message(f'PART {channel}')
+            self.pending_parts.append(self.casefold(channel))
 
         # The user list and the status flags are only valid while we are in the channel.
         self.forget_channel_users(channel)
@@ -553,8 +568,6 @@ class ChannelMixin:
             self.update_gui_channel_list()
             if self.joined_channels:
                 try:
-                    self.gui.force_click()
-                except TypeError as e:
-                    logging.error(f"TypeError in leave_channel: {e}")
+                    self.keep_view_after_closing(channel)
                 except Exception as e:
                     logging.error(f"Exception in leave_channel: {e}")

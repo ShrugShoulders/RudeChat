@@ -13,6 +13,12 @@ PAINTED = ("chat_bg", "window_fg", "url_color", "main_nickname_color", "list_bg"
            "list_channel_current_bg", "list_channel_select_bg")
 
 
+def users_label_style(gui, colour):
+    """The users label in ``colour``, on the theme's background and in its font, like the labels beside it."""
+    return (f"color: {colour}; background-color: {gui.window_bg}; "
+            f"font-family: {css_family(gui.window_font_family)}; font-size: {gui.window_font_size}px;")
+
+
 class ThemeMixin:
     """Colours and fonts for the main window and the windows it opens."""
 
@@ -117,7 +123,7 @@ class ThemeMixin:
 
         # Apply Labels (User, Server, and Channel Sections)
         label_font = f"font-family: {css_family(self.window_font_family)}; font-size: {self.window_font_size}px;"
-        self.user_selector_label.setStyleSheet(f"color: {self.window_fg}; background-color: {self.window_bg}; {label_font}")
+        self.user_selector_label.setStyleSheet(users_label_style(self, self.window_fg))
         # self.server_selector_label.setStyleSheet(f"color: {self.window_fg}; background-color: {self.window_bg};")
         self.channel_selector_label.setStyleSheet(f"color: {self.window_fg}; background-color: {self.window_bg}; {label_font}")
 

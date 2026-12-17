@@ -391,6 +391,8 @@ class RudePopout(QObject):
 
     def insert_and_scroll(self):
         self.display_text.moveCursor(QTextCursor.MoveOperation.End)
+        bar = self.display_text.verticalScrollBar()
+        bar.setValue(bar.maximum())  # Moving the cursor alone stops short, by the margin under the text
 
     def join_clicked_channel(self, channel):
         """Run /join on this window's server for a channel name the user clicked."""
@@ -405,8 +407,12 @@ class RudePopout(QObject):
         return self._formatter
 
     def insert_text(self, message):
+        # Looked at before the line is added: a long one would put the old bottom far above the new one.
+        bar = self.display_text.verticalScrollBar()
+        follow = bar.value() >= bar.maximum() - 20 and not self.display_text.textCursor().hasSelection()
         self.tag_text(self.formatter.decode_message(message + "\n"))
-        self.insert_and_scroll()
+        if follow:
+            self.insert_and_scroll()
 
     def tag_text(self, formatted_text):
         cursor = self.display_text.textCursor()

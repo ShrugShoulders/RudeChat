@@ -62,6 +62,7 @@ class RudeChatClient(
         self.channellen = 50
         self.topiclen = 390
         self.current_channel = ''
+        self.pending_parts = []  # Channels this client has sent PART for, awaiting the server's reply
         self.nickname = ''
         self.display_user_modes = True 
         self.chantypes = ['#', '&']

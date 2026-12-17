@@ -2,7 +2,6 @@
 import asyncio
 import logging
 import ssl
-import sys
 
 from rudechat4.Client import rude_ircutil
 from rudechat4.Util import config_store
@@ -177,8 +176,8 @@ class ConnectionMixin:
         self.pending_join_keys.clear()
         self.mode_to_symbol.clear()
         self.whois_data.clear()
-        if self.is_displayed():
-            self.gui.download_channel_list.clear()  # The /list results belong to the server on screen
+        if getattr(self.gui, "channel_list_client", None) is self:
+            self.gui.download_channel_list.clear()  # The /list results are this server's
         self.whois_executed.clear()
 
         # Start the WHO and WHOIS passes over for the next connection. Keep the entries that are not
@@ -192,6 +191,7 @@ class ConnectionMixin:
         self.account_cache.clear()
         self.away_users_dict.clear()
         self.current_channel = ''
+        self.pending_parts.clear()
 
     def start_who_task(self, replace=False):
         """Make sure one WHO task is running for this client.
@@ -217,16 +217,6 @@ class ConnectionMixin:
         task = self.tasks.get("el_worker")
         if task is None or task.done():
             self.tasks["el_worker"] = spawn(self.the_worker(), name="la_worker", loop=self.loop)
-
-    def grab_server_name(self, config_file):
-        if sys.platform.startswith('win'):
-            split_config = config_file.split("\\")
-            server = split_config[-1].split(".")
-            return server[0]
-        else:
-            split_config = config_file.split("/")
-            server = split_config[-1].split(".")
-            return server[0]
 
     def replace_dms_in_gui(self):
         """Put this client's saved private chats back in its channel list, ahead of its channels.
@@ -255,7 +245,7 @@ class ConnectionMixin:
         user to run /connect, instead of retrying forever. /disconnect and /connect can
         interrupt it at any time, because ``reconnecting`` is true while it runs.
         """
-        disconnected_server = self.grab_server_name(config_file)
+        disconnected_server = config_file  # The server's name, which may hold dots
         MAX_RETRIES = 5
         MAX_DELAY = 300
         delay = 15 if not self.znc_connection else 5

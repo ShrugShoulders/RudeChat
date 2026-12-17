@@ -165,7 +165,7 @@ Each client holds its own copy of `ignore_list` and its own `RudeFriends`, loade
 | `popped_out_channels` | `{server_name: list[str]}` of channels shown in a pop-out window and hidden from the main list | `inform_gui`, `append_to_pop_out_dict`, `remove_from_pop_out_dict` | 40 or so checks in the client and GUI, mostly "display here or in the pop-out" | No |
 | `pop_out_windows` | `{channel or nickname: [QWidget, RudePopout]}`. Not keyed by server. | `open_pop_out_window`, `remove_from_pop_out_dict` | `pip_to_pop_out`, `pipe_mode_to_pop_out`, `update_user_selector_list`, `handle_action_ctcp` | No |
 | `server_colors` | `{combo box index: {'fg': colour, 'bg': colour}}` | `on_server_change`, `highlight_server` | `on_server_change` | No |
-| `download_channel_list` | `{channel: {'user_count', 'topic'}}`, shared by all servers | `prtcl_322`, cleared in `reset_state` | `ChannelListWindow`, `prtcl_323` | `channel_list.txt`, rewritten at the end of each `/list` |
+| `download_channel_list` | `{channel: {'user_count', 'topic'}}`, one server's, the client in `channel_list_client` | `prtcl_322`, cleared by `show_channel_list_window` and that client's `reset_state` | `ChannelListWindow`, `prtcl_323` | `channel_list.txt`, rewritten at the end of each `/list` |
 | `previous_server_index` | `int` or `None` | `on_server_change` | `on_server_change` | No |
 | `iconed` | `bool`, window is hidden in the tray | `send_to_tray`, `restore_from_tray` | Nothing outside those two | No |
 | `rude_shutdown` | `RudeShutdown` window | `set_misc_variables`, replaced in `client_shutdown` | `destroy_client` | No |
@@ -177,7 +177,7 @@ Each client holds its own copy of `ignore_list` and its own `RudeFriends`, loade
 | Attribute | What it is |
 | --- | --- |
 | `irc_client` | The current client. `init_client` first creates a stray client with no server config. `on_server_change` replaces it with `clients[selected server]`. Code compares `self.gui.irc_client == self` to ask "is this the server on screen?". |
-| `channel_window` | `ChannelListWindow`, created by `show_channel_list_window` for `/list`. The `322` handler uses it inside a `try`. |
+| `channel_window` | `ChannelListWindow`, created by `show_channel_list_window` for `/list`. Opening one closes the earlier one; `channel_list_client` is the client it was opened for, and `prtcl_322` adds its rows. |
 | `tray_icon`, `tab_filter`, `arrow_key_filter` | Qt helpers created in `init_layout`. |
 | `settings_window` | The settings window. Opening it while it is visible brings it forward instead of making a second. |
 | `color_selector`, `user_info_window`, `user_info_ui` | The most recent colour or user-info window. Overwritten on each open. |
@@ -246,7 +246,7 @@ A freshly loaded history file is not trimmed until the first `auto_trim` tick, 1
 
 ### `reset_state`
 
-`reset_state` ([client_connection.py](../src/rudechat4/Client/client_connection.py)) clears `motd_dict`, `joined_channels`, `motd_lines`, `channel_users`, `user_modes`, `mode_to_symbol`, `whois_data`, `whois_executed`, `who_user_data`, `user_hostmasks`, `away_users_dict` and the GUI's shared `download_channel_list`. It removes channel names from `cap_who_for_chan` (non-channel entries stay) and sets `who_for_chan_complete` and `whois_gathering_complete` to false. It leaves everything else, including `channel_messages`, `dm_list`, `detached_channels`, `highlighted_channels`, `mentions`, `account_cache` and the capability flags. `reconnect` then calls `restart_who_tasks`, which starts `auto_who` and `el_worker` again when they have finished. After `/disconnect` and `/connect`, `create_tasks` starts every task fresh.
+`reset_state` ([client_connection.py](../src/rudechat4/Client/client_connection.py)) clears `motd_dict`, `joined_channels`, `motd_lines`, `channel_users`, `user_modes`, `mode_to_symbol`, `whois_data`, `whois_executed`, `who_user_data`, `user_hostmasks`, `away_users_dict`, and the GUI's `download_channel_list` if it holds this server's `/list`. It removes channel names from `cap_who_for_chan` (non-channel entries stay) and sets `who_for_chan_complete` and `whois_gathering_complete` to false. It leaves everything else, including `channel_messages`, `dm_list`, `detached_channels`, `highlighted_channels`, `mentions`, `account_cache` and the capability flags. `reconnect` then calls `restart_who_tasks`, which starts `auto_who` and `el_worker` again when they have finished. After `/disconnect` and `/connect`, `create_tasks` starts every task fresh.
 
 ### Connection drops
 

@@ -120,6 +120,7 @@ class GuiSettingsMixin:
         self.pending_moves = {}  # old name -> (old files name, new files name)
         self.server_colors = {}
         self.download_channel_list = {} 
+        self.channel_list_client = None  # The client whose /list the results are
         self.history_index = 0
         self.previous_server_index = None
         self.iconed = False

@@ -305,7 +305,7 @@ See [WHO and WHOIS](#who-and-whois) for the flow.
 | `002`, `003`, `004`, `251`, `252`, `253`, `254`, `255`, `265` | Server info and counts | `server_message_handler` writes to the server tab |
 | `005` | ISUPPORT | `pass` in this loop. Parsed during registration only. |
 | `321` | List start | `pass` |
-| `322` | One `/list` entry | `prtcl_322` stores it in `gui.download_channel_list` and passes it to the list window |
+| `322` | One `/list` entry | `prtcl_322` stores it in `gui.download_channel_list` and passes it to the list window, only for the client the window was opened for |
 | `323` | List end | `prtcl_323` writes `channel_list.txt` in the config folder |
 | `372`, `375`, `376` | MOTD line, start, end | Collected in `motd_lines`. `376` appends the text to the server tab and prints "Message of the Day". |
 | `412` | No text to send | `pass` |

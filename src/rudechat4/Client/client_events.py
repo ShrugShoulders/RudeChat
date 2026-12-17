@@ -682,6 +682,18 @@ class EventsMixin:
         except Exception as e:
             logging.error(f"Error in handle_notice_message: {e}")
 
+    def drop_parted_channel(self, channel):
+        """Take a channel we are no longer in out of the channel list. Its history stays."""
+        folded = self.casefold(channel)
+        listed = next((name for name in self.joined_channels if self.casefold(name) == folded), None)
+        if listed is None:
+            return
+        self.joined_channels.remove(listed)
+        self.highlighted_channels.get(self.server_name, {}).pop(listed, None)
+        self.forget_channel_state(listed)
+        self.update_gui_channel_list()
+        self.keep_view_after_closing(listed)
+
     def prtcl_PART(self, tokens):
         """Handle leaving channels"""
         try:
@@ -720,6 +732,11 @@ class EventsMixin:
             if self.casefold(user_info) == self.casefold(self.nickname):
                 # We left. Nobody in the channel is tracked any more.
                 self.forget_channel_users(channel)
+                folded = self.casefold(channel)
+                if folded in self.pending_parts:
+                    self.pending_parts.remove(folded)  # Our own /part, which may have been joined again since
+                else:
+                    self.drop_parted_channel(channel)  # Another client on a bouncer, or a raw PART
                 return
 
             # Check if the user is in the channel_users list for the channel
@@ -895,15 +912,27 @@ class EventsMixin:
                     current_modes = self.user_modes.get(channel, {})
                     user_modes = current_modes.get(user_info, set())
                     current_modes.pop(user_info, None)
-                    if user_info in self.away_users_dict:
-                        del self.away_users_dict[user_info]
-                    if user_info in self.dm_list and user_info == self.current_channel:
-                        self.show_text(quit_message, store=False)
-                    self.friends.mark_offline(user_info)
                     self.update_user_selector_list(channel)
+
+            # Once for the user, whether or not we shared a channel with them.
+            self.away_users_dict.pop(user_info, None)
+            self.friends.mark_offline(user_info)
+            self.show_quit_in_private_chat(user_info, quit_message)
 
         except Exception as e:
             logging.error(f"Error in handle_quit: {e}")
+
+    def show_quit_in_private_chat(self, nickname, quit_message):
+        """Add the quit line to an open private chat with ``nickname``, if there is one."""
+        folded = self.casefold(nickname)
+        chat = next((name for name in self.dm_list if self.casefold(name) == folded), None)
+        if chat is None:
+            return
+        self.history_for(chat).append(quit_message)
+        if chat in self.gui.popped_out_channels.get(self.server_name, []):
+            self.pipe_mode_to_pop_out(quit_message, chat)
+        elif self.casefold(self.current_channel or "") == folded:
+            self.show_text(quit_message, store=False)
 
     def prtcl_005(self, tokens):
         """RPL_ISUPPORT"""
@@ -981,6 +1010,8 @@ class EventsMixin:
 
     async def prtcl_322(self, tokens):
         """RPL_LIST"""
+        if self.gui.channel_list_client is not self:
+            return  # Not the server the list window was opened for
         try:
             channel_name = tokens.params[1]
             user_count = tokens.params[2]
@@ -990,11 +1021,16 @@ class EventsMixin:
                 'user_count': user_count,
                 'topic': topic
             }
+            window = getattr(self.gui, "channel_window", None)
+            if window is not None:
+                await window.update_channel_info(channel_name, user_count, topic)
         except Exception as e:
             logging.error(f"Error in handle_list_response: {e}")
 
     async def prtcl_323(self):
         """RPL_LISTEND"""
+        if self.gui.channel_list_client is not self:
+            return
         try:
             channel_list_path = os.path.join(G_CONFIG_DIR, "channel_list.txt")
 

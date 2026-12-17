@@ -245,14 +245,14 @@ class CommandsMixin:
                 self.update_gui_channel_list()
                 self.gui.update_channel_label()
 
-                # Add help data to the channel history
-                help_lines = self.history_for(help_channel)
-                for category, commands in categories.items():
-                    help_lines.append(f"{category}:\n")
-                    for cmd in commands:
-                        help_lines.append(f"{cmd}\n")
+            # Written every time: the old text has just been removed, whether or not the tab is open.
+            help_lines = self.history_for(help_channel)
+            for category, commands in categories.items():
+                help_lines.append(f"{category}:\n")
+                for cmd in commands:
+                    help_lines.append(f"{cmd}\n")
 
-                self.gui.channel_topics[self.server_name][help_channel] = "HELP"
+            self.gui.channel_topics.setdefault(self.server_name, {})[help_channel] = "HELP"
 
             # Update the GUI
             self.gui.insert_and_scroll()
@@ -758,6 +758,10 @@ class CommandsMixin:
 
         # Remove @ and + symbols from the nickname
         nickname = self.dm_name(nickname.lstrip(modes_to_strip))
+
+        if nickname.startswith(tuple(self.chantypes)):
+            self.show_text(f"{nickname} is a channel, not a nickname.\n")
+            return
 
         already_open = nickname in self.joined_channels
         if not already_open:

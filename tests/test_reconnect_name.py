@@ -1,0 +1,37 @@
+"""The reconnect messages name the server in full, dots and all."""
+import asyncio
+import unittest
+from unittest import mock
+
+try:
+    from rudechat4.Client import client_connection
+    from test_capabilities import make_client
+except ImportError:  # GUI dependencies are missing
+    make_client = None
+
+
+@unittest.skipIf(make_client is None, "PyQt6 is not available")
+class ReconnectName(unittest.TestCase):
+    def test_a_name_with_a_dot_is_not_cut(self):
+        client = make_client(server_name="irc.example", server="irc.example")
+        client.gui = mock.Mock()
+        client.disconnect_requested = False
+        messages = []
+        client.add_server_message = messages.append
+        client.show_text = lambda *args, **kwargs: None
+        client.reset_state = lambda: None
+
+        async def fail(name):
+            raise OSError("down")
+
+        client.connect = fail
+        client.shutdown_connection = mock.AsyncMock()
+        with mock.patch.object(client_connection.asyncio, "sleep", mock.AsyncMock()):
+            asyncio.run(client.reconnect("irc.example"))
+        text = "".join(messages)
+        self.assertIn("Server irc.example Disconnected", text)
+        self.assertIn("Type /connect irc.example to try again", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -144,7 +144,7 @@ class RudeColours(QWidget):
         self.nicks_list.setRowCount(len(self.color_options)) 
 
         # If filtered options are provided, use them; otherwise, use all options
-        color_options_to_display = filtered_options if filtered_options else self.color_options
+        color_options_to_display = self.color_options if filtered_options is None else filtered_options
 
         self.nicks_list.setRowCount(len(color_options_to_display))
 

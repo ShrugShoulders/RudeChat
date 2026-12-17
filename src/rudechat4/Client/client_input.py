@@ -158,10 +158,18 @@ class InputMixin:
                     message = rude_ircutil.text_after(args, 2)
                     if not await self.send_user_message(f"PRIVMSG {nickname} :{message}"):
                         return
-                    if self.local_echo():
-                        self.query_msg_handler(nickname, message, timestamp)
-                    if nickname not in self.joined_channels:
-                        self.open_dm(nickname)
+                    target = rude_ircutil.strip_statusmsg(nickname, self.statusmsg, self.chantypes)
+                    if target.startswith(tuple(self.chantypes)):
+                        # A channel is never a private chat. Its history gets the line if we are in it.
+                        folded = self.casefold(target)
+                        joined = next((name for name in self.joined_channels if self.casefold(name) == folded), None)
+                        if joined is not None and self.local_echo():
+                            self.query_msg_handler(joined, message, timestamp)
+                    else:
+                        if self.local_echo():
+                            self.query_msg_handler(nickname, message, timestamp)
+                        if nickname not in self.joined_channels:
+                            self.open_dm(nickname)
                     if self.local_echo() or self.casefold(nickname) != self.casefold(self.current_channel or ""):
                         # Under echo-message the private chat shows the line, and a password never goes on screen.
                         shown = message if self.local_echo() else self.visible_text(nickname, message)
@@ -197,9 +205,9 @@ class InputMixin:
             case "time": await self.send_message(f"TIME")
             case "me": await self.cmd_me(args)
             case "list":
+                # The window first: replies can arrive while the send is still being awaited.
+                self.gui.show_channel_list_window(self)
                 await self.send_message("LIST")
-                # Create the channel list window
-                self.gui.show_channel_list_window()
             case "sw":
                 if len(args) != 2:
                     return

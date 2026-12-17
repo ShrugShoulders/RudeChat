@@ -158,9 +158,13 @@ class RepliesMixin:
                     self.channel_messages[self.server][channel_name].append(message)
 
                     # Set the topic for the channel under the server entry
-                    if channel_name == self.current_channel and self.gui.irc_client == self:
+                    window = self.pop_out_window(channel_name)
+                    if window is not None:
+                        window.set_topic()
+                        window.insert_text(message.rstrip("\n"))
+                    elif channel_name == self.current_channel and self.is_displayed():
                         self.gui.topic_label.setText(f"Topic: {topic}")
-                        self.show_text(f"Topic: {message}", store=False)
+                        self.show_text(message, store=False)
         except Exception as e:
             logging.error(f"Error in bprtcl_topic ({tokens.command}): {e}")
 

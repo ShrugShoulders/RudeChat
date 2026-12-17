@@ -47,22 +47,13 @@ class ServersMixin:
         # Store the IRC client instance.
         self.clients[server_name] = irc_client
 
-        # Get the current list of unique server names from the clients dictionary keys.
-        unique_server_names = list(self.clients.keys())
-        
-        # Clear the existing items in the QComboBox.
-        self.server_selector_box.clear()
-
-        # Add the unique server names to the QComboBox.
-        for server in unique_server_names:
-            self.server_selector_box.addItem(server)
-
-        # Find the index of the newly added server name
-        index = self.server_selector_box.findText(server_name)
-        if index != -1:
-            self.server_selector_box.setCurrentIndex(index)
-        
-        self.select_first_server()
+        # Added at the end, so the other rows keep their places, colours and ping times. The view only
+        # changes for the first server, when there is nothing else to be looking at.
+        self.server_selector_box.blockSignals(True)
+        self.server_selector_box.addItem(server_name)
+        self.server_selector_box.blockSignals(False)
+        if self.server_selector_box.count() == 1:
+            self.select_first_server()
         return True
 
     @staticmethod

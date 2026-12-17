@@ -200,6 +200,13 @@ class WindowsMixin:
         # Connect to new servers, if any
         self.new_server_config_connect()
 
-    def show_channel_list_window(self):
+    def show_channel_list_window(self, client):
+        """Open an empty /list window for ``client``'s server, closing any earlier one."""
+        old = getattr(self, "channel_window", None)
+        if old is not None:
+            old.close()
+        self.channel_list_client = client  # Only its replies are collected, and Join goes to it
+        self.download_channel_list.clear()
         self.channel_window = ChannelListWindow(self, self.master)
+        self.channel_window.setWindowTitle(f"Channel List - {client.server_name}")
         self.channel_window.show()

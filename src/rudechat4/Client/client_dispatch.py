@@ -175,10 +175,6 @@ class DispatchMixin:
                         case "321": pass
                         case "322":
                             await self.prtcl_322(tokens)
-                            try:
-                                await self.gui.channel_window.update_channel_info(tokens.params[1], tokens.params[2], tokens.params[3])
-                            except Exception as e:
-                                logging.error(f"Error updating channel_window.update_channel_info: {e}")
                         case "323":  await self.prtcl_323()
                         case "331" | "332" | "333" | "TOPIC": self.bprtcl_topic(tokens)
                         case "353": self.prtcl_353(tokens)
