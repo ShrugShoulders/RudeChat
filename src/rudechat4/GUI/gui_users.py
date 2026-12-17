@@ -40,7 +40,10 @@ class UserListMixin:
             return
 
     def update_channel_label(self):
-        channel_num = len(self.irc_client.joined_channels)
+        if getattr(self, "channel_list_place", "side") == "tree":  # The tree lists every server's
+            channel_num = sum(len(client.joined_channels) for client in self.clients.values())
+        else:
+            channel_num = len(self.irc_client.joined_channels)
         label_text = f"Channels ({channel_num})"
         self.channel_selector_label.setText(label_text)
 

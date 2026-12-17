@@ -121,7 +121,7 @@ class RudeConfigGui(QScrollArea):
 
             'side_pane' : ['User and Channel Lists On the', 'choice'],
             'top_list' : ['List On Top', 'choice'],
-            'channel_list' : ['Channel List (Tabs Above or Below the Chat)', 'choice'],
+            'channel_list' : ['Channel List (Tabs, or a Tree of All Servers)', 'choice'],
             'show_topic' : ['Show the Topic Bar', 'bool'],
             'show_nick_label' : ['Show the Nickname and Channel Label', 'bool'],
             'show_menu_bar' : ['Show the Menu Bar (Windows and Linux)', 'bool'],

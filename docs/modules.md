@@ -45,6 +45,7 @@ Small Qt widget subclasses used by `RudeGui`.
 
 | Module | Class | Docstrings |
 | --- | --- | --- |
+| `rude_server_tree.py` | The tree of every server and its channels, mirroring the hidden list and drop-down. |
 | `rude_channel_list_widget.py` | `RudeChannelListWidget` | 3 / 5 |
 | `rude_user_list_widget.py` | `RudeUserListWidget`, used by the main window and the pop-outs | 3 / 9 |
 | `rude_input_filters.py` | `TabEventFilter`, `ArrowKeyEventFilter` and `COMMAND_LIST`, shared by the main window and the pop-outs | 2 / 7 |

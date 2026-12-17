@@ -14,6 +14,7 @@ try:
         QApplication, QComboBox, QGridLayout, QLabel, QMainWindow, QVBoxLayout, QWidget,
     )
     from rudechat4.Components.rude_channel_list_widget import RudeChannelListWidget
+    from rudechat4.Components.rude_server_tree import RudeServerTree
     from rudechat4.Components.rude_splitter import RudeSplitter
     from rudechat4.Components.rude_user_list_widget import RudeUserListWidget
     from rudechat4.GUI.gui_layout import LayoutMixin
@@ -133,6 +134,9 @@ class Presets(unittest.TestCase):
         gui.channel_selector_list.addItems(["#a", "#b"])
         gui.channels_layout.addWidget(gui.channel_selector_list)
         gui.channel_list_place = "side"
+        gui.server_tree = RudeServerTree(None)
+        gui.server_tree.gui = gui
+        gui.channels_layout.addWidget(gui.server_tree)
         gui.side_splitter.addWidget(gui.chat)
         gui.side_splitter.addWidget(gui.side_pane)
         gui.outer_splitter = RudeSplitter(Qt.Orientation.Horizontal, pixels=120)
@@ -273,6 +277,18 @@ class Presets(unittest.TestCase):
             self.app.processEvents()
         self.assertFalse(bar.isVisible())
         self.assertEqual(tabs.height(), short)
+
+    def test_the_tree_stands_in_for_the_list_and_the_drop_down(self):
+        gui = self.window()
+        for place in ("tree", "above", "tree", "side"):
+            with self.subTest(place=place):
+                gui.channel_list_place = place
+                self.apply(gui, "right", "users")
+                tree = place == "tree"
+                self.assertEqual(gui.server_tree.isVisible(), tree)
+                self.assertEqual(gui.server_tree.timer.isActive(), tree)
+                self.assertEqual(gui.server_selector_box.isVisible(), not tree)
+                self.assertEqual(gui.channel_selector_list.isVisible(), not tree)
 
 
 if __name__ == "__main__":

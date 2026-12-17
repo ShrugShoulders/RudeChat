@@ -7,7 +7,7 @@ The user's own are files in the ``layouts`` folder of the config folder.
 from rudechat4.Util.preset_files import PresetStore
 
 CHOICES = {"side_pane": ("right", "left", "split", "hidden"), "top_list": ("users", "channels"),
-           "channel_list": ("side", "above", "below")}
+           "channel_list": ("side", "above", "below", "tree")}
 SWITCHES = ("show_topic", "show_nick_label", "show_menu_bar")
 
 
@@ -23,6 +23,7 @@ LAYOUTS = {
     "Classic": _layout(),
     "Split": _layout(side_pane="split"),
     "Tabs": _layout(channel_list="above"),
+    "Tree": _layout(side_pane="split", channel_list="tree"),
     "Minimal": _layout(side_pane="hidden", channel_list="above", show_topic=False, show_nick_label=False),
 }
 

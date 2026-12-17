@@ -155,11 +155,15 @@ class ServersMixin:
         displayed = self.irc_client is client
         self.popped_out_channels.pop(key, None)
         self.channel_topics.pop(key, None)
-        self.server_colors.clear()  # Kept by position, which is about to change
         self.previous_server_index = None
         for index in range(self.server_selector_box.count()):
             if self.server_selector_box.itemText(index).split(" ")[0] == key:
+                # The colours are kept by position, so the rows after this one move up.
+                self.server_colors = {i - (i > index): colours for i, colours in self.server_colors.items() if i != index}
+                # Silenced: the change signal would redraw the view, even for a server that isn't on screen.
+                self.server_selector_box.blockSignals(True)
                 self.server_selector_box.removeItem(index)
+                self.server_selector_box.blockSignals(False)
                 break
         if not displayed:
             current = self.server_selector_box.currentText().split(" ")[0]

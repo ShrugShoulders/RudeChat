@@ -151,7 +151,7 @@ class NavigationMixin:
             if self.previous_server_index is not None:
                 if self.previous_server_index != selected_server_index:
                     # Check if the previous server color is not a mention or activity highlight before updating
-                    prev_bg = self.server_colors[self.previous_server_index].get('bg', '')
+                    prev_bg = self.server_colors.get(self.previous_server_index, {}).get('bg', '')
                     if prev_bg not in [self.irc_client.activity_note_color, self.irc_client.mention_note_color]:
                         self.server_colors[self.previous_server_index] = {'bg': self.list_bg, 'fg': self.list_server_fg}
 
@@ -313,6 +313,8 @@ class NavigationMixin:
 
             self.switch_channel(clicked_channel)
             self.text_field.setFocus()
+            # It has been seen, so its mark must not come back with the next look at this server
+            self.irc_client.highlighted_channels.get(self.irc_client.server_name, {}).pop(clicked_channel, None)
             if self.log_on:
                 logging.debug(f"Switching channels...")
 

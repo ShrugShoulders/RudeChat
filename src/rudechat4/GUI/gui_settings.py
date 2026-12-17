@@ -85,7 +85,7 @@ class GuiSettingsMixin:
 
         self.side_pane_place = choice('side_pane', ('right', 'left', 'split', 'hidden'))
         self.last_side_pane = choice('last_side_pane', ('right', 'left', 'split'))  # What the shortcut brings back
-        self.channel_list_place = choice('channel_list', ('side', 'above', 'below'))
+        self.channel_list_place = choice('channel_list', ('side', 'above', 'below', 'tree'))
         self.show_topic = flag('Layout', 'show_topic', True)
         self.show_nick_label = flag('Layout', 'show_nick_label', True)
         self.show_menu_bar = flag('Layout', 'show_menu_bar', True)

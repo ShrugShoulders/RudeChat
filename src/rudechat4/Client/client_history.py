@@ -160,10 +160,12 @@ class HistoryMixin:
                         existing_messages.pop(host, None)
 
                 # A DCC chat (a tab named =nick) can't be reopened, so its lines are not kept in the history file.
-                for server_chats in existing_messages.values():
-                    if isinstance(server_chats, dict):
-                        for name in [name for name in server_chats if name.startswith("=")]:
-                            del server_chats[name]
+                # Filtered into new dictionaries: the inner ones are shared with the history in memory.
+                existing_messages = {
+                    server: {name: lines for name, lines in chats.items() if not name.startswith("=")}
+                    if isinstance(chats, dict) else chats
+                    for server, chats in existing_messages.items()
+                }
 
                 # Write to a temp file, then swap it in, so a failed or cancelled save leaves the old file intact
                 touch_private(temp_path)  # The history holds private messages. Only the owner may read the file.

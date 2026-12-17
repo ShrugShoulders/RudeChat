@@ -187,7 +187,7 @@ Values are checked when the file is read (`checked_color` and `checked_font_size
 
 The choices and switches are on the Appearance tab; the sizes are written when you drag a divider in the main window, and no tab shows them. Delete the section to go back to the defaults.
 
-The Layout drop-down on the Appearance tab (`Classic`, `Split`, `Tabs`, `Minimal`, in [`Util/layouts.py`](../src/rudechat4/Util/layouts.py)) fills in the layout choices and checkboxes; like themes, nothing changes until Save, and `Save as...` keeps your own as a file in `~/.config/rudechat/layouts/` that can be shared. Divider positions are not part of a layout.
+The Layout drop-down on the Appearance tab (`Classic`, `Split`, `Tabs`, `Tree`, `Minimal`, in [`Util/layouts.py`](../src/rudechat4/Util/layouts.py)) fills in the layout choices and checkboxes; like themes, nothing changes until Save, and `Save as...` keeps your own as a file in `~/.config/rudechat/layouts/` that can be shared. Divider positions are not part of a layout.
 
 | Key | Type | Default | What it does |
 | --- | --- | --- | --- |
@@ -196,7 +196,7 @@ The Layout drop-down on the Appearance tab (`Classic`, `Split`, `Tabs`, `Minimal
 | `show_topic` | bool | `true` | The topic bar, here and in pop-outs. |
 | `show_nick_label` | bool | `true` | The `Nickname \| #Channel` label beside the entry box. |
 | `show_menu_bar` | bool | `true` | The menu bar, on Windows and Linux (the macOS one is at the top of the screen and stays). Kept while `open_gui_config` has no shortcut, so the settings can still be opened. |
-| `channel_list` | choice | `side` | `side`: the channel list sits with the user list. `above` or `below`: it is a row of tabs above or below the chat, with the same highlights and right-click menu; when they don't all fit, a scroll bar appears under the row, and the wheel scrolls it too. With tabs, the user list has the whole side pane, `split` is the same as `right`, and the tabs stay when the lists are hidden. |
+| `channel_list` | choice | `side` | `side`: the channel list sits with the user list. `above` or `below`: it is a row of tabs above or below the chat, with the same highlights and right-click menu; when they don't all fit, a scroll bar appears under the row, and the wheel scrolls it too. With tabs, the user list has the whole side pane, `split` is the same as `right`, and the tabs stay when the lists are hidden. `tree`: every server with its channels under it, in place of both the channel list and the server drop-down; click a server to show it, or its arrow to fold its channels away. |
 | `top_list` | choice | `users` | Which list is above the other: `users` or `channels`. |
 | `side_width` | int | unset | Width of the side pane in pixels. Unset, it is 16 characters of the list font. |
 | `left_width` | int | unset | Width of the left pane when the lists are split. |

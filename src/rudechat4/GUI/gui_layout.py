@@ -13,6 +13,7 @@ from rudechat4.Components.rude_format_bar import RudeFormatBar
 from rudechat4.Components.rude_input_filters import ArrowKeyEventFilter, TabEventFilter
 from rudechat4.Components.rude_message_entry import RudeMessageEntry
 from rudechat4.Components.rude_server_selector import RudeServerSelector
+from rudechat4.Components.rude_server_tree import RudeServerTree
 from rudechat4.Components.rude_splitter import RudeSplitter
 from rudechat4.Components.rude_text_browser import RudeTextBrowser
 from rudechat4.Components.rude_topic_label import RudeTopicLabel
@@ -124,6 +125,8 @@ class LayoutMixin:
         self.channel_selector_list.setAutoFillBackground(True)
 
         channels_layout.addWidget(self.channel_selector_list)
+        self.server_tree = RudeServerTree(self)  # Stands in for the list and the server drop-down when chosen
+        channels_layout.addWidget(self.server_tree)
 
         self.lists_splitter = RudeSplitter(Qt.Orientation.Vertical, share=self.users_percent / 100)
         self.lists_splitter.addWidget(users_pane)
@@ -160,7 +163,8 @@ class LayoutMixin:
 
     def apply_layout(self):
         """Arrange the window, and the pop-outs, as the layout settings say. Pane sizes are kept."""
-        tabs = self.channel_list_place != 'side'
+        tabs = self.channel_list_place in ('above', 'below')
+        tree = self.channel_list_place == 'tree'
         split = self.side_pane_place == 'split' and not tabs  # With tabs there is nothing to put on the left
         side = 0 if self.side_pane_place == 'left' else 1
         if self.side_splitter.indexOf(self.side_pane) != side:
@@ -175,7 +179,7 @@ class LayoutMixin:
             below = self.channel_list_place == 'below'
             self.chat_layout.insertWidget(self.chat_layout.indexOf(self.chat_box) + below, self.channel_selector_list)
         elif self.channels_layout.indexOf(self.channel_selector_list) < 0:
-            self.channels_layout.addWidget(self.channel_selector_list)
+            self.channels_layout.insertWidget(1, self.channel_selector_list)
 
         if split:
             self.left_layout.addWidget(channels, 1)  # Takes it out of wherever it was
@@ -189,6 +193,11 @@ class LayoutMixin:
             self.side_layout.addWidget(self.server_selector_box)
             self.lists_splitter.share = self.top_share(self.users_percent / 100)
         channels.setVisible(not tabs)  # With tabs the users have the whole height
+        self.channel_selector_list.setVisible(not tree)
+        self.server_selector_box.setVisible(not tree)
+        self.server_tree.set_active(tree)
+        if getattr(self, "irc_client", None) is not None and hasattr(self, "update_channel_label"):
+            self.update_channel_label()
 
         self.left_pane.setVisible(split)
         self.side_pane.setVisible(self.side_pane_place != 'hidden')

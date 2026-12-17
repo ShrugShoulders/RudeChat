@@ -745,7 +745,7 @@ class CommandsMixin:
         message = rude_ircutil.text_after(args, 2)
         if not await self.send_user_message(f'NOTICE {target} :{message}'):
             return
-        self.show_text(f"Sent NOTICE to {target}: {message}\n")
+        self.show_text(f"Sent NOTICE to {target}: {self.visible_text(target, message)}\n")
 
     async def cmd_query(self, args, timestamp):
         modes_to_strip = ''.join(self.mode_values)
