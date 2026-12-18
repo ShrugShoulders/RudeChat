@@ -270,7 +270,7 @@ The old `writer` is closed by `close_connection` before each new connection.
 
 | Path | What it does |
 | --- | --- |
-| Close button, `minimize_to_tray` on (the default) | `Window.closeEvent` ignores the close and calls `send_to_tray`, which hides the window, or minimises it when there is no tray. Nothing is saved or stopped. |
+| Close button, `minimize_to_tray` on (off by default) | `Window.closeEvent` ignores the close and calls `send_to_tray`, which hides the window, or minimises it when there is no tray. Nothing is saved or stopped. |
 | Tray menu Quit | `quit_from_tray` restores the window and runs `tray_quit`, which calls `client_shutdown("Client Quit")`. |
 | `/quit [message]` | Calls `client_shutdown(message)`. The message defaults to `RudeChat4`. A `/quit` typed in a pop-out takes the same path. |
 | `client_shutdown` | Sets `shutting_down` (a second call is ignored) and `minimize_to_tray = False`, then schedules `run_shutdown` with `QTimer.singleShot(0, ...)`, so it runs from the Qt event loop and not inside the asyncio loop. `run_shutdown` shows the goodbye window, then steps the asyncio loop by hand, without the 100 ms wait, until `shutdown_clients` ends (at most 12 s). `shutdown_clients` removes the bang channels for every client, sets `loop_running = False` and `disconnect_requested`, then at the same time: saves every client's history, and for each client sends one `QUIT` (1 s limit), cancels its tasks and closes its socket (2 s limit). `destroy_client` then closes the main window. |

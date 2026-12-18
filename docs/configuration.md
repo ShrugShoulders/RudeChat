@@ -216,7 +216,7 @@ The Layout drop-down on the Appearance tab (`Classic`, `Split`, `Tabs`, `Tree`, 
 | --- | --- | --- | --- | --- |
 | `main_nickname_color` | colour | `#39ff14` | Colour of your own nickname when nickname colouring is on. It always wins over a saved colour for your nick, and a change applies to new lines as soon as you apply the settings. Lines already in the history keep the colour they were written with. | `read_config`
 | `generate_nickname_colors` | bool | `True` | `True`: give each new nickname a random colour. `False`: every nickname uses `window_fg`. See [text-formatting.md](text-formatting.md#nickname-colouring). | `read_config`
-| `minimize_to_tray` | bool | `True` | Close button hides the window to the tray instead of quitting. With no tray available it minimises the window instead. Cmd+Q, Dock Quit and logging off still quit. | `read_config`, used in `send_to_tray``__main__.py` |
+| `minimize_to_tray` | bool | `False` | Close button hides the window to the tray instead of quitting. With no tray available it minimises the window instead. Cmd+Q, Dock Quit and logging off still quit. | `read_config`, used in `send_to_tray``__main__.py` |
 | `turn_logging_on` | bool | `False` | GUI debug logging. Stored as `RudeGui.log_on`. Also lets DEBUG lines into `RudeChat4.log`. | `read_config`, used in `the_force_click` |
 | `tab_complete_terminator` | string | `:` | Text added after a nickname that you tab-complete at the start of a line. | `read_config`, used in `init_layout` |
 | `scrollbar_bg` | colour | `#2a2e32` | Scrollbar background and handle. | `read_config`, used in `set_gui_theme``GUI/list_window.py` |

@@ -128,7 +128,7 @@ class Converting(Base):
         data = self.raw()
         self.assertEqual(data["servers"], {"Libera": {"server_name": "Libera", "port": 6697, "sasl_password": "s3cret%#"}})
         self.assertEqual(data["app"]["Chat"]["chat_font_size"], 12)
-        self.assertEqual(data["app"]["Utility"]["minimize_to_tray"], True)
+        self.assertEqual(data["app"]["Utility"]["minimize_to_tray"], False)
         self.assertEqual((data["nickname_colours"], data["nickname_colours_backup"]),
                          ({"anna": "#111111"}, {"anna": "#222222"}))
         self.assertEqual(sorted(os.listdir(self.path("old_config"))),

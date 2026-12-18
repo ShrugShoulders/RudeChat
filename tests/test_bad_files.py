@@ -122,21 +122,21 @@ class GuiConfigFile(Folder):
         return gui
 
     def test_good_values_are_read(self):
-        gui = self.read("[Entry]\nspellcheck = no\n[Utility]\nminimize_to_tray = false\n")
+        gui = self.read("[Entry]\nspellcheck = no\n[Utility]\nminimize_to_tray = true\n")
         self.assertFalse(gui.spellcheck_enabled)
-        self.assertFalse(gui.minimize_to_tray)
+        self.assertTrue(gui.minimize_to_tray)
 
     def test_a_missing_file_gives_the_defaults(self):
         gui = self.read()
         self.assertTrue(gui.spellcheck_enabled)
-        self.assertTrue(gui.minimize_to_tray)
+        self.assertFalse(gui.minimize_to_tray)
 
     def test_a_bad_yes_no_value_gives_that_default_only(self):
-        gui = self.read("[Entry]\nspellcheck = maybe\n[Utility]\nminimize_to_tray = false\ngenerate_nickname_colors = 7\nturn_logging_on = perhaps\n")
+        gui = self.read("[Entry]\nspellcheck = maybe\n[Utility]\nminimize_to_tray = true\ngenerate_nickname_colors = 7\nturn_logging_on = perhaps\n")
         self.assertTrue(gui.spellcheck_enabled)
         self.assertTrue(gui.generate_nickname_colors)
         self.assertFalse(gui.log_on)
-        self.assertFalse(gui.minimize_to_tray)  # A good neighbour is still read.
+        self.assertTrue(gui.minimize_to_tray)  # A good neighbour is still read.
 
     def test_a_file_that_does_not_parse_gives_the_defaults(self):
         for raw in (b"no json", b"[1, 2]", b'{"app": {"Entry": 5}}', b"\xff\xfe\x00"):

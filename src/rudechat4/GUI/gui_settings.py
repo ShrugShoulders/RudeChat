@@ -66,7 +66,7 @@ class GuiSettingsMixin:
         self.list_user_away_fg = color('Lists', 'list_user_away_fg', '#4c6c3b')
         self.main_nickname_color = color('Utility', 'main_nickname_color', '#39ff14')
         self.generate_nickname_colors = flag('Utility', 'generate_nickname_colors', True)
-        self.minimize_to_tray = flag('Utility', 'minimize_to_tray', True)
+        self.minimize_to_tray = flag('Utility', 'minimize_to_tray', False)
         self.log_on = flag('Utility', 'turn_logging_on', False)
         if self.log_on:
             enable_debug_logging()
