@@ -80,7 +80,7 @@ class DmNames(test_commands.CommandTest):
         async def prepare_direct_message(sender, target, message, timestamp, mode_symbol, znc_privmsg, when=None):
             seen.append((sender, target))
 
-        async def notify_user_if_mentioned(*args):
+        async def notify_user_if_mentioned(*args, **kwargs):
             pass
 
         client.prepare_direct_message = prepare_direct_message

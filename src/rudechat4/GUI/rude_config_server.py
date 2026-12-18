@@ -34,7 +34,7 @@ class RudeConfigServer(RudeConfigGui):
         ('Display', ['use_time_stamp', 'show_hostmask', 'show_join_part_quit_nick', 'display_user_modes',
                      'use_irc_colors', 'green_text', 'replace_pronouns', 'pronoun_channels', 'use_emojis',
                      'emoji_smileys', 'emoji_outgoing', 'emoji_incoming']),
-        ('Notifications', ['use_beep_noise', 'custom_sounds', 'mention_note_color', 'activity_note_color']),
+        ('Notifications', ['use_beep_noise', 'notify_private_messages', 'custom_sounds', 'mention_note_color', 'activity_note_color']),
         ('Behaviour', ['auto_whois', 'send_ctcp_response', 'use_auto_away', 'auto_away_minutes', 'send_burst', 'send_interval_ms']),
         ('Logging', ['use_logging', 'log_on']),
     ]
@@ -97,6 +97,7 @@ class RudeConfigServer(RudeConfigGui):
             'show_hostmask': ['Show Hostmasks?', 'bool'],
             'show_join_part_quit_nick': ['Show Join/Part/Quit Messages?', 'bool'],
             'use_beep_noise': ['Use Beep Noises?', 'bool'],
+            'notify_private_messages': ['Notify on Private Messages?', 'bool'],
             'auto_whois': ['Auto WHOIS Users?', 'bool'],
             'custom_sounds': ['Custom Sounds', 'bool'],
             'mention_note_color': ['Mention Channel Highlight', 'color'],

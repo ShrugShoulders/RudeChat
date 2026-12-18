@@ -66,7 +66,7 @@ The code doesn't offer a sound-picker. It plays a fixed file.
 
 1. The notification sound is `Resources/Sounds/Notification4.wav` (a 24-bit mono WAV, 48 kHz). `mac_trigger_sound` and `linux_trigger_sound` in `Client/client_alerts.py` build the path from that name. To change the sound, replace that file and keep the name and the WAV format, or edit the two functions.
 2. Turn on `custom_sounds` for the server. With it off, macOS plays the system `Ping.aiff` and Linux writes a terminal bell.
-3. `use_beep_noise` must be on as well. `trigger_beep_notification` only runs for a mention when it is.
+3. `use_beep_noise` must be on as well. `trigger_beep_notification` only runs for a mention, or a private message with `notify_private_messages` on, when it is.
 4. Playback uses `afplay` on macOS and `paplay` on Linux. Both are checked with `shutil.which` first. The Windows path (`win_trigger_sound`) ignores `custom_sounds` and plays a `winsound.Beep` tone. A custom file has no effect there.
 5. `/sounds` opens the folder in your file manager.
 

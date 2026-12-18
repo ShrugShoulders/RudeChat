@@ -50,9 +50,12 @@ class MessagesMixin:
                 return True
         return False
 
-    async def notify_user_if_mentioned(self, message, target, sender, timestamp, is_action=False):
+    async def notify_user_if_mentioned(self, message, target, sender, timestamp, is_action=False, private=False):
         # Same test the highlighting uses, so a channel never lights up without a /mentions entry.
         if not self.is_it_a_mention(message):
+            # A private message is for you whether or not it says your nick, so it still gets a sound and a popup.
+            if private and self.notify_private_messages and not self.is_own_nick(sender):
+                await self.notify_user_of_private_message(sender, message, is_action)
             return
 
         said = f'* {sender}' if is_action else f'<{sender}>'

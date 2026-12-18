@@ -117,7 +117,7 @@ class EchoedLines(unittest.TestCase):
         async def handle_channel_message(*args, **kwargs):
             seen.append(args[1])
 
-        async def notify(*args):
+        async def notify(*args, **kwargs):
             pass
 
         client.handle_channel_message = handle_channel_message

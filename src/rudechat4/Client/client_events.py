@@ -888,14 +888,15 @@ class EventsMixin:
                 await self.handle_ctcp(tokens)
                 return
 
-            if self.is_direct_message(target):
+            private = self.is_direct_message(target)
+            if private:
                 sender = self.dm_name(sender)  # An open tab keeps its own capitalisation of the nick.
                 target = await self.get_direct_message_target(sender, target)
                 await self.prepare_direct_message(sender, target, gmessage, timestamp, mode_symbol, znc_privmsg, when=when)
             else:
                 await self.handle_channel_message(sender, target, gmessage, timestamp, mode_symbol, znc_privmsg, when=when)
 
-            await self.notify_user_if_mentioned(gmessage, target, sender, timestamp)
+            await self.notify_user_if_mentioned(gmessage, target, sender, timestamp, private=private)
 
     def prtcl_QUIT(self, tokens):
         """Handle client connection termination"""

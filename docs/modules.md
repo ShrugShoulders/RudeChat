@@ -17,7 +17,7 @@ Paths are relative to `src/rudechat4`. "Docstrings" shows how many classes and f
 | `GUI/gui_settings.py` | Reading the app settings and applying changes to the running window. | |
 | `GUI/gui_shutdown.py` | Leaving the servers and closing down. | |
 | `GUI/gui_theme.py` | Colours and fonts for the main window and the windows it opens. | |
-| `GUI/gui_tray.py` | The system tray icon and desktop notifications. | |
+| `GUI/gui_tray.py` | The system tray icon, `trigger_desktop_notification` and `open_conversation`. | |
 | `GUI/gui_users.py` | The user list, the labels around it and who is away. | |
 | `GUI/gui_windows.py` | The other windows: pop-outs, DCC, settings, colours, channel list and user info. | |
 | `rude_client.py` | `RudeChatClient`, one IRC connection, put together from the mixins in `Client/client_*.py`. See [architecture.md](architecture.md#the-irc-client). | 52 / 209 |
@@ -72,6 +72,7 @@ Dialogs and secondary windows.
 | `rude_config_server.py` | `RudeConfigServer`, the server editor. Extends `RudeConfigGui`. | 0 / 4 |
 | `settings_window.py` | `SettingsWindow`, the tabbed window that holds all the settings | - |
 | `rude_first_run.py` | `FirstRun`, first-launch detection and the setup window | 0 / 10 |
+| `desktop_notify.py` | `DesktopNotifier`: desktop notifications over D-Bus on Linux (transient, replacing, self-closing, clickable), with the tray balloon as the fallback | 1 / 6 |
 | `window_theme.py` | `apply_window_theme`: the configured colours and font for the DCC and settings windows | 0 / 0 |
 | `dcc_window.py` | `DccWindow`, the table of every transfer and chat on every server, with Accept, Decline and Cancel | 0 / 1 |
 | `rude_colours.py` | `RudeColours`, the nickname colour list on the settings window | 0 / 12 |

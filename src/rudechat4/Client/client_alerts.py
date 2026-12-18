@@ -36,8 +36,6 @@ class AlertsMixin:
             logging.error(f'Error in remove_help_info: {e}')
 
     async def notify_user_of_mention(self, server, channel, sender, message):
-        notification_msg = f"<{sender}> {message}"
-
         # Highlight the mentioned channel in the channel_selector_list if it's not selected
         if (channel != self.current_channel) or (sender != self.current_channel):
             self.highlight_channel(channel)
@@ -47,7 +45,16 @@ class AlertsMixin:
 
         # Play the beep sound/notification
         if self.use_beep_noise == True:
-            await self.trigger_beep_notification(sender=sender, channel_name=channel, message_content=notification_msg)
+            await self.trigger_beep_notification(sender=sender, channel_name=channel, message_content=message)
+
+    async def notify_user_of_private_message(self, sender, message, is_action=False):
+        """The sound and the desktop notification for a private message that doesn't mention you.
+
+        The tab is highlighted the usual way when the message is shown, and nothing goes in /mentions.
+        """
+        if self.use_beep_noise == True:
+            text = f"* {sender} {message}" if is_action else message
+            await self.trigger_beep_notification(sender=sender, channel_name=sender, message_content=text)
 
     def highlight_channel(self, channel):
         try:
@@ -135,7 +142,7 @@ class AlertsMixin:
                 self.ping_threads.append(thread)
 
             # Trigger desktop notification
-            self.gui.trigger_desktop_notification(sender, channel_name, message_content)
+            self.gui.trigger_desktop_notification(sender, channel_name, message_content, server=self.server_name)
         except Exception as e:
             logging.error(f"Error triggering desktop notification: {e}")
 

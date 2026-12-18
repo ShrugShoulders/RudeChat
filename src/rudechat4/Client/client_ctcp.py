@@ -160,7 +160,8 @@ class CtcpMixin:
         # Same routing as a normal message: drop a status prefix such as the @ in @#channel, and
         # file a message sent to you under the sender's name, since that is the tab for the chat.
         target = rude_ircutil.strip_statusmsg(target, self.statusmsg, self.chantypes)
-        if self.is_direct_message(target):
+        private = self.is_direct_message(target)
+        if private:
             sender = self.dm_name(sender)
             await self.ensure_dm_tab(sender)
             target = sender
@@ -213,8 +214,8 @@ class CtcpMixin:
         except Exception as e:
             logging.error(f"Exception in handle_action_ctcp: {e}")
 
-        if mentioned:
-            await self.notify_user_if_mentioned(ctcp_content, target, sender, timestamp, is_action=True)
+        if mentioned or (private and not self.is_own_nick(sender)):
+            await self.notify_user_if_mentioned(ctcp_content, target, sender, timestamp, is_action=True, private=private)
 
     async def send_ctcp_request(self, target_nick, ctcp_command):
         """Sends a CTCP request to a target."""

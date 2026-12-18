@@ -69,6 +69,7 @@ class SettingsMixin:
         ('show_full_hostmask', 'show_hostmask', 'bool', _MISSING),
         ('show_join_part_quit_nick', 'show_join_part_quit_nick', 'bool', _MISSING),
         ('use_beep_noise', 'use_beep_noise', 'bool', _MISSING),
+        ('notify_private_messages', 'notify_private_messages', 'bool', True),
         ('auto_whois', 'auto_whois', 'bool', _MISSING),
         ('custom_sounds', 'custom_sounds', 'bool', _MISSING),
         ('use_logging', 'use_logging', 'bool', _MISSING),

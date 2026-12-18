@@ -164,7 +164,7 @@ class LogTime(unittest.TestCase):
         client.note_hostmask = lambda *args: None
         client.replace_emojis = client.replace_incoming_emojis = lambda text: text
         client.green_texter = lambda text: text
-        client.notify_user_if_mentioned = lambda *args: asyncio.sleep(0)
+        client.notify_user_if_mentioned = lambda *args, **kwargs: asyncio.sleep(0)
         client.is_it_a_mention = lambda text: False
         client.highlight_channel_if_not_current = lambda *args: None
         client.display_message = lambda *args, **kwargs: None

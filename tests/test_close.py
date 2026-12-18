@@ -101,8 +101,8 @@ class SendToTray(unittest.TestCase):
     def gui(self, available, minimize=True):
         calls = []
         master = SimpleNamespace(hide=lambda: calls.append("hide"), showMinimized=lambda: calls.append("minimize"))
-        tray = SimpleNamespace(showMessage=lambda *a: calls.append("message"))
-        return SimpleNamespace(minimize_to_tray=minimize, master=master, tray_icon=tray, iconed=False,
+        notifier = SimpleNamespace(notify=lambda *a, **k: calls.append("message"))
+        return SimpleNamespace(minimize_to_tray=minimize, master=master, notifier=notifier, iconed=False,
                                tray_available=lambda: available), calls
 
     def test_with_a_tray_the_window_is_hidden(self):

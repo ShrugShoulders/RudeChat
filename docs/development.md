@@ -121,6 +121,7 @@ Run it after a change that touches the area. Each item names the code that handl
 - [ ] A message over about 420 characters splits into chunks. (`handle_user_input`)
 - [ ] Switching channels loads the saved history in order. (`load_channel_messages`)
 - [ ] A line that contains your nickname marks the channel as mentioned, and plays a beep if `use_beep_noise` is on. `/mentions` lists it, and `/mentions clear` empties it.
+- [ ] With the window minimised or hidden, a mention and a private message (one that doesn't say your nickname) each show a desktop notification. It disappears by itself after a few seconds and is not left in the notification list. Further messages from the same person or channel replace it. Clicking it shows the window on that server and channel. Check on GNOME (Ubuntu), KDE and on a desktop with no tray icon. With `notify_private_messages` off a private message makes no sound or notification.
 - [ ] URLs in chat are clickable and open in the browser.
 - [ ] `/part #channel` removes the channel.
 - [ ] `/query nick` opens a DM, and `/cq nick` closes it.

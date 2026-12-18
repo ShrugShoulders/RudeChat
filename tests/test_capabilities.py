@@ -55,6 +55,8 @@ def make_client(**settings):
     client.ctcp_pings = {}
     client.ctcp_reply_times = []
     client.use_logging = False
+    client.notify_private_messages = False   # The tests that look for this alert turn it on
+    client.use_beep_noise = False
     client.user_modes = {}
     client.who_user_data = {}
     client.user_hostmasks = {}

@@ -1,4 +1,5 @@
 """The system tray icon and desktop notifications. Mixed into ``RudeGui``."""
+import html
 import logging
 import os
 
@@ -6,12 +7,18 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QAction, QIcon, QPixmap
 from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
+from rudechat4.GUI.desktop_notify import DesktopNotifier
 from rudechat4.Util.background import spawn
 from rudechat4.Util.rude_formatter import notification_text
 from rudechat4.global_variables import G_SOURCE_DIR
 
 
 TRAY_SIZES = (16, 22, 24, 32, 48, 64, 128)
+
+
+def same_nick(first, second):
+    """True when two names are the same nickname, ignoring case."""
+    return str(first).casefold() == str(second).casefold()
 
 
 def tray_icon_image():
@@ -58,6 +65,35 @@ class TrayMixin:
         self.tray_icon.setContextMenu(tray_menu)
         self.tray_icon.show()
 
+        # Notifications go to the desktop's own service where there is one, and to the tray balloon where not.
+        self.balloon_key = None
+        self.notifier = DesktopNotifier(on_click=self.open_conversation, fallback=self.show_balloon)
+        self.tray_icon.messageClicked.connect(self.balloon_clicked)
+
+    def show_balloon(self, key, title, body):
+        """The tray balloon, for a desktop with no notification service or one that refused the call."""
+        self.balloon_key = key
+        self.tray_icon.showMessage(title, body, QSystemTrayIcon.MessageIcon.Information, 3000)
+
+    def balloon_clicked(self):
+        self.open_conversation(self.balloon_key)
+
+    def open_conversation(self, key):
+        """Bring the window back and show the conversation a notification was about. ``key`` is ``(server, channel)``."""
+        self.restore_from_tray()
+        server, channel = key if key else ("", "")
+        if not server:
+            return
+        box = self.server_selector_box
+        for index in range(box.count()):
+            # An entry is the name, or "name - 23ms" once it has a ping.
+            if box.itemText(index).split(' ', 1)[0] == server:
+                if box.currentIndex() != index:
+                    box.setCurrentIndex(index)   # on_server_change swaps in that server's client
+                break
+        if channel:
+            self.force_click(channel)
+
     def quit_from_tray(self):
         self.restore_from_tray()
         spawn(self.irc_client.tray_quit(), loop=self.irc_client.loop)
@@ -81,11 +117,16 @@ class TrayMixin:
             # Hiding the window here would leave nothing on screen to bring it back with.
             self.master.showMinimized()
         else:
-            self.tray_icon.showMessage("RudeChat", "Minimized to tray. Right-Click to show", QSystemTrayIcon.MessageIcon.Information, 3000)
+            self.notifier.notify(("", ""), "RudeChat", "Minimized to tray. Click here, or right-click the tray icon, to show", timeout_ms=3000)
             self.master.hide()  # Hide the window
             self.iconed = True
 
-    def trigger_desktop_notification(self, sender, usrchan, message):
+    def trigger_desktop_notification(self, sender, usrchan, message, server=None):
+        """Tell the user about a mention, a private message or a contact coming online, when the window isn't in front.
+
+        ``usrchan`` is the channel, or the other person's nick in a private chat. ``server`` names the server tab, so a
+        click on the notification can open the conversation.
+        """
         try:
             if message is None:
                 return
@@ -94,12 +135,18 @@ class TrayMixin:
             if QApplication.activeWindow() is not None:
                 return  # App is in focus; skip notification
 
-            # Check is a sender is given to determine message type.
-            # Some desktops draw markup in a notification, so the text is made plain first.
-            usrchan, message = notification_text(usrchan), notification_text(message)
-            if sender is not None:
-                self.tray_icon.showMessage("RudeChat", f"{usrchan}/{notification_text(sender)}: {message}", QSystemTrayIcon.MessageIcon.Information, 3000)
+            # Some desktops draw markup in a notification body, so that text is made plain and escaped first.
+            # A title is plain text already, so it only loses the codes.
+            def title_text(text):
+                return html.unescape(notification_text(text))
+
+            if sender is None:
+                title, body = "RudeChat", f"{notification_text(usrchan)}: {notification_text(message)}"
+            elif same_nick(sender, usrchan):
+                title, body = title_text(sender), notification_text(message)   # A private chat
             else:
-                self.tray_icon.showMessage("RudeChat", f"{usrchan}: {message}", QSystemTrayIcon.MessageIcon.Information, 3000)
+                title, body = title_text(usrchan), f"{notification_text(sender)}: {notification_text(message)}"
+            self.notifier.notify((server or "", usrchan or ""), title, body)
         except Exception as e:
             logging.error(f"Exception triggering notification: {e}")
+
