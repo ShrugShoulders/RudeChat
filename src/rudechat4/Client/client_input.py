@@ -283,7 +283,13 @@ class InputMixin:
             case "logs" | "fortunes" | "macros" | "swhois" | "sounds": self.show_file_folder(primary_command)
             case "mock": await self.cmd_mock(args)
             case None: await self.handle_user_input(user_input, timestamp)
-            case _: return True
+            case _:
+                # Not one of ours. A word like cs or ns may be an alias the server knows, so it is sent as typed.
+                if primary_command.isascii() and primary_command.isalnum() and len(primary_command) <= 32:
+                    await self.send_message(rude_ircutil.text_after(args, 0))
+                else:
+                    self.show_text(f"Unknown command: /{primary_command}\n", store=False)
+                return True
         return True
 
     async def _away_user_helper(self, channel):

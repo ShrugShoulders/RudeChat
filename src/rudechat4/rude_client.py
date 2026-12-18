@@ -93,6 +93,7 @@ class RudeChatClient(
         self.who_user_data = {}
         self.solicited = {}  # reply group -> time until which its replies are shown in the chat
         self.channel_keys = {}  # folded channel name -> key, so a rejoin after a kick or reconnect can use it
+        self.switch_on_join = set()  # folded names of channels to show once the server lets us in. See join_and_who
         self.pending_join_keys = {}  # folded channel name -> key sent with a JOIN the server has not answered yet
         self.user_hostmasks = {}  # nickname -> (username, host), from names, JOIN, messages and NICK
         self.highlighted_channels = {}

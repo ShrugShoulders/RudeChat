@@ -41,6 +41,7 @@ def make_client(**settings):
     client.channel_messages = {}
     client.channel_keys = {}
     client.pending_join_keys = {}
+    client.switch_on_join = set()
     client.shown = []
     client.show_text = lambda text, store=True: client.shown.append(text)
     client.update_gui_channel_list = lambda: None

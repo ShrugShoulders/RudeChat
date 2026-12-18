@@ -78,7 +78,7 @@ class SendingMixin:
         return any(channel.startswith(prefix) for prefix in self.chantypes)
 
     # Commands whose arguments are a password, and the nicknames of services that are sent one.
-    _SECRET_COMMANDS = frozenset({'PASS', 'OPER', 'NS', 'NICKSERV', 'CS', 'CHANSERV', 'IDENTIFY'})
+    _SECRET_COMMANDS = frozenset({'PASS', 'OPER', 'NS', 'NICKSERV', 'CS', 'CHANSERV', 'IDENTIFY', 'AUTH', 'LOGIN', 'REGISTER'})
 
     _SERVICE_NICKS = frozenset({'nickserv', 'chanserv', 'authserv', 'userserv', 'saslserv', 'hostserv', 'memoserv',
                                 'botserv', 'operserv', 'groupserv', 'ns', 'cs', 'q', 'x'})  # q is QuakeNet's bot and x is Undernet's. Both take AUTH or LOGIN with a password.

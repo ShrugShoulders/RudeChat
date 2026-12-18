@@ -76,6 +76,8 @@ class ShutdownMixin:
             client.remove_bang_channels()
             client.loop_running = False
             client.disconnect_requested = True  # A QUIT ends the socket. That must not start a reconnect.
+            if client.writer is not None:
+                client.announce_own_quit(message)  # Before the history is saved just below
 
         async def quit_one(client):
             if client.writer is not None:

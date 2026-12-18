@@ -197,7 +197,7 @@ class EventsMixin:
             elif self.auto_join_invite:
                 message = f"{inviter} has invited you to join {channel}, Joining {channel}..."
                 self.show_text(f"{message}\n")
-                await self.join_and_who(channel)
+                await self.join_and_who(channel, switch=False)
             else:
                 message = f"{inviter} has invited you to join {channel}"
                 self.show_text(f"{message}\n")
@@ -280,6 +280,36 @@ class EventsMixin:
                 self.monitored.pop(self.casefold(nick), None)
         self.show_text(f"The server's watch list is full ({tokens.params[1]}). Not watching: {refused}\n")
 
+    def post_channel_event(self, channel, message):
+        """Put an event line in the channel's history, and in the chat view or pop-out if it is showing the channel."""
+        self.channel_messages.setdefault(self.server, {}).setdefault(channel, []).append(message)
+        popped_out = self.gui.popped_out_channels.get(self.server_name, [])
+        if channel in popped_out:
+            self.pipe_mode_to_pop_out(message, channel)
+        elif channel == self.current_channel and self.gui.irc_client == self:
+            self.show_text(message, store=False)
+
+    def announce_own_join(self, channel, user_mask, colored_sender):
+        """Show and log our own join. Unlike other people's, it is not hidden by ``show_join_part_quit_nick``.
+
+        The line goes into the channel's history, so it is there whenever the channel is opened, and into the
+        chat view or pop-out when that is showing the channel now.
+        """
+        who = user_mask if self.show_full_hostmask else colored_sender
+        self.post_channel_event(channel, f"\x0312(→)\x0F {who} has joined channel {channel}\n")
+        self.log_event(self.server_name, channel, f"{self.nickname} has joined channel {channel}")
+
+    def announce_own_quit(self, reason):
+        """Show and log our own quit in every channel we are in, however ``show_join_part_quit_nick`` is set."""
+        reason = reason or "No reason"
+        prefixes = tuple(self.chantypes)
+        for channel in list(self.joined_channels):
+            if not channel.startswith(prefixes):
+                continue
+            who = self.nickname if self.show_full_hostmask else self.ansi_color_nickname(self.nickname)
+            self.post_channel_event(channel, f"\x0304(←)\x0F {who} has quit: {reason}\n")
+            self.log_event(self.server_name, channel, f"{self.nickname} has quit: {reason}")
+
     def prtcl_JOIN(self, tokens):
         """Handle joining a channel"""
         try:
@@ -309,8 +339,10 @@ class EventsMixin:
             if user_info == self.nickname:
                 self.adopt_channel_spelling(channel)
                 self.confirm_join_key(channel)
+                self.announce_own_join(channel, user_mask, colored_sender)
                 if self.znc_connection:
                     self.join_znc_channel(tokens)
+                self.switch_to_joined(channel)
                 return
 
             if self.show_full_hostmask == True:
@@ -645,12 +677,11 @@ class EventsMixin:
             target = tokens.params[0]
             message = tokens.params[1]
             data = f"NOTICE {sender} {target}: {message}\n"
-            sdata = f"\nNOTICE {sender} {target}: {message}\n"
             ssender = str(sender).lower()
             smessage = str(message).lower()
 
             if ssender.startswith("nickserv") and "invalid password" in smessage:
-                self.show_text(f"{sdata}", store=False)
+                self.show_text(data, store=False)
                 self.add_server_message(data)
                 if self.log_on:
                     logging.info("Invalid password detected in NOTICE message.")
@@ -662,7 +693,7 @@ class EventsMixin:
             if message.startswith("\x01"):
                 # A reply to one of our CTCP requests. Its control characters are not for display.
                 text = self.handle_ctcp_reply(tokens.hostmask.nickname if tokens.hostmask else sender, message)
-                self.show_text(f"\n{text}", store=False)
+                self.show_text(text, store=False)
                 self.add_server_message(text)
                 return False
 
@@ -675,7 +706,7 @@ class EventsMixin:
             if channel in self.gui.popped_out_channels.get(self.server_name, []):
                 self.pipe_mode_to_pop_out(data, channel)
             else:
-                self.show_text(f"{sdata}", store=False)
+                self.show_text(data, store=False)
             self.add_server_message(data)
 
             return False  # Return False to indicate no special case was detected
@@ -718,18 +749,21 @@ class EventsMixin:
             if channel not in self.channel_messages[self.server]:
                 self.channel_messages[self.server][channel] = []
 
-            if self.show_join_part_quit_nick:
+            ours = self.casefold(user_info) == self.casefold(self.nickname)  # Our own part is shown and logged whatever the setting
+            if self.show_join_part_quit_nick or ours:
                 self.channel_messages[self.server][channel].append(part_message)
 
             # Display the message in the text_widget only if the channel matches the current channel
             if channel == self.current_channel and self.gui.irc_client == self and self.server_name in self.gui.popped_out_channels and channel not in self.gui.popped_out_channels[self.server_name]:
-                if self.show_join_part_quit_nick:
+                if self.show_join_part_quit_nick or ours:
                     self.show_text(part_message, store=False)
             if self.server_name in self.gui.popped_out_channels and channel in self.gui.popped_out_channels[self.server_name]:
-                if self.show_join_part_quit_nick:
+                if self.show_join_part_quit_nick or ours:
                     self.pipe_mode_to_pop_out(part_message, channel)
 
-            if self.casefold(user_info) == self.casefold(self.nickname):
+            if ours:
+                self.log_event(self.server_name, channel,
+                               f"{self.nickname} has parted from channel {channel}" + (f": {reason}" if reason else ""))
                 # We left. Nobody in the channel is tracked any more.
                 self.forget_channel_users(channel)
                 folded = self.casefold(channel)
@@ -1213,6 +1247,7 @@ class EventsMixin:
 
             # A key the server refused is no use on the next try, and a refused join confirms nothing.
             self.pending_join_keys.pop(self.casefold(channel), None)
+            self.switch_on_join.discard(self.casefold(channel))
             if tokens.command == "475":
                 self.channel_keys.pop(self.casefold(channel), None)
 

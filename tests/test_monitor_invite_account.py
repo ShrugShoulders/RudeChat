@@ -211,7 +211,7 @@ class InviteNotify(unittest.TestCase):
         async def parser(text):
             joined.append(text)
 
-        async def join_and_who(channel, key=None):
+        async def join_and_who(channel, key=None, switch=True):
             joined.append(f"/join {channel}")
 
         client.join_and_who = join_and_who

@@ -656,6 +656,32 @@ class NickConflict(CommandTest):
 
 
 @unittest.skipIf(RudeChatClient is None, "GUI dependencies are missing")
+class UnknownCommands(CommandTest):
+    def test_an_unknown_command_is_sent_to_the_server_as_typed(self):
+        client = self.client()
+        self.run_command(client, "/cs help")
+        self.run_command(client, "/NS  info   bob")
+        self.assertEqual(client.sent, ["cs help", "NS  info   bob"])
+
+    def test_a_known_command_is_not_sent_raw(self):
+        client = self.client()
+        self.run_command(client, "/time")
+        self.assertEqual(client.sent, ["TIME"])
+
+    def test_something_that_is_not_a_word_is_not_sent(self):
+        client = self.client()
+        self.run_command(client, "/usr/bin/env x")
+        self.run_command(client, "/" + "a" * 40)
+        self.assertEqual(client.sent, [])
+        self.assertEqual(len(client.shown), 2)
+        self.assertTrue(client.shown[0].startswith("Unknown command: /usr/bin/env"))
+
+    def test_a_password_in_a_raw_command_stays_out_of_the_debug_log(self):
+        for line in ("NS IDENTIFY hunter2", "cs identify #a hunter2", "AUTH bob hunter2", "LOGIN bob hunter2"):
+            self.assertNotIn("hunter2", RudeChatClient.hide_secrets(line))
+
+
+@unittest.skipIf(RudeChatClient is None, "GUI dependencies are missing")
 class WelcomeNick(CommandTest):
     def welcome(self, configured, line):
         client = self.client()

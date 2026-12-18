@@ -251,6 +251,17 @@ class HistoryMixin:
         except Exception as e:
             logging.error(f"Error logging message: {e}")
 
+    def log_event(self, server, channel, text):
+        """Write an event, such as our own join, to the channel's log as ``[time] --> text``."""
+        if not self.use_logging:
+            return
+        timestamp = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        try:
+            filename = log_file_path(os.path.join(G_CONFIG_DIR, 'Logs'), server, channel)
+            write_log_line(filename, f'[{timestamp}] --> {text}\n')
+        except Exception as e:
+            logging.error(f"Error logging event: {e}")
+
     async def append_to_channel_history(self, channel, message, mode_symbol, is_action=False):
         timestamp = datetime.now().strftime('[%H:%M:%S] ')
         colored_sender = self.ansi_color_nickname(self.nickname)

@@ -28,18 +28,18 @@ class CtcpReply(unittest.TestCase):
         client = self.client()
         self.reply(client, "\x01VERSION RudeChat 4\x01")
         self.assertFalse(any("\x01" in text for text in client.shown + client.server_lines))
-        self.assertEqual(client.shown, ["\nCTCP VERSION reply from bob: RudeChat 4\n"])
+        self.assertEqual(client.shown, ["CTCP VERSION reply from bob: RudeChat 4\n"])
         self.assertEqual(client.server_lines, ["CTCP VERSION reply from bob: RudeChat 4\n"])
 
     def test_a_reply_with_no_text_is_still_readable(self):
         client = self.client()
         self.reply(client, "\x01CLIENTINFO\x01")
-        self.assertEqual(client.shown, ["\nCTCP CLIENTINFO reply from bob\n"])
+        self.assertEqual(client.shown, ["CTCP CLIENTINFO reply from bob\n"])
 
     def test_a_reply_without_the_closing_character_is_handled(self):
         client = self.client()
         self.reply(client, "\x01TIME noon")
-        self.assertEqual(client.shown, ["\nCTCP TIME reply from bob: noon\n"])
+        self.assertEqual(client.shown, ["CTCP TIME reply from bob: noon\n"])
 
     def test_the_command_is_shown_in_capitals(self):
         client = self.client()
@@ -50,6 +50,12 @@ class CtcpReply(unittest.TestCase):
         client = self.client()
         self.reply(client, "hello")
         self.assertIn("NOTICE bob!u@h rude: hello", client.shown[0])
+
+    def test_notices_follow_each_other_with_no_blank_line_between(self):
+        client = self.client()
+        self.reply(client, "one")
+        self.reply(client, "two")
+        self.assertEqual(client.shown, ["NOTICE bob!u@h rude: one\n", "NOTICE bob!u@h rude: two\n"])
 
     def test_an_ignored_sender_shows_nothing(self):
         client = self.client()
@@ -69,7 +75,7 @@ class CtcpReply(unittest.TestCase):
         self.ping(client, "bob", at=1000.0)
         with mock.patch("time.time", return_value=1000.25):
             self.reply(client, "\x01PING 1000.000\x01")
-        self.assertEqual(client.shown, ["\nPing reply from bob: 250ms\n"])
+        self.assertEqual(client.shown, ["Ping reply from bob: 250ms\n"])
         self.assertEqual(client.ctcp_pings, {})
 
     def test_the_nick_is_matched_in_any_case(self):
@@ -83,13 +89,13 @@ class CtcpReply(unittest.TestCase):
         client = self.client()
         self.ping(client, "bob")
         self.reply(client, "\x01PING 999\x01")
-        self.assertEqual(client.shown, ["\nCTCP PING reply from bob: 999\n"])
+        self.assertEqual(client.shown, ["CTCP PING reply from bob: 999\n"])
         self.assertIn("bob", client.ctcp_pings)
 
     def test_an_unasked_ping_reply_is_shown_as_text(self):
         client = self.client()
         self.reply(client, "\x01PING 5\x01")
-        self.assertEqual(client.shown, ["\nCTCP PING reply from bob: 5\n"])
+        self.assertEqual(client.shown, ["CTCP PING reply from bob: 5\n"])
 
     def test_the_server_pong_after_a_user_ping_shows_its_own_time(self):
         client = self.client()

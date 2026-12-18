@@ -176,6 +176,7 @@ class ConnectionMixin:
         self.user_modes.clear()
         self.names_pending.clear()
         self.pending_join_keys.clear()
+        self.switch_on_join.clear()
         self.mode_to_symbol.clear()
         self.whois_data.clear()
         if getattr(self.gui, "channel_list_client", None) is self:
@@ -325,6 +326,7 @@ class ConnectionMixin:
                             await client.send_message("QUIT")
                         except Exception as e:
                             logging.error(f"Error sending QUIT for {client.server_name}: {e}")
+                        client.announce_own_quit(None)
                         client.is_connected = False
                         await client.shutdown_connection()
                         self.gui.update_server_ping(normalized_server_name, ping_time=None)

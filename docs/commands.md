@@ -8,7 +8,7 @@ Anything that doesn't start with `/` is sent as a message to the current channel
 
 | Command | Purpose |
 | --- | --- |
-| `/join <channel> [key]` | Join a channel and request its user list. The key is remembered for a rejoin after a kick, and forgotten if the server refuses it (`475`). |
+| `/join <channel> [key]` | Join a channel and request its user list. When the server lets you in, the channel is shown, unless you have moved to another server by then. A join that an invite triggers, or a start-up auto-join, doesn't take the view. The key is remembered for a rejoin after a kick, and forgotten if the server refuses it (`475`). |
 | `/part <channel> [reason]` | Leave a channel. The name can be in any capitals. When you are not connected, the channel is only closed here and nothing is sent. Its topic, mentions and WHO mark are dropped, and the chat history stays. |
 | `/detach <channel>` | Detach from a channel |
 | `/list` | Send `LIST` and open the channel list window |
@@ -79,6 +79,7 @@ Anything that doesn't start with `/` is sent as a message to the current channel
 | `/saslkey [new <file>]` | Show the line that registers your SASL ECDSA key with services (`/msg NickServ SET PUBKEY ...`), or make a new key file. See [configuration.md](configuration.md#ecdsa-nist256p-challenge). |
 | `/oper <name> <password>` | Log in as an IRC operator. The password is not shown, is hidden in the debug log, and the line is kept out of the up-arrow history. |
 | `/quote <IRC command>` | Send a raw IRC line, for example `/quote MODE #chan +m` |
+| `/<anything else>` | A word RudeChat doesn't know, such as `/cs help` or `/ns info`, is sent to the server as typed. Networks with services aliases answer it, and others reply `Unknown command`. Something that isn't a plain word, such as `/usr/bin`, is not sent, and RudeChat says so. |
 
 ## Fun and utilities
 

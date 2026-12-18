@@ -16,10 +16,16 @@ from rudechat4.global_variables import G_CONFIG_DIR
 class ChannelMixin:
     """Joining and leaving channels, DM tabs, and the lists shown beside the chat."""
 
-    async def join_and_who(self, channel, key=None):
+    async def join_and_who(self, channel, key=None, switch=True):
         """What /join does: join, then ask who is there. Callers that already hold a channel name use this
-        and not ``command_parser("/join ...")``, which would split the name on any whitespace inside it."""
+        and not ``command_parser("/join ...")``, which would split the name on any whitespace inside it.
+
+        With ``switch`` the channel is shown once the server confirms the join, if that server is still on screen.
+        An invite that joins by itself passes False, so it doesn't take the view from what you are reading.
+        """
         if await self.join_channel(channel, key):
+            if switch:
+                self.switch_on_join.add(self.casefold(channel))
             await self.send_who(channel)
             if channel not in self.cap_who_for_chan:
                 self.cap_who_for_chan.append(channel)
@@ -124,6 +130,15 @@ class ChannelMixin:
             self.gui.rename_pop_out(self.server_name, typed, channel)
         self.update_gui_channel_list()
         return True
+
+    def switch_to_joined(self, channel):
+        """Our own JOIN arrived for a channel we asked to join. Show it, unless the user has moved to another server."""
+        folded = self.casefold(channel)
+        if folded not in self.switch_on_join:
+            return
+        self.switch_on_join.discard(folded)
+        if self.is_displayed() and channel in self.joined_channels:
+            self.gui.force_click(channel)
 
     def confirm_join_key(self, channel):
         """Our own JOIN arrived, so the key sent with it was right. Keep it for a rejoin."""

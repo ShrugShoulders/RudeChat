@@ -188,6 +188,7 @@ class CommandsMixin:
                 "/caps [name] - Shows which IRCv3 capabilities the server offers and which are enabled, or the state of one, for example /caps echo-message",
                 "/saslkey [new <file>] - Shows the public key for SASL ECDSA-NIST256P-CHALLENGE, or makes a new key file",
                 "/quote <IRC command> - Sends raw IRC message to the server",
+                "/<anything else> - A command RudeChat doesn't have is sent to the server as typed, so /cs help and /ns info work on networks that have those aliases",
                 "/CTCP <nickname> <command> - Sends a CTCP request",
                 "/mode [channel] [+|-]<flags> [parameters...] - Sets modes, for example /mode #channel +o nickname or /mode +ov nick1 nick2. /mode [channel] alone shows the current modes",
                 "_________",

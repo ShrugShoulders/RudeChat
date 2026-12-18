@@ -32,6 +32,7 @@ class ChannelKeys(unittest.TestCase):
         client.chan_limit = 0
         client.channel_keys = {}
         client.pending_join_keys = {}
+        client.switch_on_join = set()
         client.update_gui_channel_list = lambda: None
         return client
 
