@@ -174,6 +174,17 @@ We suggest the [Hack](https://github.com/source-foundry/Hack) font.
 
 See [docs/README.md](docs/README.md) for architecture, commands, file locations and development notes. The project's task list is in [ROADMAP.md](ROADMAP.md).
 
+## Troubleshooting
+
+### "Illegal instruction (core dumped)" when starting
+
+A compiled library used a CPU instruction your processor doesn't have. This happens on CPUs without AVX2 and BMI2 (before Intel Haswell, 2013, or some low-power chips) and on virtual machines that hide the host's CPU features. Python code can't cause it, so there's no Python error. Debian/Ubuntu `.deb` files before this was fixed bundled a Python built for Haswell or newer, so they crashed at start-up on older CPUs. Use a `.deb` from a release newer than 4.2.0-7, or run from source.
+
+1. Check the CPU: `lscpu | grep -o -w -E "sse4_2|avx|avx2"`. If `avx2` is missing, that is the likely cause.
+2. In a virtual machine, set the CPU type to "host" (or "host-passthrough") so the guest sees the real CPU.
+3. If you run from source, install an older PyQt6 into the same environment, for example `python -m pip install "PyQt6==6.6.*" "PyQt6-Qt6==6.6.*"`, and try older versions until one runs.
+4. Run `rudechat` from a terminal and include what it prints in your bug report. RudeChat turns on Python's fault handler, so the output shows which line was running when it crashed. Also include `lscpu | grep "Model name"` and how you installed it (the `.deb`, or pip).
+
 ## Help and bugs
 
 - Chat with us on irc.libera.chat in `#rudechat`.

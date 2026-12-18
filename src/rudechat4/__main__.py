@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
+import faulthandler
 import platform
 import sys
+
+# Before the Qt imports, so a crash inside a compiled library (such as "Illegal instruction" on an older CPU)
+# prints the Python line that was running, not just "core dumped". Windowed builds may have no stderr.
+if sys.stderr is not None:
+    faulthandler.enable()
 
 from PyQt6.QtCore import QTimer, Qt
 from PyQt6.QtGui import QIcon
