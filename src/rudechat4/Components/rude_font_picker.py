@@ -1,74 +1,73 @@
 #!/usr/bin/env python3
-"""A drop-down of the fonts on this computer, for the font settings."""
-from PyQt6.QtCore import QSize, Qt
-from PyQt6.QtGui import QFontDatabase
-from PyQt6.QtWidgets import QComboBox, QStyledItemDelegate
+"""A button that shows a font setting and changes it in Qt's font dialog."""
+from PyQt6.QtCore import pyqtSignal
+from PyQt6.QtGui import QFont
+from PyQt6.QtWidgets import QDialog, QFontDialog, QLineEdit, QPushButton
 
-from rudechat4.Util.fonts import usable_family
+from rudechat4.Util.config_values import FONT_SIZE_RANGE
+from rudechat4.Util.fonts import css_family, plain_family, usable_family
 
 
-class FontNameDelegate(QStyledItemDelegate):
-    """Draws each name in its own font, loading only the fonts of the rows on screen.
+class RudeFontPicker(QPushButton):
+    """The family, and the size when the dialog is accepted. Styles such as bold are not settings.
 
-    A font set on the items themselves is loaded for every item as soon as the box is put in a window, which
-    held the whole client up for seconds on computers with many fonts. So the font is chosen at paint time,
-    and the size of a row is worked out in the usual font.
+    The size is the field beside it: ``current_size`` says what it holds, and ``sizeChosen`` says what the
+    dialog chose.
+
+    A list of the installed fonts is made only when the dialog is opened. A drop-down had to make one each time
+    the settings were shown, which was slow on computers with many fonts.
     """
 
-    def initStyleOption(self, option, index):
-        super().initStyleOption(option, index)
-        name = index.data(Qt.ItemDataRole.DisplayRole)
-        # A symbol or other-script font with no Latin letters keeps the usual one, so its name can be read.
-        # So does a bitmap font, such as macOS's "GB18030 Bitmap", which Qt warns it can't measure.
-        if name and "bitmap" not in name.casefold() \
-                and QFontDatabase.WritingSystem.Latin in QFontDatabase.writingSystems(name):
-            option.font.setFamilies([name])
+    familyChanged = pyqtSignal(str)
+    sizeChosen = pyqtSignal(int)
 
-    def paint(self, painter, option, index):
-        if self.is_separator(index):
-            painter.save()
-            painter.setPen(option.palette.mid().color())
-            middle = option.rect.center().y()
-            painter.drawLine(option.rect.left(), middle, option.rect.right(), middle)
-            painter.restore()
-            return
-        super().paint(painter, option, index)
-
-    def sizeHint(self, option, index):
-        if self.is_separator(index):
-            return QSize(0, 7)
-        metrics = option.fontMetrics
-        width = metrics.horizontalAdvance(index.data(Qt.ItemDataRole.DisplayRole) or "")
-        return QSize(width * 5 // 4 + 16, metrics.height() + 6)  # Room for a wider font than the usual one
-
-    @staticmethod
-    def is_separator(index):
-        return index.data(Qt.ItemDataRole.AccessibleDescriptionRole) == "separator"
-
-
-class RudeFontPicker(QComboBox):
-    """Every installed font: the monospace ones, which keep chat art and columns lined up, then the rest."""
-
-    def __init__(self, parent, choices, current):
-        """``choices`` is ``(monospace, others)`` from ``font_choices``. A saved font that isn't usable here shows
-        as the font drawn in its place."""
+    def __init__(self, parent, current, current_size=lambda: None):
+        """A saved font that isn't usable here shows as the font drawn in its place."""
         super().__init__(parent)
-        monospace, others = choices
-        self.addItems(monospace)
-        if others:
-            self.insertSeparator(self.count())
-            self.addItems(others)
-        shown = usable_family(current)
-        if shown not in (*monospace, *others):
-            self.insertItem(0, shown)
-        self.setCurrentText(shown)
-        self.setItemDelegate(FontNameDelegate(self))
-        self.setMaxVisibleItems(20)
-        self.setStyleSheet("QComboBox { combobox-popup: 0; }")  # A scrolling list, not one as tall as the screen
-        self.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-        self.setMinimumContentsLength(12)
-        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setAutoDefault(False)  # Enter in a field must not open the dialog
+        self.family = ""
+        self.current_size = current_size
+        self.setCurrentText(usable_family(current))
+        self.clicked.connect(lambda _=False: self.choose())
 
-    def wheelEvent(self, event):
-        """Scrolling the settings page past this field must not change the font."""
-        event.ignore()
+    def currentText(self):
+        return self.family
+
+    def setCurrentText(self, family):
+        if family != self.family:
+            self.family = family
+            self.setText(family.replace("&", "&&"))  # A lone & would mark a keyboard shortcut
+            self.familyChanged.emit(family)
+
+    def size_now(self):
+        """The size field's value, or 12 while it holds something that isn't a size."""
+        low, high = FONT_SIZE_RANGE
+        text = str(self.current_size() or "").strip()
+        return int(text) if text.isdigit() and low <= int(text) <= high else 12
+
+    def dialog(self):
+        """The dialog, on the current font. It is Qt's own, so it looks and behaves the same on every system."""
+        dialog = QFontDialog(self)
+        dialog.setOption(QFontDialog.FontDialogOption.DontUseNativeDialog)
+        dialog.setWindowTitle("Choose a Font")
+        sample = dialog.findChild(QLineEdit)
+
+        def show_sample(font):
+            # The window's style sheet sets a font on every field, which would win over the dialog's own
+            if sample is not None:
+                sample.setStyleSheet(f"font-family: {css_family(plain_family(font.family()))};")
+
+        dialog.currentFontChanged.connect(show_sample)
+        dialog.setCurrentFont(QFont(self.family, self.size_now()))
+        show_sample(QFont(self.family))
+        return dialog
+
+    def choose(self):
+        dialog = self.dialog()
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            chosen = dialog.selectedFont()
+            self.setCurrentText(plain_family(chosen.family()))
+            low, high = FONT_SIZE_RANGE
+            if chosen.pointSize() > 0:
+                self.sizeChosen.emit(max(low, min(high, chosen.pointSize())))
+        dialog.deleteLater()

@@ -16,7 +16,7 @@ from rudechat4.GUI.channel_expand import ChannelExp
 from rudechat4.Util import config_store
 from rudechat4.Util import shortcuts
 from rudechat4.Util.config_values import FONT_SIZE_RANGE
-from rudechat4.Util.fonts import font_choices, font_problem
+from rudechat4.Util.fonts import font_problem
 from rudechat4.Util.layouts import CHOICES as LAYOUT_CHOICES
 from rudechat4.Util.rude_logger import configure_logging
 
@@ -173,13 +173,17 @@ class RudeConfigGui(QScrollArea):
                 widget.deleteLater()
         self.entries = {}
         self.labels = {}
-        self._font_choices = None
 
-    def font_choices(self):
-        """The installed fonts, gathered once for all the pickers of one build."""
-        if self._font_choices is None:
-            self._font_choices = font_choices()
-        return self._font_choices
+    def font_picker(self, parent, section, option, value):
+        """The button for a ``*_font_family`` option. It also sets the ``*_font_size`` field beside it."""
+        size_option = option.replace('_family', '_size')
+
+        def size_field():
+            return self.entries.get((section, size_option))
+
+        picker = RudeFontPicker(parent, value, lambda: size_field().text() if size_field() else None)
+        picker.sizeChosen.connect(lambda size: size_field().setText(str(size)) if size_field() else None)
+        return picker
 
     def prepare_config(self):
         """Hook for subclasses to adjust ``self.config`` after a file is read."""
@@ -251,7 +255,7 @@ class RudeConfigGui(QScrollArea):
                         entry.setCurrentText(value)
 
                     case 'font':
-                        entry = RudeFontPicker(section_frame, self.font_choices(), value)
+                        entry = self.font_picker(section_frame, section, option, value)
 
                     case 'shortcut':
                         entry = QKeySequenceEdit(section_frame)
@@ -294,6 +298,8 @@ class RudeConfigGui(QScrollArea):
             signal = entry.toggled
         elif isinstance(entry, QComboBox):
             signal = entry.currentTextChanged
+        elif isinstance(entry, RudeFontPicker):
+            signal = entry.familyChanged
         elif isinstance(entry, QKeySequenceEdit):
             signal = entry.keySequenceChanged
         elif isinstance(entry, RudeColorOption):
@@ -310,7 +316,7 @@ class RudeConfigGui(QScrollArea):
         for (section, option), entry in self.entries.items():
             if isinstance(entry, QCheckBox):
                 value = str(entry.isChecked())
-            elif isinstance(entry, QComboBox):
+            elif isinstance(entry, (QComboBox, RudeFontPicker)):  # Before QPushButton, which a font picker is
                 value = entry.currentText()
             elif isinstance(entry, QKeySequenceEdit):
                 value = entry.keySequence().toString(QKeySequence.SequenceFormat.PortableText)

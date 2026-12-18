@@ -82,44 +82,50 @@ class Monospace(unittest.TestCase):
                 mock.patch.object(fonts.QFontDatabase, "isFixedPitch", lambda name: name == "Twin [b]"):
             self.assertIsNone(fonts.font_problem("Twin"))
 
-    def test_the_picker_offers_every_font_monospace_first(self):
+    def test_the_picker_shows_the_font_in_use(self):
         from rudechat4.Components.rude_font_picker import RudeFontPicker
-        picker = RudeFontPicker(None, (["Hack", "Menlo"], ["Fancy Sans"]), "Gone Font")
-        self.assertEqual(picker.currentText(), "Hack")  # A saved font that isn't here shows what is drawn instead
-        enabled = [picker.itemText(i) for i in range(picker.count())
-                   if picker.itemText(i) and picker.model().item(i).isEnabled()]
-        self.assertEqual(enabled, ["Hack", "Menlo", "Fancy Sans"])
-        self.assertEqual(RudeFontPicker(None, (["Hack"], ["Fancy Sans"]), "Hack").findText("Hack"), 0)
+        self.assertEqual(RudeFontPicker(None, "Gone Font").currentText(), "Hack")  # What is drawn instead
 
-    def test_each_name_is_drawn_in_its_own_font_when_that_can_be_read(self):
-        from rudechat4.Components import rude_font_picker
-        systems = lambda name: [] if name == "Symbols" else [rude_font_picker.QFontDatabase.WritingSystem.Latin]
-        picker = rude_font_picker.RudeFontPicker(None, (["Menlo"], ["Symbols", "GB18030 Bitmap"]), "Menlo")
-        delegate = picker.itemDelegate()
-        self.assertIsInstance(delegate, rude_font_picker.FontNameDelegate)
-
-        def family(name):
-            option = QStyleOptionViewItem()
-            delegate.initStyleOption(option, picker.model().index(picker.findText(name), 0))
-            return option.font.family()
-
-        with mock.patch.object(rude_font_picker.QFontDatabase, "writingSystems", systems):
-            self.assertEqual(family("Menlo"), "Menlo")
-            for name in ("Symbols", "GB18030 Bitmap"):
-                self.assertNotEqual(family(name), name)
-
-    def test_no_font_is_put_on_an_item(self):
-        """A font on an item is loaded with the settings window, which froze the client for seconds."""
+    def test_a_new_family_is_reported_once(self):
         from rudechat4.Components.rude_font_picker import RudeFontPicker
-        picker = RudeFontPicker(None, (["Hack", "Menlo"], ["Fancy Sans"]), "Hack")
-        for index in range(picker.count()):
-            self.assertIsNone(picker.itemData(index, Qt.ItemDataRole.FontRole))
+        picker, heard = RudeFontPicker(None, "Hack"), []
+        picker.familyChanged.connect(heard.append)
+        for family in ("A & B", "A & B"):
+            picker.setCurrentText(family)
+        self.assertEqual((picker.currentText(), picker.text(), heard), ("A & B", "A && B", ["A & B"]))
 
-    def test_every_installed_font_is_listed_once(self):
-        with mock.patch.object(fonts, "installed_families", lambda: ["Twin [a]", "Twin [b]", "Hack"]), \
-                mock.patch.object(fonts.QFontDatabase, "isFixedPitch", lambda name: name != "Twin [a]"), \
-                mock.patch.object(fonts.QFontDatabase, "isPrivateFamily", lambda name: False):
-            self.assertEqual(fonts.font_choices(), (["Hack", "Twin"], []))
+    def test_the_dialog_changes_the_family_only_when_accepted(self):
+        from rudechat4.Components import rude_font_picker as module
+        picker = module.RudeFontPicker(None, "Hack")
+        for accepted, wanted in ((False, "Hack"), (True, "Menlo")):
+            chosen = module.QDialog.DialogCode.Accepted if accepted else module.QDialog.DialogCode.Rejected
+            with mock.patch.object(module.QFontDialog, "exec", lambda dialog: chosen), \
+                    mock.patch.object(module.QFontDialog, "selectedFont", lambda dialog: QFont("Menlo [maker]", 30)):
+                picker.choose()
+            self.assertEqual(picker.currentText(), wanted)
+
+    def test_accepting_the_dialog_also_gives_its_size(self):
+        from rudechat4.Components import rude_font_picker as module
+        field, heard = ["14"], []
+        picker = module.RudeFontPicker(None, "Hack", lambda: field[0])
+        picker.sizeChosen.connect(heard.append)
+        self.assertEqual(picker.dialog().currentFont().pointSize(), 14)  # The dialog starts at the size in use
+        field[0] = ""
+        self.assertEqual(picker.dialog().currentFont().pointSize(), 12)
+        for size in (18, 2, 500):
+            with mock.patch.object(module.QFontDialog, "exec", lambda dialog: module.QDialog.DialogCode.Accepted), \
+                    mock.patch.object(module.QFontDialog, "selectedFont", lambda dialog, size=size: QFont("Menlo", size)):
+                picker.choose()
+        self.assertEqual(heard, [18, 4, 96])
+        heard.clear()
+        with mock.patch.object(module.QFontDialog, "exec", lambda dialog: module.QDialog.DialogCode.Rejected):
+            picker.choose()
+        self.assertEqual(heard, [])
+
+    def test_the_dialog_sample_is_drawn_in_the_chosen_font(self):
+        from rudechat4.Components.rude_font_picker import QLineEdit, RudeFontPicker
+        dialog = RudeFontPicker(None, "Hack").dialog()
+        self.assertIn('"Hack"', dialog.findChild(QLineEdit).styleSheet())
 
     def test_a_missing_font_becomes_hack(self):
         self.assertIn("not installed", fonts.font_problem("No Such Font Anywhere"))

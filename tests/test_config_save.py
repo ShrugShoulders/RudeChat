@@ -108,8 +108,7 @@ class SaveConfig(unittest.TestCase):
         for family in ("No Such Font Anywhere", ""):
             with self.subTest(family=family):
                 picker = editor.entries[("Chat", "chat_font_family")]
-                picker.addItem(family)  # The picker offers no such font. This is the check behind it.
-                picker.setCurrentIndex(picker.count() - 1)
+                picker.setCurrentText(family)  # The dialog offers no such font. This is the check behind it.
                 editor.save_config()
                 self.assertEqual(self.contents(), before)
                 self.assertEqual(self.saved, [])

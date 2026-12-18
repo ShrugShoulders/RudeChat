@@ -66,19 +66,6 @@ def is_fixed(family):
         QFontDatabase.isFixedPitch(name) for name in installed_families() if plain_family(name).casefold() == wanted)
 
 
-def font_choices():
-    """The installed families as ``(monospace, others)``, each sorted by name and listed once."""
-    groups = {}
-    for name in installed_families():
-        if not QFontDatabase.isPrivateFamily(name):  # The system's own interface fonts
-            groups.setdefault(plain_family(name), []).append(name)
-    monospace, others = [], []
-    for family in sorted(groups, key=str.casefold):
-        fixed = any(QFontDatabase.isFixedPitch(name) for name in groups[family])
-        (monospace if fixed else others).append(family)
-    return monospace, others
-
-
 def load_bundled_fonts(directory=None):
     """Give the bundled font files to Qt. Returns the families they added, or an empty list when none loaded.
 
