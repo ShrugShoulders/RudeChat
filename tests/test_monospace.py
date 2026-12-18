@@ -11,7 +11,7 @@ try:
     from rudechat4.Util import config_store
     from PyQt6.QtCore import Qt
     from PyQt6.QtGui import QFont, QFontDatabase, QTextCharFormat
-    from PyQt6.QtWidgets import QApplication, QTextEdit
+    from PyQt6.QtWidgets import QApplication, QStyleOptionViewItem, QTextEdit
     from rudechat4.Util import fonts
     from rudechat4.Util.rude_formatter import RudeFormatter, restyle_font, set_monospace_family
     IMPORT_ERROR = None
@@ -94,12 +94,26 @@ class Monospace(unittest.TestCase):
     def test_each_name_is_drawn_in_its_own_font_when_that_can_be_read(self):
         from rudechat4.Components import rude_font_picker
         systems = lambda name: [] if name == "Symbols" else [rude_font_picker.QFontDatabase.WritingSystem.Latin]
+        picker = rude_font_picker.RudeFontPicker(None, (["Menlo"], ["Symbols", "GB18030 Bitmap"]), "Menlo")
+        delegate = picker.itemDelegate()
+        self.assertIsInstance(delegate, rude_font_picker.FontNameDelegate)
+
+        def family(name):
+            option = QStyleOptionViewItem()
+            delegate.initStyleOption(option, picker.model().index(picker.findText(name), 0))
+            return option.font.family()
+
         with mock.patch.object(rude_font_picker.QFontDatabase, "writingSystems", systems):
-            picker = rude_font_picker.RudeFontPicker(None, (["Hack"], ["Symbols", "GB18030 Bitmap"]), "Hack")
-        role = Qt.ItemDataRole.FontRole
-        self.assertEqual(picker.itemData(picker.findText("Hack"), role).family(), "Hack")
-        for name in ("Symbols", "GB18030 Bitmap"):
-            self.assertIsNone(picker.itemData(picker.findText(name), role), name)
+            self.assertEqual(family("Menlo"), "Menlo")
+            for name in ("Symbols", "GB18030 Bitmap"):
+                self.assertNotEqual(family(name), name)
+
+    def test_no_font_is_put_on_an_item(self):
+        """A font on an item is loaded with the settings window, which froze the client for seconds."""
+        from rudechat4.Components.rude_font_picker import RudeFontPicker
+        picker = RudeFontPicker(None, (["Hack", "Menlo"], ["Fancy Sans"]), "Hack")
+        for index in range(picker.count()):
+            self.assertIsNone(picker.itemData(index, Qt.ItemDataRole.FontRole))
 
     def test_every_installed_font_is_listed_once(self):
         with mock.patch.object(fonts, "installed_families", lambda: ["Twin [a]", "Twin [b]", "Hack"]), \
