@@ -10,6 +10,7 @@ reaches the window the next time ``RudeGui.apply_window_themes`` runs.
 The colours that ``RudeGui`` holds were checked when the file was read, so they are always valid. A ``gui`` that lacks one
 (a test double) gets the default from ``gui_config.ini``.
 """
+import os
 import types
 
 from PyQt6.QtGui import QColor, QPalette
@@ -17,6 +18,7 @@ from PyQt6.QtGui import QColor, QPalette
 from rudechat4.Util import config_store
 from rudechat4.Util.config_values import checked_color, checked_font_size
 from rudechat4.Util.fonts import css_family
+from rudechat4.global_variables import G_SOURCE_DIR
 
 # attribute on RudeGui -> its default in DefaultConfig/gui_config.ini
 DEFAULTS = {
@@ -74,6 +76,12 @@ def readable_on(background):
     return "#000000" if (0.299 * c.red() + 0.587 * c.green() + 0.114 * c.blue()) > 140 else "#ffffff"
 
 
+def check_mark(selection):
+    """Path of the tick image that reads on ``selection``: black on a light fill, white on a dark one (as a style sheet url)."""
+    name = "check_dark.png" if readable_on(selection) == "#000000" else "check_light.png"
+    return os.path.join(G_SOURCE_DIR, "Resources", "Icons", name).replace("\\", "/")
+
+
 def window_palette(gui):
     """A ``QPalette`` with the configured colours, for the controls a style sheet doesn't reach (check marks, arrows)."""
     v = theme_values(gui)
@@ -105,11 +113,23 @@ def window_stylesheet(gui):
     dim = mix(v["window_fg"], v["window_bg"], 0.55)
     field_dim = mix(v["entry_fg"], v["entry_bg"], 0.55)
     handle = mix(v["scrollbar_bg"], v["window_fg"], 0.4)
+    box = mix(v["window_bg"], v["window_fg"], 0.55)   # The outline of a check box: the style's own is nearly invisible on a dark window
+    tick = check_mark(selection)
     font = f"font-family: {css_family(v['window_font_family'])}; font-size: {v['window_font_size']}px;"
     return f"""
         QWidget {{ color: {v['window_fg']}; background-color: {v['window_bg']}; {font} }}
         QLabel, QCheckBox, QRadioButton, QGroupBox {{ background-color: transparent; }}
         QLabel:disabled, QCheckBox:disabled, QRadioButton:disabled {{ color: {dim}; }}
+        QCheckBox::indicator, QRadioButton::indicator {{
+            width: 14px; height: 14px; border: 1px solid {box}; background-color: {v['entry_bg']};
+        }}
+        QCheckBox::indicator {{ border-radius: 3px; }}
+        QRadioButton::indicator {{ border-radius: 8px; }}
+        QCheckBox::indicator:hover, QRadioButton::indicator:hover {{ border-color: {selection}; }}
+        QCheckBox::indicator:checked, QRadioButton::indicator:checked {{ background-color: {selection}; border-color: {selection}; }}
+        QCheckBox::indicator:checked {{ image: url("{tick}"); }}
+        QCheckBox::indicator:disabled, QRadioButton::indicator:disabled {{ border-color: {mix(box, v['window_bg'], 0.5)}; background-color: {v['window_bg']}; }}
+        QCheckBox::indicator:checked:disabled, QRadioButton::indicator:checked:disabled {{ background-color: {mix(selection, v['window_bg'], 0.55)}; }}
         QScrollArea {{ border: none; }}
         QGroupBox {{ border: 1px solid {border}; border-radius: 3px; margin-top: 8px; padding-top: 6px; }}
         QLineEdit, QPlainTextEdit, QTextEdit, QAbstractSpinBox, QComboBox {{

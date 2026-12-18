@@ -88,6 +88,33 @@ class Theme(unittest.TestCase):
         self.assertIn("Hack", sheet)
         self.assertIn("12px", sheet)
 
+    def test_an_unchecked_box_has_an_outline_that_shows_on_the_window(self):
+        # Some styles (Ubuntu's) draw an unchecked box in nearly the window colour, so the sheet draws it.
+        for colors in (DARK, LIGHT):
+            sheet = wt.window_stylesheet(self.gui(colors))
+            self.assertIn("QCheckBox::indicator", sheet)
+            self.assertIn("QRadioButton::indicator", sheet)
+            window = QWidget()
+            layout = QVBoxLayout(window)
+            box = QCheckBox("box")
+            layout.addWidget(box)
+            wt.apply_window_theme(window, self.gui(colors))
+            window.show()
+            self.app.processEvents()
+            self.addCleanup(window.close)
+            image = box.grab().toImage()
+            # The indicator is at the left edge. Its outline must differ from the window behind it.
+            outline = {image.pixelColor(x, image.height() // 2).name() for x in range(0, 6)}
+            self.assertGreater(len(outline), 1, f"the box can't be seen on {colors['window_bg']}")
+
+    def test_the_tick_image_exists_and_reads_on_the_selection_colour(self):
+        for selection, expected in (("#ffd27f", "check_dark.png"), ("#7a1f1f", "check_light.png")):
+            path = wt.check_mark(selection)
+            self.assertTrue(path.endswith(expected))
+            self.assertTrue(os.path.isfile(path), path)
+            self.assertNotIn("\\", path)
+            self.assertTrue(os.path.isfile(path.replace(".png", "@2x.png")))
+
     def test_a_missing_or_bad_colour_falls_back_to_the_default(self):
         values = wt.theme_values(types.SimpleNamespace(window_bg="not a colour", window_fg=None))
         self.assertEqual(values["window_bg"], wt.DEFAULTS["window_bg"])
