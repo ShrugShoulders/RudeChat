@@ -87,7 +87,7 @@ When the loop decides registration is done it usually sends a bare `AWAY` (to cl
 
 On `376` (end of MOTD), if `use_auto_join` is on, the client calls `automatic_join` (a `JOIN` per channel, 0.1 s apart), sends `AWAY` and returns. If `use_auto_join` is off it returns with no `AWAY`.
 
-Numerics `433` (nick in use), `436` (nick collision) and `437` (nickname temporarily unavailable) during registration call `handle_nickname_conflict`. It adds a random number from 1 to 99 to the original nickname (never to a nickname it already changed), trims the name so the result fits `NICKLEN`, sends `NICK`, and updates `self.nickname`. If the server shows a shorter nick than the one sent, it cut it, and that length becomes the limit. The same nickname is never sent twice in a row. After 10 tries the connect fails with a message. A new registration (`send_initial_commands`) starts again from the original nickname if the last one was made this way.
+Numerics `433` (nick in use), `436` (nick collision) and `437` (nickname temporarily unavailable) during registration call `handle_nickname_conflict`, as does `432` for a fallback nickname. It tries each of `fallback_nicknames` first. After those it adds a random number from 1 to 99 to the original nickname (never to a nickname it already changed), trims the name so the result fits `NICKLEN`, sends `NICK`, and updates `self.nickname`. If the server shows a shorter nick than the one sent, it cut it, and that length becomes the limit. The same nickname is never sent twice in a row. After 10 tries the connect fails with a message. A new registration (`send_initial_commands`) starts again from the original nickname if the last one was made this way.
 
 ### SASL
 
@@ -435,13 +435,13 @@ Several things keep the link honest:
 
 | Mechanism | Where | Behaviour |
 | --- | --- | --- |
-| Client `PING` | `keep_alive` ([client_tasks.py](../src/rudechat4/Client/client_tasks.py)) | Loop: note the time, sleep 60 s, send `PING <server>`. The server's `PONG` reaches `prtcl_PONG`. |
+| Client `PING` | `keep_alive` ([client_tasks.py](../src/rudechat4/Client/client_tasks.py)) | Loop: sleep 60 s, then `ping_server` notes the time and sends `PING <token>`. The server's `PONG` reaches `prtcl_PONG`. |
 | Server `PING` | `handle_incoming_message`, `prtcl_PING` | Replies `PONG <params[0]>` right away. |
 | Read timeout | `handle_incoming_message` | Each read is wrapped in `wait_for(..., 256)`. A quiet link for 256 s counts as dead. |
 | Empty read | same | `read` returns `b''` when the server closes the socket. |
 | Send timeout | `send_message` | `drain()` waits at most 10 s. A failure prints "Connection Error" in the chat view. It doesn't trigger a reconnect. |
 
-The ping label: `prtcl_PONG` ([client_events.py](../src/rudechat4/Client/client_events.py)) computes `now - ping_start_time`, converts it to milliseconds, rounds to a whole number, appends `ms` (a 45 ms round trip shows as `45ms`), and calls `gui.update_server_ping`, which matches the server list entry on its whole name, ignoring case. `keep_alive` sets `ping_start_time` just before it sends `PING`, after its 60 second sleep, so the label shows the round trip only.
+The ping label: `prtcl_PONG` ([client_events.py](../src/rudechat4/Client/client_events.py)) acts only on the `PONG` that returns the token of the latest ping (`ping_token`), so another `PONG` cannot stop the clock. It computes `time.monotonic() - ping_start_time`, converts it to milliseconds, rounds to a whole number, appends `ms` (a 45 ms round trip shows as `45ms`), and calls `gui.update_server_ping`, which matches the server list entry on its whole name, ignoring case. The time shown includes the client's own delay in handling the reply, about two passes of the 10 ms [asyncio timer](architecture.md#qt-and-asyncio-on-one-thread).
 
 
 `prtcl_PONG` also hides `PONG` lines from servers whose name starts with `irc`, and (in ZNC mode) names with a dot.

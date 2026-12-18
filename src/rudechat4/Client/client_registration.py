@@ -276,6 +276,8 @@ class Registration:
                     await client.send_message(f'PRIVMSG NickServ :IDENTIFY {client.nickserv_password}')
                     client.show_text(f"Sent NickServ authentication.\n")
                     self.nickserv_sent_at = time.time()
+            case "432" if client.trying_fallback():
+                await client.handle_nickname_conflict(tokens)  # One bad fallback must not end the connect.
             case "ERROR" | "432" | "464" | "465":
                 # The server refused registration. Say why now instead of waiting out the timer.
                 reasons = {"432": "Erroneous nickname", "464": "Password incorrect", "465": "You are banned from this server"}
@@ -402,31 +404,49 @@ class RegistrationMixin:
 
     _nick_tries = 0
 
+    def fallback_nickname_list(self):
+        """The usable names in ``fallback_nicknames``, in order. Commas or spaces separate them."""
+        names = (getattr(self, 'fallback_nicknames', '') or '').replace(',', ' ').split()
+        return list(dict.fromkeys(name for name in names
+                                  if name[0] not in ':#&$-0123456789' and not set('!@*?.') & set(name)))
+
+    def trying_fallback(self):
+        """True while the nickname last sent is one of the fallbacks, so refusing it isn't the end."""
+        return self._nick_base is not None and self._nick_last in self.fallback_nickname_list()
+
     def restore_base_nickname(self):
-        """Start a new registration from the real nickname if the last one was a number-suffixed stand-in."""
+        """Start a new registration from the real nickname if the last one was a stand-in."""
         if self._nick_base is not None and self.nickname == self._nick_last:
             self.nickname = self._nick_base
         self._nick_base = self._nick_last = None
         self._nick_tries = 0
 
     async def handle_nickname_conflict(self, tokens):
-        """The server refused the nickname (433, 436, 437) during registration. Try the real one plus a number.
+        """The server refused the nickname (433, 436, 437) during registration. Try another.
 
-        The number always goes onto the original nickname, so repeated conflicts don't pile digits up.
+        The fallback nicknames go first, in order. After them, the number always goes onto the original nickname, so repeated conflicts don't pile digits up.
         The result fits NICKLEN. When the server shows a shorter nick than the one sent, it cut it,
         so its length is the limit. The same nickname is never sent twice in a row, and after
-        ``NICK_TRIES`` tries the connect fails instead of sending NICK until the timeout.
+        ``NICK_TRIES`` numbered tries the connect fails instead of sending NICK until the timeout.
         """
         try:
             rejected = tokens.params[1] if len(tokens.params) > 1 else self.nickname
             if self._nick_base is None:
                 self._nick_base = self._nick_last = self.nickname
+            fallbacks = self.fallback_nickname_list()
+            while self._nick_tries < len(fallbacks):
+                new_nickname = fallbacks[self._nick_tries]
+                self._nick_tries += 1
+                if self.casefold(new_nickname) not in (self.casefold(self._nick_base), self.casefold(rejected)):
+                    await self.use_stand_in_nickname(new_nickname)
+                    return
+
             self._nick_tries += 1
-            if self._nick_tries > self.NICK_TRIES:
+            if self._nick_tries > len(fallbacks) + self.NICK_TRIES:
                 raise ConnectionError(f"Could not find a free nickname after {self.NICK_TRIES} tries. Pick another nickname.")
 
             limit = max(1, self.nicknamelen)
-            if len(rejected) < len(self._nick_last):
+            if len(rejected) < len(self._nick_last) and self._nick_last not in fallbacks:
                 limit = max(1, min(limit, len(rejected)))
             new_nickname = self._nick_last
             for _ in range(50):
@@ -434,13 +454,16 @@ class RegistrationMixin:
                 new_nickname = self._nick_base[:max(1, limit - len(suffix))] + suffix
                 if new_nickname not in (self._nick_last, rejected):
                     break
-            await self.send_message(f'NICK {new_nickname}')
-            self.nickname = self._nick_last = new_nickname
-            self.show_text(f"Nickname already in use. Changed nickname to: {self.nickname}\n")
+            await self.use_stand_in_nickname(new_nickname)
         except OSError:
             raise  # A ConnectionError ends the connect attempt.
         except Exception as e:
             logging.error(f"Error in handle_nickname_conflict: {e}")
+
+    async def use_stand_in_nickname(self, nickname):
+        await self.send_message(f'NICK {nickname}')
+        self.nickname = self._nick_last = nickname
+        self.show_text(f"Nickname already in use. Changed nickname to: {self.nickname}\n")
 
     async def automatic_join(self):
         if self.use_auto_join:

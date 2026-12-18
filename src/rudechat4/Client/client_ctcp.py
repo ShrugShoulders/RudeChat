@@ -222,10 +222,11 @@ class CtcpMixin:
         await self.send_message(f'PRIVMSG {target_nick} :{ctcp_message}')
 
     async def ping_server(self):
-        # Initialize ping_start_time to the current time
-        self.ping_start_time = time.time()
+        # The server sends the token back in its PONG, so only the reply to this ping stops the clock.
+        self.ping_token = f'rc{time.monotonic_ns()}'
+        self.ping_start_time = time.monotonic()
 
-        await self.send_message(f'PING {self.server}')
+        await self.send_message(f'PING {self.ping_token}')
 
     async def ping_user(self, user):
         """CTCP PING a user. The reply is timed by ``handle_ctcp_reply``. ping_start_time belongs to the server's PING."""

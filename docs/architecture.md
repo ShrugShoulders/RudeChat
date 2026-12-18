@@ -28,13 +28,13 @@ __main__.py            Qt app, main window, event loop bridge
 
 ## Qt and asyncio on one thread
 
-Qt wants to own the main thread, and the IRC code is `async`. RudeChat avoids a second thread with a timer. `qt_update()` fires every 100 ms, calls `loop.stop()` then `loop.run_forever()` so asyncio runs any ready tasks, then stops again and reschedules itself with `QTimer.singleShot`.
+Qt wants to own the main thread, and the IRC code is `async`. RudeChat avoids a second thread with a timer. `qt_update()` fires every 10 ms (`PUMP_SECONDS` in `Util/event_loop.py`), calls `loop.stop()` then `loop.run_forever()` so asyncio runs any ready tasks, then stops again and reschedules itself with `QTimer.singleShot`.
 
 What this means in practice:
 
 - Async work only progresses while the Qt loop is idle and the timer fires, so a long blocking call inside a coroutine freezes the GUI.
 - GUI code starts async work with `loop.create_task(...)`. The input box does this in `RudeGui.bind_return_key`.
-- Input and timing latency is bounded by the 100 ms tick.
+- Input and timing latency is bounded by the 10 ms tick: a reply that has arrived waits about two ticks to be handled.
 - `LoopWatch` (`Util/event_loop.py`) times each tick. If the window thread is held up for over a second outside asyncio, or one pass takes over a second, it logs a warning saying which. `watch_latency` in the client also logs a handler over 0.25 s, and chat that arrives more than 5 s after the server stamped it. Together they show whether a delay in incoming chat comes from RudeChat or from the network or server.
 
 ## The IRC client

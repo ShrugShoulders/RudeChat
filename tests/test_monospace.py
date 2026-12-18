@@ -9,6 +9,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 try:
     from rudechat4.Util import config_store
+    from PyQt6.QtCore import Qt
     from PyQt6.QtGui import QFont, QFontDatabase, QTextCharFormat
     from PyQt6.QtWidgets import QApplication, QTextEdit
     from rudechat4.Util import fonts
@@ -89,6 +90,16 @@ class Monospace(unittest.TestCase):
                    if picker.itemText(i) and picker.model().item(i).isEnabled()]
         self.assertEqual(enabled, ["Hack", "Menlo", "Fancy Sans"])
         self.assertEqual(RudeFontPicker(None, (["Hack"], ["Fancy Sans"]), "Hack").findText("Hack"), 0)
+
+    def test_each_name_is_drawn_in_its_own_font_when_that_can_be_read(self):
+        from rudechat4.Components import rude_font_picker
+        systems = lambda name: [] if name == "Symbols" else [rude_font_picker.QFontDatabase.WritingSystem.Latin]
+        with mock.patch.object(rude_font_picker.QFontDatabase, "writingSystems", systems):
+            picker = rude_font_picker.RudeFontPicker(None, (["Hack"], ["Symbols", "GB18030 Bitmap"]), "Hack")
+        role = Qt.ItemDataRole.FontRole
+        self.assertEqual(picker.itemData(picker.findText("Hack"), role).family(), "Hack")
+        for name in ("Symbols", "GB18030 Bitmap"):
+            self.assertIsNone(picker.itemData(picker.findText(name), role), name)
 
     def test_every_installed_font_is_listed_once(self):
         with mock.patch.object(fonts, "installed_families", lambda: ["Twin [a]", "Twin [b]", "Hack"]), \

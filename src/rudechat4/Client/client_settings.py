@@ -24,6 +24,7 @@ class SettingsMixin:
         ('port', 'port', 'int', _MISSING),
         ('ssl_enabled', 'ssl_enabled', 'bool', _MISSING),
         ('nickname', 'nickname', 'str', _MISSING),
+        ('fallback_nicknames', 'fallback_nicknames', 'str', ''),
         ('use_nickserv_auth', 'use_nickserv_auth', 'bool', _MISSING),
         ('use_auto_join', 'use_auto_join', 'bool', _MISSING),
         ('auto_rejoin', 'auto_rejoin', 'bool', _MISSING),

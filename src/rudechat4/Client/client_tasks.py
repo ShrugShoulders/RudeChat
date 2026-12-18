@@ -41,8 +41,7 @@ class TasksMixin:
                     break
 
                 await asyncio.sleep(60)
-                self.ping_start_time = time.time()
-                await self.send_message(f'PING {self.server}')
+                await self.ping_server()
 
             except asyncio.CancelledError:
                 # Only this task ends. The others go on, so loop_running is left alone.

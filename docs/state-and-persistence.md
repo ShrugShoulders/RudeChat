@@ -52,7 +52,8 @@ Attributes below are created in `RudeChatClient.__init__` ([`rude_client.py`](..
 | `who_for_chan_complete` | Every joined channel has had its WHO (set again after each reconnect) | `request_who_for_all_channels` | `the_worker` |
 | `whois_gathering_complete` | The one-time WHOIS pass finished | `the_worker` | `away_updater` |
 | `who_user_request`, `whois_user_request` | The user typed `/who` or `/whois`, so show the reply | `command_parser`, `get_direct_message_target`, GUI user list menu | `bprtcl_who_replies`, `bprtcl_whois_replies`, `whois_display` |
-| `ping_start_time` | `time.time()` when a ping went out, or `None` | `keep_alive`, `ping_server`, `ping_user` | `prtcl_PONG` |
+| `ping_start_time` | `time.monotonic()` when a ping went out, or `None` | `ping_server` | `prtcl_PONG` |
+| `ping_token` | The token of that ping | `ping_server` | `prtcl_PONG` |
 
 None of these are saved. `reset_state` leaves all of them alone.
 
@@ -198,7 +199,7 @@ All loops share `loop_running`. Cancelling one helper loop only ends that task: 
 
 | `tasks` key | Coroutine | What it does | Interval | Stops when |
 | --- | --- | --- | --- | --- |
-| `keep_alive` | `keep_alive` | Sets `ping_start_time`, sleeps, then sends `PING <server>` | 60 s | `loop_running` is false, or cancelled |
+| `keep_alive` | `keep_alive` | Sleeps, then calls `ping_server` | 60 s | `loop_running` is false, or cancelled |
 | `auto_save` | `auto_save` | `save_channel_messages` | 30 s | Same |
 | `auto_trim` | `auto_trim` | `trim_messages` | 125 s | Same |
 | `handle_incoming_message` | `handle_incoming_message` | Reads the socket, splits lines, dispatches by IRC command. Calls `reconnect` on EOF, `OSError` or a 256 s read timeout. | Continuous | `loop_running` is false after a read returns, or cancelled |
@@ -221,7 +222,7 @@ Background work is started with `spawn` (`Util/background.py`) instead of a bare
 
 | Item | Where | What it does |
 | --- | --- | --- |
-| `qt_update` | [`__main__.py`](../src/rudechat4/__main__.py#L123) | Every 100 ms: `loop.stop()`, `loop.run_forever()`, reschedule. This is the only thing that runs asyncio. |
+| `qt_update` | [`__main__.py`](../src/rudechat4/__main__.py#L123) | Every 10 ms: `loop.stop()`, `loop.run_forever()`, reschedule. This is the only thing that runs asyncio. |
 | `BatchDecoderWorker` | `decode_pool` (a one-thread `QThreadPool`) in [`GUI/gui_display.py`](../src/rudechat4/GUI/gui_display.py) | One per `insert_text_widget` call and per channel switch, all on the single-thread `decode_pool`. Decodes text off the main thread and emits a signal back. |
 | Sound threads | `trigger_beep_notification` | One `threading.Thread` per mention with sound on. Tracked in `ping_threads`. |
 | `QTimer.singleShot` | `bind_return_key`, config window close, `destroy_client`, `on_channel_click` | Short delays only |

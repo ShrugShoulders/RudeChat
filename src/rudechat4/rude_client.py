@@ -106,6 +106,7 @@ class RudeChatClient(
         self.reader = None
         self.writer = None
         self.ping_start_time = None
+        self.ping_token = None
         self.who_user_request = False
         self.whois_user_request = False
         self.isupport_flag = False

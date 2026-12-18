@@ -8,6 +8,7 @@ from PyQt6.QtWidgets import (QWidget,
     QSizePolicy, QVBoxLayout,
 )
 
+from rudechat4.GUI.gui_theme import entry_style
 from rudechat4.Components.rude_format_bar import RudeFormatBar
 from rudechat4.Components.rude_input_filters import ArrowKeyEventFilter, TabEventFilter
 from rudechat4.Components.rude_message_entry import RudeMessageEntry
@@ -265,13 +266,8 @@ class RudePopout(QObject):
         """)
 
         # The message entry, like the main window's
-        self.input.setStyleSheet(f"""
-            color: {g.entry_fg};
-            background-color: {g.entry_bg};
-            selection-background-color: {g.entry_selected_bg};
-            font-family: {css_family(g.entry_font_family)};
-            font-size: {g.entry_font_size}px;
-        """)
+        self.input.setStyleSheet(entry_style(g.entry_fg, g.entry_bg, g.entry_selected_bg, g.entry_font_family,
+                                             g.entry_font_size))
         self.input.set_preview_colors(g.entry_fg, g.entry_bg)
 
         # Apply User List Theme

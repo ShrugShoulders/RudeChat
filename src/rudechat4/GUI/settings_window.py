@@ -16,6 +16,7 @@ from PyQt6.QtWidgets import (
 from rudechat4.GUI.rude_colours import RudeColours
 from rudechat4.GUI.rude_config_gui import RudeConfigGui
 from rudechat4.GUI.rude_config_server import RudeConfigServer
+from rudechat4.GUI.theme_preview import ThemePreview
 from rudechat4.Util import config_store, layouts, shortcuts, themes
 from rudechat4.Util.atomic_write import make_private_dir
 from rudechat4.Util.preset_files import CUSTOM
@@ -239,6 +240,8 @@ class PresetRow(QHBoxLayout):
 class AppearancePage(AppPage):
     """The colour, font and layout settings, with drop-downs for whole themes and layouts."""
 
+    PREVIEW_FROM_HEIGHT = 500  # A shorter page has no room for the preview and the settings both
+
     def __init__(self, window):
         super().__init__(window, "appearance")
         self.themes = PresetRow(self, themes.THEME_STORE, themes.same)
@@ -246,6 +249,14 @@ class AppearancePage(AppPage):
         for index, row in enumerate((self.themes, self.layouts)):
             self.layout_.insertLayout(index, row)
             row.list()
+        self.preview = ThemePreview()
+        self.layout_.insertWidget(1, self.preview)  # Under the Theme drop-down
+        self.changed()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if hasattr(self, "preview"):
+            self.preview.setVisible(self.height() >= self.PREVIEW_FROM_HEIGHT)
 
     def refresh(self):
         super().refresh()
@@ -257,6 +268,11 @@ class AppearancePage(AppPage):
         if hasattr(self, "layouts"):
             self.themes.show()
             self.layouts.show()
+        if hasattr(self, "preview"):
+            try:
+                self.preview.show_values(self.form.raw_values())
+            except Exception as e:  # This runs from a Qt signal, where an exception would end the app
+                logging.error(f"Could not draw the theme preview: {e}")
 
 
 class ServerPage(SettingsPage):

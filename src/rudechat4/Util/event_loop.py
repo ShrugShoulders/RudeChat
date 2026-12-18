@@ -23,6 +23,11 @@ def current_loop():
         return loop
 
 
+# How often the Qt timer gives asyncio a pass. A reply that has arrived waits about two passes to be handled,
+# which is what /ping and the server list's ping time include on top of the network.
+PUMP_SECONDS = 0.01
+
+
 class LoopWatch:
     """Notice when the thread that runs asyncio and the window is held up, and say which part held it.
 

@@ -46,7 +46,8 @@ At the first start, `gui_config.ini`, every `.rudeserver` file and the two nickn
 | `port` | int | required | TCP port. | `read_config`, used by `open_stream`, `connect_to_server`, `handle` | No |
 | `ssl_enabled` | bool | required | Wraps the connection in TLS. | `read_config`, used by `sasl_start_next`, `connect_to_server` | No |
 | `ignore_cert` | bool | `False` | Skips certificate and host name checks on a TLS connection. | `read_config`, used by `connect_to_server` | No |
-| `nickname` | string | required | Nickname for `NICK` and `USER`. If the server answers 433, the client adds a random number from 1 to 99 and carries on. | `read_config`, used by `is_own_nick`, `cmd_broadcast`, `cmd_cowsay`, `cmd_fortune` | No |
+| `nickname` | string | required | Nickname for `NICK` and `USER`. If the server answers 433 while connecting, the client tries `fallback_nicknames`, then adds a random number from 1 to 99. | `read_config`, used by `is_own_nick`, `cmd_broadcast`, `cmd_cowsay`, `cmd_fortune` | No |
+| `fallback_nicknames` | list | empty | Nicknames to try in order, separated by commas or spaces, when `nickname` is refused while connecting. After the last one, a number is added to `nickname`. A name with characters no server allows is skipped. Each connect starts from `nickname` again. Not used with ZNC, which holds the nickname. | `handle_nickname_conflict` | No |
 | `auto_connect_to_networks` | bool | `True` | When `False`, the server is added to the server list but the client doesn't connect on startup. | `read_config` | No |
 
 ### Joining channels
@@ -132,6 +133,8 @@ Step-by-step setup is in [SASL setup](#sasl-setup), [NickServ setup](#nickserv-s
 Colour values go to Qt style sheets and `QColor`, so any CSS-style name or `#rrggbb` value works. Font sizes go into style sheets as pixels.
 
 **ZNC.** `self-message` and `playback` need no setting: they are used whenever ZNC offers them. For playback, load ZNC's [playback module](https://github.com/jpnurmi/znc-playback) (`/msg *status LoadMod playback`). Each connect then fetches only what arrived since the last line RudeChat saved.
+
+**Theme preview.** The Appearance tab draws a made-up chat window from what the colour and font fields hold, before anything is saved. The activity and mention highlights in it are the default ones, as those are set per server. It is hidden while the settings window is short.
 
 **Themes.** The Theme drop-down at the top of the Appearance tab (`RudeChat Dark`, `Light`, `Solarized Dark`, `High Contrast`, `Solarized Light`, `Dracula`, `Nord`, `Gruvbox Dark`, `Gruvbox Light`, `Monokai`, `Tokyo Night`, `Amber Terminal`, `Green Terminal`, in [`Util/themes.py`](../src/rudechat4/Util/themes.py)) fills in every colour field; nothing changes until Save, and Revert puts the old colours back. The settings don't record a theme's name: the drop-down shows one the fields match, or `Custom`. `Save as...` keeps the colours in the fields as your own theme, one JSON file each in `~/.config/rudechat/themes/` (`{"name": "Mine", "colours": {"chat_bg": "#000000", ...}}`, keyed by the setting names). To share one, send the file; to use one you were sent, put it in that folder (`Open Folder`) and reopen the tab. A colour a file leaves out takes the `RudeChat Dark` value, and a file with a bad name or colour is skipped with a warning in the log. `Delete` removes your own theme's file. Fonts are not part of a theme. After a change, chat already on screen is repainted (links and nickname colours; IRC colours are left as sent). On a light `chat_bg`, 24-bit text colours without a background, which includes nickname colours, are darkened when drawn so they can be read; the saved colours don't change.
 

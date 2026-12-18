@@ -47,7 +47,7 @@ class ShutdownMixin:
 
         clients = [client for client in self.clients.values() if client]
         if clients:
-            # The loop is only stepped by the 100 ms Qt timer, so every await would cost a tick.
+            # The loop is only stepped by the Qt timer, so every await would cost a tick.
             # Stepping it here without the wait finishes the whole shutdown in milliseconds.
             # (run_until_complete can't be used: the timer leaves a stop request pending on the loop.)
             loop = clients[0].loop

@@ -95,17 +95,17 @@ class UserListMixin:
                 current_bg_color = channel_item.background().color().name()
                 preserve_colors = [self.irc_client.activity_note_color, self.irc_client.mention_note_color]
 
-                # Check if the channel is in the cap_who_for_chan list
-                if channel in self.irc_client.cap_who_for_chan:
-                    # Set foreground and background colors
-                    channel_item.setForeground(QColor(self.list_channel_fg))
-                    if current_bg_color not in preserve_colors:
-                        channel_item.setBackground(QColor(self.list_bg))
-                else:
-                    # Highlight channels needing WHO request
-                    channel_item.setForeground(QColor(self.list_channel_needwho_fg))
-                    if current_bg_color not in preserve_colors:
-                        channel_item.setBackground(QColor(self.list_bg))
+                # A channel still waiting for its WHO is dimmed
+                waiting = channel not in self.irc_client.cap_who_for_chan
+                channel_item.setForeground(QColor(self.list_channel_needwho_fg if waiting else self.list_channel_fg))
+
+                # Activity and mention marks stay. The open channel keeps its selected background.
+                if current_bg_color in preserve_colors:
+                    continue
+                if channel != getattr(self.irc_client, "current_channel", None):
+                    channel_item.setBackground(QColor(self.list_bg))
+                elif current_bg_color != QColor(self.list_channel_select_bg).name():
+                    channel_item.setBackground(QColor(self.list_channel_current_bg))
 
         except Exception as e:
             logging.error(f"Exception in highlight_who_channels: {e}")

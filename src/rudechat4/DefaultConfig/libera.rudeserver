@@ -1,6 +1,7 @@
 [IRC]
 server_name = Libera
 nickname = Rude
+fallback_nicknames =
 server = irc.libera.chat
 auto_join_channels = #rudechat
 use_auto_join = True

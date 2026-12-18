@@ -765,8 +765,8 @@ class EventsMixin:
     def prtcl_PONG(self, tokens):
         """Pong!"""
         try:
-            pong_server = tokens.params[-1]  # Assumes the server name is the last parameter
-            current_time = time.time()
+            current_time = time.monotonic()
+            pong_server = tokens.params[0]  # PONG <server> <token>
             data = f"PONG from {pong_server}\n"
             if pong_server.startswith('irc'):
                 pass
@@ -775,12 +775,11 @@ class EventsMixin:
             else:
                 self.add_server_message(data)
 
-            if self.ping_start_time is not None:
+            if self.ping_start_time is not None and tokens.params[-1] == self.ping_token:
                 ping_time = current_time - self.ping_start_time
                 ping_time_formatted = f"{ping_time * 1000:.0f}ms"  # ping_time is in seconds
                 self.gui.update_server_ping(self.server_name, ping_time_formatted)
-
-            self.ping_start_time = None
+                self.ping_start_time = None
         except Exception as e:
             logging.error(f"Error in handle_pong: {e}")
 

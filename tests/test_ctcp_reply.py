@@ -96,11 +96,29 @@ class CtcpReply(unittest.TestCase):
         pings = []
         client.gui.update_server_ping = lambda name, text: pings.append(text)
         client.znc_connection = False
-        client.ping_start_time = 100.0
+        client.ping_start_time, client.ping_token = 100.0, "rc1"
         self.ping(client, "bob", at=1000.0)
-        with mock.patch("time.time", return_value=100.5):
-            client.prtcl_PONG(irctokens.tokenise(":irc.example.net PONG irc.example.net :irc.example.net"))
+        with mock.patch("time.monotonic", return_value=100.5):
+            client.prtcl_PONG(irctokens.tokenise(":irc.example.net PONG irc.example.net :rc1"))
         self.assertEqual(pings, ["500ms"])
+
+    def test_only_the_reply_to_the_latest_ping_stops_the_clock(self):
+        client = self.client()
+        pings, sent = [], []
+        client.gui.update_server_ping = lambda name, text: pings.append(text)
+        client.znc_connection = False
+
+        async def send(line):
+            sent.append(line)
+        client.send_message = send
+        for at in (100.0, 101.0):
+            with mock.patch("time.monotonic", return_value=at), mock.patch("time.monotonic_ns", return_value=int(at)):
+                asyncio.run(client.ping_server())
+        self.assertEqual(sent, ["PING rc100", "PING rc101"])
+        with mock.patch("time.monotonic", return_value=101.25):
+            for token in ("rc100", "irc.example.net", "rc101", "rc101"):
+                client.prtcl_PONG(irctokens.tokenise(f":irc.example.net PONG irc.example.net :{token}"))
+        self.assertEqual(pings, ["250ms"])
 
     def test_old_pings_are_forgotten(self):
         client = self.client()

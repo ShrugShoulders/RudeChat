@@ -628,6 +628,32 @@ class NickConflict(CommandTest):
         client.restore_base_nickname()
         self.assertEqual(client.nickname, "chosen")
 
+    def test_the_fallbacks_are_tried_in_order_then_a_number(self):
+        client = self.client("bob")
+        client.fallback_nicknames = "bob_, Bob 9bad, bobby"
+        for _ in range(3):
+            self.conflict(client)
+        sent = self.sent_nicks(client)
+        self.assertEqual(sent[:2], ["bob_", "bobby"])
+        self.assertRegex(sent[2], r"^bob\d{1,2}$")
+
+    def test_fallbacks_do_not_use_up_the_numbered_tries(self):
+        client = self.client("bob")
+        client.fallback_nicknames = "a b c"
+        for _ in range(3 + client.NICK_TRIES):
+            self.conflict(client)
+        with self.assertRaises(ConnectionError):
+            self.conflict(client)
+
+    def test_a_new_registration_starts_from_the_real_nick_after_a_fallback(self):
+        client = self.client("bob")
+        client.fallback_nicknames = "robert"
+        self.conflict(client)
+        self.assertTrue(client.trying_fallback())
+        client.restore_base_nickname()
+        self.assertEqual(client.nickname, "bob")
+        self.assertFalse(client.trying_fallback())
+
 
 @unittest.skipIf(RudeChatClient is None, "GUI dependencies are missing")
 class WelcomeNick(CommandTest):

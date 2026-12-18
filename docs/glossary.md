@@ -66,4 +66,4 @@ Terms as the RudeChat code uses them. Paths are relative to `src/rudechat4`. For
 | Protocol handler prefixes | `prtcl_<COMMAND>` handles one IRC command or numeric (`prtcl_JOIN`, `prtcl_353`). `bprtcl_*` sit under a "Combined Handlers" comment and cover several commands in one function. `m_prtcl_*` handle join-failure numerics. `cmd_*` implement slash commands. The code does not spell out what the leading `b` and `m` stand for. | `Client/client_events.py` |
 | Worker names | `the_worker`, `the_cleaner`, `thread_killer`, `away_updater` and `away_watcher` are the background loops. Their task table is in [state-and-persistence.md](state-and-persistence.md#background-tasks). | `Client/client_tasks.py` |
 | `BatchDecoderWorker` | A `QRunnable` that turns raw lines (IRC codes, ANSI colour) into styled text segments off the main thread. | `GUI/gui_display.py` |
-| `qt_update` | The 100 ms timer that lets asyncio run inside Qt. See [architecture.md](architecture.md#qt-and-asyncio-on-one-thread). | `__main__.py` |
+| `qt_update` | The 10 ms timer that lets asyncio run inside Qt. See [architecture.md](architecture.md#qt-and-asyncio-on-one-thread). | `__main__.py` |

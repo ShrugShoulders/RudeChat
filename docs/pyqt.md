@@ -66,7 +66,7 @@ Where the code uses Qt signals:
 
 The GUI runs on the main thread. There are two ways work leaves it.
 
-**Asyncio on the main thread.** Network code is `async` and runs on the asyncio loop that `__main__` pumps from a `QTimer` every 100 ms. See [architecture.md](architecture.md). GUI code starts coroutines with `loop.create_task(...)`. For example, `RudeGui.bind_return_key` connects `text_field.returnPressed` to a lambda that creates a task for `on_enter_key`. Because both run on one thread, Qt calls and `await`ed code can touch widgets directly.
+**Asyncio on the main thread.** Network code is `async` and runs on the asyncio loop that `__main__` pumps from a `QTimer` every 10 ms. See [architecture.md](architecture.md). GUI code starts coroutines with `loop.create_task(...)`. For example, `RudeGui.bind_return_key` connects `text_field.returnPressed` to a lambda that creates a task for `on_enter_key`. Because both run on one thread, Qt calls and `await`ed code can touch widgets directly.
 
 **Text decoding in a thread pool.** Turning IRC control codes into formatted Qt text is slow for long histories, so `BatchDecoderWorker` (a `QRunnable`) does it off the main thread:
 

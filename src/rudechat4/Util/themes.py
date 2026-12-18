@@ -101,6 +101,19 @@ def _luminance(colour):
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
 
 
+def contrast(first, second):
+    """The WCAG contrast of two colours, from 1 (the same) to 21 (black on white)."""
+    low, high = sorted((_luminance(QColor(first)), _luminance(QColor(second))))
+    return (high + 0.05) / (low + 0.05)
+
+
+def text_on(background, preferred):
+    """``preferred`` when text in it reads well on ``background``, else black or white, whichever reads better."""
+    if contrast(preferred, background) >= 4.5:
+        return preferred
+    return max(("#000000", "#ffffff"), key=lambda colour: contrast(colour, background))
+
+
 def readable_colour(colour, background):
     """``colour``, darkened if need be to show up on a light ``background``. Unchanged on a dark one.
 

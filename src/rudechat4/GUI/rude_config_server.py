@@ -9,7 +9,7 @@ from rudechat4.Util.rude_logger import configure_logging
 
 class RudeConfigServer(RudeConfigGui):
     # Fields that start empty when a file has no value, instead of the template's placeholder.
-    BLANK_BY_DEFAULT = ('nickserv_password', 'sasl_username', 'sasl_password', 'sasl_cert', 'sasl_key', 'sasl_ecdsa_key', 'znc_password', 'znc_user', 'server_password', 'proxy_host', 'proxy_username', 'proxy_password', 'auto_join_channels', 'pronoun_channels', 'request_capabilities', 'disabled_capabilities')
+    BLANK_BY_DEFAULT = ('nickserv_password', 'sasl_username', 'sasl_password', 'sasl_cert', 'sasl_key', 'sasl_ecdsa_key', 'znc_password', 'znc_user', 'server_password', 'proxy_host', 'proxy_username', 'proxy_password', 'auto_join_channels', 'pronoun_channels', 'request_capabilities', 'disabled_capabilities', 'fallback_nicknames')
 
     # A server can't be saved without these. The text is what an empty field shows.
     REQUIRED = {
@@ -24,7 +24,7 @@ class RudeConfigServer(RudeConfigGui):
 
     # Display order. An option in the file that isn't listed here goes in an "Other" group at the end.
     GROUPS = [
-        ('Connection', ['server_name', 'server', 'port', 'ssl_enabled', 'ignore_cert', 'server_password', 'nickname', 'auto_connect_to_networks']),
+        ('Connection', ['server_name', 'server', 'port', 'ssl_enabled', 'ignore_cert', 'server_password', 'nickname', 'fallback_nicknames', 'auto_connect_to_networks']),
         ('Authentication', ['use_nickserv_auth', 'nickserv_password', 'sasl_enabled', 'sasl_username', 'sasl_password',
                             'sasl_mechanism', 'sasl_cert', 'sasl_key', 'sasl_ecdsa_key']),
         ('Proxy', ['proxy_type', 'proxy_host', 'proxy_port', 'proxy_username', 'proxy_password']),
@@ -109,6 +109,7 @@ class RudeConfigServer(RudeConfigGui):
             'proxy_username': ['Proxy Username', 'string'],
             'proxy_password': ['Proxy Password', 'password'],
             'znc_connection': ['Use ZNC Connection', 'bool'],
+            'fallback_nicknames': ['Fallback Nicknames (comma separated)', 'string'],
             'request_capabilities': ['Also Request (comma separated)', 'string'],
             'disabled_capabilities': ['Never Request (comma separated)', 'string'],
             'znc_password': ['ZNC Password', 'password'],

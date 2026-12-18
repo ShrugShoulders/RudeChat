@@ -7,6 +7,7 @@ from PyQt6.QtGui import QColor
 from rudechat4.GUI.window_theme import apply_window_theme
 from rudechat4.Util.fonts import css_family, mono_font
 from rudechat4.Util.rude_formatter import recolour_text
+from rudechat4.Util.themes import text_on
 
 # The colours that are painted onto text and list entries, and so have to be repainted when they change.
 PAINTED = ("chat_bg", "window_fg", "url_color", "main_nickname_color", "list_bg", "list_server_fg",
@@ -17,6 +18,75 @@ def users_label_style(gui, colour):
     """The users label in ``colour``, on the theme's background and in its font, like the labels beside it."""
     return (f"color: {colour}; background-color: {gui.window_bg}; "
             f"font-family: {css_family(gui.window_font_family)}; font-size: {gui.window_font_size}px;")
+
+
+def text_style(fg, bg, family, size):
+    return f"color: {fg}; background-color: {bg}; font-family: {css_family(family)}; font-size: {size}px;"
+
+
+def entry_style(fg, bg, selection, family, size):
+    selected = f"selection-background-color: {selection}; "
+    if QColor(str(selection)).isValid():  # The system's own colour for selected text can vanish on the theme's bar
+        selected += f"selection-color: {text_on(selection, fg)}; "
+    return (f"color: {fg}; background-color: {bg}; {selected}"
+            f"font-family: {css_family(family)}; font-size: {size}px;")
+
+
+def selection_style(list_bg, current_bg, channel_fg):
+    """What a selected channel looks like."""
+    selection = f"selection-background-color: {current_bg};"
+    if QColor(list_bg).lightnessF() > 0.5:  # The system draws selected text white, which a light bar hides
+        selection += f" selection-color: {channel_fg};"
+    return selection
+
+
+def scrollbar_style(colour):
+    return f"""
+            QSplitter::handle {{
+                background: transparent;
+            }}
+
+            QSplitter::handle:hover {{
+                background: {colour};
+            }}
+
+            QScrollBar:vertical {{
+                border: none;
+                background: {colour};
+                width: 12px;
+                margin: 0px 0px 0px 0px;
+            }}
+
+            QScrollBar::handle:vertical {{
+                background: {colour};
+                min-height: 20px;
+                border-radius: 5px;
+            }}
+
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
+                background: none;
+                border: none;
+            }}
+
+            QScrollBar:horizontal {{
+                border: none;
+                background: {colour};
+                height: 12px;
+                margin: 0px 0px 0px 0px;
+            }}
+
+            QScrollBar::handle:horizontal {{
+                background: {colour};
+                min-width: 20px;
+                border-radius: 5px;
+            }}
+
+            QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{
+                background: none;
+                border: none;
+            }}
+
+        """
 
 
 class ThemeMixin:
@@ -41,85 +111,23 @@ class ThemeMixin:
         """)
 
         # Apply Chat Box Theme
-        self.chat_box.setStyleSheet(f"""
-            color: {self.chat_fg};
-            background-color: {self.chat_bg};
-            font-family: {css_family(self.chat_font_family)};
-            font-size: {self.chat_font_size}px;
-        """)
+        self.chat_box.setStyleSheet(text_style(self.chat_fg, self.chat_bg, self.chat_font_family,
+                                               self.chat_font_size))
 
         # Apply Input Field Theme
-        self.text_field.setStyleSheet(f"""
-            color: {self.entry_fg};
-            background-color: {self.entry_bg};
-            selection-background-color: {self.entry_selected_bg};
-            font-family: {css_family(self.entry_font_family)};
-            font-size: {self.entry_font_size}px;
-        """)
+        self.text_field.setStyleSheet(entry_style(self.entry_fg, self.entry_bg, self.entry_selected_bg,
+                                                  self.entry_font_family, self.entry_font_size))
 
         # Apply User List Theme
-        self.user_selector_list.setStyleSheet(f"""
-            color: {self.list_user_fg};
-            background-color: {self.list_bg};
-            font-family: {css_family(self.list_font_family)};
-            font-size: {self.list_font_size}px;
-        """)
+        self.user_selector_list.setStyleSheet(text_style(self.list_user_fg, self.list_bg, self.list_font_family,
+                                                         self.list_font_size))
 
         # Apply Channel List Theme
-        self.channel_selector_list.setStyleSheet(f"""
-            color: {self.list_channel_fg};
-            background-color: {self.list_bg};
-            font-family: {css_family(self.list_font_family)};
-            font-size: {self.list_font_size}px;
-        """)
+        self.channel_selector_list.setStyleSheet(text_style(self.list_channel_fg, self.list_bg,
+                                                            self.list_font_family, self.list_font_size))
 
         # Apply Scrollbar Theme
-        self.setStyleSheet(f"""
-            QSplitter::handle {{
-                background: transparent;
-            }}
-
-            QSplitter::handle:hover {{
-                background: {self.scrollbar_bg};
-            }}
-
-            QScrollBar:vertical {{
-                border: none;
-                background: {self.scrollbar_bg };
-                width: 12px;
-                margin: 0px 0px 0px 0px;
-            }}
-
-            QScrollBar::handle:vertical {{
-                background: {self.scrollbar_bg };
-                min-height: 20px;
-                border-radius: 5px;
-            }}
-
-            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
-                background: none;
-                border: none;
-            }}
-
-            QScrollBar:horizontal {{
-                border: none;
-                background: {self.scrollbar_bg };
-                height: 12px;
-                margin: 0px 0px 0px 0px;
-            }}
-
-            QScrollBar::handle:horizontal {{
-                background: {self.scrollbar_bg };
-                min-width: 20px;
-                border-radius: 5px;
-            }}
-
-            QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{
-                background: none;
-                border: none;
-            }}
-
-        """)
+        self.setStyleSheet(scrollbar_style(self.scrollbar_bg))
 
         # Apply Labels (User, Server, and Channel Sections)
         label_font = f"font-family: {css_family(self.window_font_family)}; font-size: {self.window_font_size}px;"
@@ -135,10 +143,9 @@ class ThemeMixin:
         self.topic_label.set_link_color(self.url_color)
 
         # Apply Selection Colors
-        selection = f"selection-background-color: {self.list_channel_current_bg};"
-        if QColor(self.list_bg).lightnessF() > 0.5:  # The system draws selected text white, which a light bar hides
-            selection += f" selection-color: {self.list_channel_fg};"
-        self.channel_selector_list.setStyleSheet(self.channel_selector_list.styleSheet() + selection)
+        self.channel_selector_list.setStyleSheet(
+            self.channel_selector_list.styleSheet()
+            + selection_style(self.list_bg, self.list_channel_current_bg, self.list_channel_fg))
         self.highlight_who_channels()
         self.apply_window_themes()
 

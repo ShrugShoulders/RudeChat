@@ -11,7 +11,7 @@ from rudechat4.Client.init_clients import initialize_clients  # Client Initialis
 from rudechat4.GUI.rude_first_run import FirstRun  # First Run Config Window
 from rudechat4.Util.background import spawn
 from rudechat4.Util import config_store  # Settings, converted from older versions at start-up
-from rudechat4.Util.event_loop import LoopWatch, current_loop  # Finds or creates the asyncio loop, and times its passes
+from rudechat4.Util.event_loop import PUMP_SECONDS, LoopWatch, current_loop  # Finds or creates the asyncio loop, and times its passes
 from rudechat4.Util.fonts import load_bundled_fonts  # Gives Qt the bundled monospace font
 from rudechat4.Util.rude_logger import configure_logging  # Logging Initialiser
 from rudechat4.global_variables import ICON_FILE
@@ -141,7 +141,7 @@ def __main__():
 
     spawn(initialize_clients(gui), loop=loop)
 
-    watch = LoopWatch(interval=0.1)
+    watch = LoopWatch(interval=PUMP_SECONDS)
 
     def qt_update():
         try:
@@ -152,9 +152,9 @@ def __main__():
                 watch.after()
         finally:
             loop.stop()
-            QTimer.singleShot(100, qt_update)
+            QTimer.singleShot(round(PUMP_SECONDS * 1000), qt_update)
 
-    QTimer.singleShot(100, qt_update)
+    QTimer.singleShot(round(PUMP_SECONDS * 1000), qt_update)
     root.show()
     if platform.system() == "Darwin":
         app.applicationStateChanged.connect(root.app_state_changed)
