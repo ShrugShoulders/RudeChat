@@ -3,6 +3,7 @@
 A Python IRC client with a PyQt6 GUI, built to be fast, portable, and fun.
 
 ![The RudeChat main window in the RudeChat Dark theme](docs/screenshots/main-window.png)
+![The Appearance settings with a preview of the chosen theme](docs/screenshots/theme-preview.png)
 
 ## Features
 
@@ -13,16 +14,6 @@ A Python IRC client with a PyQt6 GUI, built to be fast, portable, and fun.
 - DCC file transfers and chats, with resume, a transfers window and safe defaults (see [docs/dcc.md](docs/dcc.md)).
 - IRC colors, emoji, ASCII art macros and fortunes.
 - Optional pronoun filter that rewrites gendered pronouns in your messages, per channel.
-
-## Screenshots
-
-**Light theme**
-
-![The main window in the Light theme](docs/screenshots/main-window-light.png)
-
-**Theme settings, with a live preview**
-
-![The Appearance settings with a preview of the chosen theme](docs/screenshots/theme-preview.png)
 
 ## Install
 
