@@ -94,6 +94,7 @@ class DisplayMixin:
     def clear_text_widget(self):
         # Text still being decoded for the old view must not land in the new one.
         self.display_generation += 1
+        self.showing_startup = False
         self.chat_box.clear()
 
     def clear_chat_window(self):
@@ -102,6 +103,12 @@ class DisplayMixin:
         if current_channel:
             self.clear_text_widget()
             self.irc_client.channel_messages.setdefault(self.irc_client.server, {})[current_channel] = []
+
+    def show_startup_screen(self):
+        """Draw the splash art once, as the start-up screen. Connected lines are added under it, whichever
+        server they come from, until something else takes over the view (``clear_text_widget``)."""
+        self.show_startup_art()
+        self.showing_startup = True
 
     def show_startup_art(self):
         splash_directory = os.path.join(G_SOURCE_DIR, "Resources/Splashes")

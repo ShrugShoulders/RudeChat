@@ -120,6 +120,16 @@ class AskedOnce(unittest.TestCase):
         run(client, ":s CAP rude NAK :away-notify")
         self.assertIn("CAP END", client.sent)
 
+    def test_an_ack_goes_to_the_server_tab_and_not_the_chat_view(self):
+        client = make_client()
+        client.server_tabs = []
+        client.add_server_message = client.server_tabs.append
+        for cap in ("away-notify", "account-notify", "extended-join"):
+            run(client, f":s CAP rude ACK :{cap}")
+        self.assertEqual(client.shown, [])
+        self.assertEqual(len(client.server_tabs), 3)
+        self.assertIn("acknowledged away-notify", client.server_tabs[0])
+
     def test_every_ack_and_nak_is_logged(self):
         client = make_client()
         with self.assertLogs(level="INFO") as logs:

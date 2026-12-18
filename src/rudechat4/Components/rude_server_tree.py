@@ -83,7 +83,8 @@ class RudeServerTree(QTreeWidget):
         marks = client.highlighted_channels.get(server, {})
         names = sorted((name for name in client.joined_channels if name not in popped_out),
                        key=lambda name: len(name) - len(name.lstrip(prefixes)))
-        return [(name, _name(QColor(self.gui.list_channel_fg)),
+        # A channel still waiting for its WHO is dimmed, as it is in the channel list
+        return [(name, _name(QColor(self.gui.list_channel_fg if name in client.cap_who_for_chan else self.gui.list_channel_needwho_fg)),
                  _name(QColor(marks[name]["bg"])) if marks.get(name) else None) for name in names]
 
     def refresh(self):

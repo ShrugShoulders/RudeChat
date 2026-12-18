@@ -32,5 +32,6 @@ async def initialize_clients(app):
         except Exception as e:
             logging.error(f"Failed to connect to Server_{i+1} due to {e}. Proceeding to the next server.")
 
-    # Make sure the first server in the list is the one selected and shown.
-    app.select_first_server()
+    # Make sure the first server in the list is the one selected and shown. The start-up screen stays as it is,
+    # because servers that connected while the others were being added have already written their lines to it.
+    app.select_first_server(keep_view=app.showing_startup)

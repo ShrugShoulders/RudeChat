@@ -110,7 +110,7 @@ Run it after a change that touches the area. Each item names the code that handl
 - [ ] With an empty `~/.config/rudechat` (move the real one aside), the app writes `settings.json` with a `libera` server and shows the first-run server window. Applying it starts the client. (`config_store.initialise`, `FirstRun`)
 - [ ] With the files of 4.2 in the folder, the settings carry over and the old files move to `old_config/`. (`config_store.initialise`)
 - [ ] On the next launch the first-run window doesn't reappear. (`first_run.txt`)
-- [ ] The main window shows splash art from `Resources/Splashes`, then the server's MOTD after connecting. (`show_startup_art`)
+- [ ] The main window shows the splash art, and each server's `<server>: Connected` line is added under it as that server connects, whichever server is selected. Nothing is cleared until you pick a server or a channel. The server's own text, including the MOTD, is in its tab. (`show_startup_screen`, `announce_connected`)
 - [ ] With two servers, both connect, and the server combo box switches between them. (`initialize_clients`, `on_server_change`)
 - [ ] A server with a bad address reports an error in the console or log and doesn't block the next server.
 

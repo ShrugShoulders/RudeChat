@@ -52,7 +52,7 @@ class Registration:
         """Read until registration is done. Unprocessed text is left in ``client._rx_leftover`` for the
         main receive loop."""
         client = self.client
-        client.show_text(f'Waiting for welcome message from the server.\n')
+        client.registering = True  # The chat view stays as it is until "Connected". The server's text is kept in its tab.
         start_time = asyncio.get_running_loop().time()
         try:
             while True:
@@ -80,6 +80,7 @@ class Registration:
                     await self.give_up()
                     return
         finally:
+            client.registering = False
             client._rx_leftover = self.buffer
 
     async def process(self, data):
@@ -245,8 +246,7 @@ class Registration:
                     client.prtcl_366(tokens)
                     if self.count_366 >= len(client.joined_channels) and self.got_topic >= len(client.joined_channels) and self.znc_connected:
                         await client.send_message("AWAY")
-                        client.clear_chat_if_displayed()
-                        client.show_art_if_displayed()
+                        client.announce_connected()
                         return True
             case "250": client.bprtcl_to_client(tokens)
             case "266": client.bprtcl_to_client(tokens)
@@ -340,8 +340,7 @@ class Registration:
             await client.automatic_join()
         await client.monitor_start()
         await client.send_message("AWAY")
-        client.clear_chat_if_displayed()
-        client.show_art_if_displayed()
+        client.announce_connected()
         client.gui.scroll_on_channel_click()
 
     def reset_timer(self, symbol):
@@ -378,8 +377,7 @@ class Registration:
                 await client.send_message(f'CAP REQ :{cap}')
         await client.send_message("AWAY")
         await asyncio.sleep(0.8)
-        client.clear_chat_if_displayed()
-        client.show_art_if_displayed()
+        client.announce_connected()
         client.gui.scroll_on_channel_click()
 
 

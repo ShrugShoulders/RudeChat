@@ -69,14 +69,18 @@ class NavigationMixin:
 
         self.on_server_change(None)
 
-    def select_first_server(self):
+    def select_first_server(self, keep_view=False):
+        """Select the first server. With ``keep_view`` the chat view is left as it is (the start-up screen)."""
         server_count = self.server_selector_box.count()
         index_server = 0
 
         if server_count > 0:
+            if keep_view:
+                self.server_selector_box.blockSignals(True)  # The change signal would redraw the view too
             self.server_selector_box.setCurrentIndex(index_server)
+            self.server_selector_box.blockSignals(False)
 
-            self.on_server_change(None)
+            self.on_server_change(None, keep_view=keep_view)
             return
 
     def get_channel_selector_items(self) -> list[str]:
@@ -102,7 +106,7 @@ class NavigationMixin:
         self.force_click(channel)
 
     # Event Handling
-    def on_server_change(self, event):
+    def on_server_change(self, event, keep_view=False):
         # Get the selected server name and its index
         selected_server_index = self.server_selector_box.currentIndex()
         selected_server = self.server_selector_box.currentText()
@@ -136,11 +140,12 @@ class NavigationMixin:
             # Clear Widgets
             self.clear_topic_label()
             self.clear_user_list()
-            self.clear_text_widget()
+            if not keep_view:
+                self.clear_text_widget()
 
-            # Display the MOTD if available
-            self.show_startup_art()
-            self.irc_client.display_server_motd(actual_server)
+                # Display the MOTD if available
+                self.show_startup_art()
+                self.irc_client.display_server_motd(actual_server)
             self.update_users_label()
             self.highlight_who_channels()
             self.update_channel_label()

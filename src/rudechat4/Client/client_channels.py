@@ -239,18 +239,26 @@ class ChannelMixin:
         context = _pop_out_context.get()
         if context is not None:
             context[1].insert_text(message.rstrip("\n"))
-        elif self.is_displayed():
+        elif self.is_displayed() and not self.registering:
             self.gui.insert_text_widget(message)
         elif store:
             self.add_server_message(message if message.endswith("\n") else message + "\n")
 
-    def clear_chat_if_displayed(self):
-        if self.is_displayed():
-            self.gui.clear_text_widget()
+    def announce_connected(self):
+        """Say ``<server>: Connected`` once registration is done. Nothing on screen is cleared or replaced.
 
-    def show_art_if_displayed(self):
-        if self.is_displayed():
-            self.gui.show_startup_art()
+        While the chat view is still the start-up screen the line goes there, for any server, under the splash art.
+
+        The line is also kept in the server's tab, so it is there when you pick the server later.
+        """
+        self.registering = False
+        message = f"{self.server_name}: Connected\n"
+        logging.info(f"{self.server_name}: Connected. On the start-up screen: {self.gui.showing_startup}. Selected: {self.is_displayed()}.")
+        self.add_to_server_tab(message)
+        if self.gui.showing_startup:
+            self.gui.insert_text_widget(message)  # Every server's line goes under the splash, whichever is selected
+        else:
+            self.show_text(message, store=False)
 
     def update_gui_channel_list(self):
         # The list belongs to the server on screen. A client joining in the background must not replace it.

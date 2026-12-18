@@ -70,6 +70,7 @@ class RudeChatClient(
         self.chantypes = ['#', '&']
         self.joined_channels = []
         self.motd_lines = []
+        self.registering = False  # True while the connect waits for the server's welcome. See Registration.run
         self.ignore_list = []
         self._nick_color_index = None  # (colors dict, its length, {lowercase nick: key}), see ansi_color_nickname
         self._mention_nick_cache = {}  # channel -> (users and mode symbols it was built from, lowercase nicks)

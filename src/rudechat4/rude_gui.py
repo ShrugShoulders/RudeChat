@@ -50,6 +50,7 @@ class RudeGui(
         self.decode_pool = QThreadPool(self)  # One thread, so decoded text arrives in the order it was sent
         self.decode_pool.setMaxThreadCount(1)
         self.display_generation = 0
+        self.showing_startup = False  # True while the chat view is still the start-up screen. See show_startup_screen
         self.pinned_generation = None  # While a channel's history is being added, keep the view at the bottom
         # Nickname colour saves are batched: callers mark the files dirty and one timer writes them.
         self.colors_dirty = False

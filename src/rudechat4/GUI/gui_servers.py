@@ -13,7 +13,7 @@ class ServersMixin:
     def init_client(self):
         self.irc_client = RudeChatClient(self.chat_box, self.text_field, self.master, self)
         self.apply_settings()
-        self.show_startup_art()
+        self.show_startup_screen()
 
     # Client Management
     @staticmethod
@@ -53,7 +53,7 @@ class ServersMixin:
         self.server_selector_box.addItem(server_name)
         self.server_selector_box.blockSignals(False)
         if self.server_selector_box.count() == 1:
-            self.select_first_server()
+            self.select_first_server(keep_view=self.showing_startup)
         return True
 
     @staticmethod

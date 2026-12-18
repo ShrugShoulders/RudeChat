@@ -411,27 +411,23 @@ class CapabilitiesMixin:
                 # Handle away-notify ACK
                 if "away-notify" in acknowledged_capabilities and not self.away_notify:
                     data = f"{self.server_name}: Server acknowledged away-notify capability.\n"
-                    self.show_text(f"\n{self.server_name}: Server acknowledged away-notify capability.\n", store=False)
                     self.add_server_message(data)
                     self.away_notify = True
 
                 # Handle account-notify ACK
                 if "account-notify" in acknowledged_capabilities and not self.account_notify:
                     data = f"{self.server_name}: Server acknowledged account-notify capability.\n"
-                    self.show_text(f"\n{self.server_name}: Server acknowledged account-notify capability.\n", store=False)
                     self.add_server_message(data)
                     self.account_notify = True
 
                 if "extended-join" in acknowledged_capabilities and not self.extended_join:
                     data = f"{self.server_name}: Server acknowledged extended-join capability.\n"
-                    self.show_text(f"\n{self.server_name}: Server acknowledged extended-join capability.\n", store=False)
                     self.add_server_message(data)
                     self.extended_join = True
 
                 # Handle SASL ACK
                 if "sasl" in acknowledged_capabilities and self.sasl_enabled:
                     data = f"{self.server_name}: Server acknowledged SASL capability.\n"
-                    self.show_text(f"\n{self.server_name}: Server acknowledged SASL capability.\n", store=False)
                     self.add_server_message(data)
                     await self.sasl_start()
 
