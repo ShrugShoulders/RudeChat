@@ -3,12 +3,34 @@ import logging
 import os
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QAction, QIcon
+from PyQt6.QtGui import QAction, QIcon, QPixmap
 from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from rudechat4.Util.background import spawn
 from rudechat4.Util.rude_formatter import notification_text
 from rudechat4.global_variables import G_SOURCE_DIR
+
+
+TRAY_SIZES = (16, 22, 24, 32, 48, 64, 128)
+
+
+def tray_icon_image():
+    """The tray icon: the installed theme icon when there is one, else the app icon at the sizes trays ask for.
+
+    Linux tray hosts (GNOME's AppIndicator, KDE, Cinnamon) choose their own size, and some draw a generic gear
+    for an icon that has one size or no name. The `.deb` installs an icon called ``rudechat``, so that is tried
+    first by name. The pixmaps follow, so a host that can't look the name up still has an image to scale.
+    """
+    icons = os.path.join(G_SOURCE_DIR, 'Resources', 'Icons')
+    drawn = QPixmap(os.path.join(icons, 'rude_icon_round_tray.png'))   # Drawn by hand at 32 pixels
+    large = QPixmap(os.path.join(icons, 'rude_icon_round.png'))
+    icon = QIcon()
+    for size in TRAY_SIZES:
+        if size == 32 and not drawn.isNull():
+            icon.addPixmap(drawn)
+        elif not large.isNull():
+            icon.addPixmap(large.scaled(size, size, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+    return QIcon.fromTheme('rudechat', icon)
 
 
 class TrayMixin:
@@ -17,9 +39,8 @@ class TrayMixin:
     # Tray Icon Management
     def create_tray_icon(self):
         # Create the tray icon
-        icon_file = os.path.join(G_SOURCE_DIR, 'Resources/Icons/rude_icon_round_tray.png')
         self.tray_icon = QSystemTrayIcon()
-        self.tray_icon.setIcon(QIcon(icon_file))
+        self.tray_icon.setIcon(tray_icon_image())
 
         # Create context menu
         tray_menu = QMenu()

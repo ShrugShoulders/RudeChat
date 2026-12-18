@@ -128,6 +128,8 @@ Theme values come from the app settings, which `RudeGui.read_config` reads. `Rud
 
 `create_tray_icon` builds a `QSystemTrayIcon` with a Show and Quit menu.
 
+- `tray_icon_image` gives it the installed theme icon `rudechat` when there is one (the `.deb` installs it), and otherwise the app icon at 16, 22, 24, 32, 48, 64 and 128 pixels. Linux tray hosts choose their own size, and some show a generic gear for an icon with a single size and no name.
+
 - `send_to_tray` hides the main window and shows a balloon message. With no tray (`tray_available` is false) it minimises the window instead. It does nothing when `minimize_to_tray` is false.
 - `restore_from_tray` shows, raises and activates the window.
 - `trigger_desktop_notification` uses `tray_icon.showMessage` for mentions and DMs. It skips the notification when `QApplication.activeWindow()` is not None, meaning the app is in focus.
