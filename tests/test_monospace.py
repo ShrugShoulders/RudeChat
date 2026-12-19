@@ -197,6 +197,14 @@ class Monospace(unittest.TestCase):
         self.assertTrue(fonts.css_family("Fancy Mono").endswith(f'"{found}"'))
         self.assertEqual(fonts.mono_font("Fancy Mono", 12).families()[-1], found)
 
+    def test_a_font_installed_on_purpose_beats_noto_color_emoji(self):
+        # Fedora's Noto Color Emoji is COLRv1, which Qt can't draw, so Twemoji must win when both are installed.
+        with mock.patch.object(fonts, "installed_families", lambda: ["Noto Color Emoji", "Twemoji Mozilla", "Hack"]):
+            self.assertEqual(fonts.emoji_family(refresh=True), "Twemoji Mozilla")
+        with mock.patch.object(fonts, "installed_families", lambda: ["Noto Emoji", "Hack"]):
+            self.assertEqual(fonts.emoji_family(refresh=True), "Noto Emoji")
+        fonts.emoji_family(refresh=True)
+
     def test_the_first_emoji_font_in_the_list_wins(self):
         with mock.patch.object(fonts, "installed_families", lambda: ["Noto Color Emoji", "segoe ui emoji", "Hack"]):
             self.assertEqual(fonts.emoji_family(refresh=True), "segoe ui emoji")

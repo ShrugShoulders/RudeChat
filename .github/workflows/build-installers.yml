@@ -133,6 +133,18 @@ jobs:
       - name: Smoke test the bundled app
         run: python .github/scripts/smoke_test.py dist/rudechat/rudechat 15
 
+      # The Fedora job packages this same bundle. A tarball keeps the file modes, which an artifact zip would lose.
+      - name: Keep the bundle for the .rpm
+        run: tar -czf rudechat-bundle.tar.gz -C dist rudechat
+
+      - name: Upload the bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: bundle-linux-portable
+          path: rudechat-bundle.tar.gz
+          retention-days: 1
+          if-no-files-found: error
+
       # ---------------- LINUX (.deb) ----------------
       - name: Package Linux .deb
         run: |
@@ -171,13 +183,15 @@ jobs:
   # 2. FEDORA / RHEL (.rpm) via Official Fedora Container
   # =========================================================================
   build-fedora-rpm:
-    needs: tests
+    # The bundle is built once, on Debian 12 (glibc 2.36), in build-debian-ubuntu. Building here would link it to the
+    # glibc of whatever fedora:latest is, and RPM turns that into a requirement a older Fedora can't meet.
+    needs: [tests, build-debian-ubuntu]
     runs-on: ubuntu-latest
     container: fedora:latest
     steps:
-      - name: Install Fedora build tools & Python
+      - name: Install Fedora packaging tools and the libraries the app uses
         run: |
-          dnf install -y python3 python3-pip python3-devel rpm-build binutils mesa-libEGL mesa-libGL libxkbcommon-x11 xcb-util-cursor dbus-libs alsa-lib-devel git freetype fontconfig glib2
+          dnf install -y python3 rpm-build binutils tar gzip file findutils mesa-libEGL mesa-libGL libxkbcommon-x11 xcb-util-cursor dbus-libs alsa-lib git freetype fontconfig glib2
 
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -185,18 +199,18 @@ jobs:
       - name: Read the version and check it against the tag
         run: python3 .github/scripts/version.py
 
-      - name: Check Python version (3.13 or newer)
-        run: |
-          python3 -c "import sys; print(sys.version); assert sys.version_info >= (3, 13), 'RudeChat needs Python 3.13 or newer'"
+      - name: Download the bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: bundle-linux-portable
+          path: bundle
 
-      - name: Build with PyInstaller
+      - name: Unpack the bundle
         run: |
-          python3 -m pip install --upgrade pip
-          pip3 install . pyinstaller
-          python3 -c "import pathlib; pathlib.Path('ci_entry.py').write_text('import runpy\nrunpy.run_module(chr(114)+chr(117)+chr(100)+chr(101)+chr(99)+chr(104)+chr(97)+chr(116)+chr(52), run_name=chr(95)*2+chr(109)+chr(97)+chr(105)+chr(110)+chr(95)*2)\n')"
-          python3 -m PyInstaller --noconfirm --windowed --name "rudechat" --paths=src --collect-submodules=rudechat4 --collect-data=spellchecker --icon=src/rudechat4/Resources/Icons/rude_icon_round.png "--add-data=src/rudechat4/Resources:rudechat4/Resources" "--add-data=src/rudechat4/DefaultConfig:rudechat4/DefaultConfig" ci_entry.py
+          mkdir -p dist
+          tar -xzf bundle/rudechat-bundle.tar.gz -C dist
 
-      - name: Smoke test the bundled app
+      - name: Smoke test the bundled app on Fedora
         run: python3 .github/scripts/smoke_test.py dist/rudechat/rudechat 15
 
       - name: Package .rpm
@@ -209,6 +223,10 @@ jobs:
           %global _build_id_links none
           %global __strip /bin/true
           %global debug_package %{nil}
+          # The bundle carries its own libraries. Letting RPM scan them would make the package require the glibc
+          # it was built against and provide libQt6 and friends to every other package.
+          %global __provides_exclude_from ^/opt/rudechat/.*$
+          %global __requires_exclude_from ^/opt/rudechat/.*$
           Name:           rudechat
           Version:        ${VERSION_BASE}
           Release:        ${VERSION_REVISION}%{?dist}

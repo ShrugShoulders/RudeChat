@@ -21,9 +21,11 @@ GENERIC = "monospace"
 # Monospace fonts that come with the systems, best first. One of them follows Hack in the font lists.
 SYSTEM_MONOSPACE = ("Menlo", "Monaco", "Consolas", "Courier New", "DejaVu Sans Mono", "Liberation Mono",
                     "Noto Sans Mono", "Courier")
-# Colour emoji fonts, best first: macOS, Windows, Linux (Noto is the usual one), then others some systems have.
-EMOJI_FAMILIES = ("Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Twemoji Mozilla", "EmojiOne Color",
-                  "JoyPixels", "Symbola")
+# Colour emoji fonts, best first: macOS, Windows, then the Linux ones. Noto Color Emoji is the usual Linux font, but
+# newer builds (Fedora's, for one) are in the COLRv1 format, which Qt can't draw, so it ranks after the fonts someone
+# installs on purpose. Those are bitmap or COLRv0 fonts that Qt does draw. Noto Emoji is the black-and-white last resort.
+EMOJI_FAMILIES = ("Apple Color Emoji", "Segoe UI Emoji", "Twemoji Mozilla", "EmojiOne Color", "JoyPixels",
+                  "Noto Color Emoji", "Symbola", "Noto Emoji")
 
 _loaded = set()      # Font files already given to Qt.
 _warned = set()      # Families already reported, so each is logged once.
