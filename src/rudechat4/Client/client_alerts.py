@@ -120,13 +120,24 @@ class AlertsMixin:
 
         return
 
+    def is_reading_private_chat(self, name):
+        """True when ``name`` is a private chat and it is the tab on screen: you are reading it as the line arrives."""
+        if not name or not self.current_channel or name.startswith(tuple(self.chantypes)):
+            return False
+        return self.is_displayed() and self.casefold(name) == self.casefold(self.current_channel)
+
     async def trigger_beep_notification(self, sender=None, channel_name=None, message_content=None):
         """
         You've been pinged! Plays a beep or noise on mention.
+
+        A private chat that is selected makes no sound, since the line is in front of you. The desktop notification
+        is left to ``trigger_desktop_notification``, which already stays quiet while the window is in focus.
         """
         try:
             thread = None
-            if sys.platform.startswith("linux"):
+            if self.is_reading_private_chat(channel_name):
+                pass
+            elif sys.platform.startswith("linux"):
                 thread = threading.Thread(target=self.linux_trigger_sound, daemon=True)  # A stuck player must not keep RudeChat running
 
             elif sys.platform == "darwin":
