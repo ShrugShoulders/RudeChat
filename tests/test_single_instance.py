@@ -3,6 +3,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -31,6 +32,18 @@ class OneCopy(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = folder.name
 
+    def launch(self, instance):
+        """``acquire`` for a second copy. Another process would answer from its own event loop; here the first copy
+        shares this thread, and on Windows a named pipe is not served while this thread sits in a blocking wait. So
+        the second copy waits on another thread while this one keeps its event loop turning."""
+        result = []
+        worker = threading.Thread(target=lambda: result.append(instance.acquire()))
+        worker.start()
+        while worker.is_alive():
+            QTest.qWait(10)
+        worker.join()
+        return result[0]
+
     def copy(self):
         instance = si.SingleInstance(self.folder)
         self.addCleanup(instance.release)
@@ -45,7 +58,7 @@ class OneCopy(unittest.TestCase):
         shown = []
         first.activated.connect(lambda: shown.append(True))
         self.assertEqual(first.acquire(), si.STARTED)
-        self.assertEqual(second.acquire(), si.HANDED_OFF)
+        self.assertEqual(self.launch(second), si.HANDED_OFF)
         QTest.qWait(300)
         self.assertEqual(shown, [True])
 
@@ -55,7 +68,7 @@ class OneCopy(unittest.TestCase):
         first.activated.connect(lambda: shown.append(True))
         first.acquire()
         for _ in range(2):
-            self.assertEqual(self.copy().acquire(), si.HANDED_OFF)
+            self.assertEqual(self.launch(self.copy()), si.HANDED_OFF)
             QTest.qWait(200)
         self.assertEqual(len(shown), 2)
 
@@ -63,7 +76,7 @@ class OneCopy(unittest.TestCase):
         first = self.copy()
         first.acquire()
         first.server.close()   # Still holds the lock, but answers nobody
-        self.assertEqual(self.copy().acquire(), si.BLOCKED)
+        self.assertEqual(self.launch(self.copy()), si.BLOCKED)
 
     def test_releasing_lets_the_next_copy_start(self):
         first = self.copy()

@@ -248,14 +248,14 @@ class SmallWindowsTheme(unittest.TestCase):
         self.saved_theme()
         editor = self.shown(NickEditor(lambda key, value: None))
         self.assertEqual(pixel(editor), "#123456")
-        self.assertEqual(pixel(editor.color_input, 6, 6), "#654321")
+        self.assertEqual(pixel(editor.color_input, 6, 2), "#654321")   # Above the glyphs: text and placeholder are anti-aliased in other colours
 
     def test_the_channel_list_editor_uses_the_saved_theme(self):
         from rudechat4.GUI.channel_expand import ChannelExp
         self.saved_theme()
         editor = self.shown(ChannelExp("#a,#b", lambda value: None))
         self.assertEqual(pixel(editor), "#123456")
-        self.assertEqual(pixel(editor.channel_input, 6, 6), "#654321")
+        self.assertEqual(pixel(editor.channel_input, 6, 2), "#654321")   # Above the glyphs: text and placeholder are anti-aliased in other colours
 
     def test_the_user_info_window_uses_the_main_windows_theme(self):
         from rudechat4.GUI.gui_windows import WindowsMixin
