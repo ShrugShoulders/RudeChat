@@ -88,9 +88,6 @@ class InputMixin:
             await self.send_message(f"AWAY :Away @ {timestamp}")
             self.gui.update_users_label()
 
-    async def tray_quit(self):
-        self.gui.client_shutdown("Client Quit")
-
     async def command_parser(self, user_input, pop_out=None):
         """Run a slash command. ``pop_out`` is ``(channel, window)`` when it was typed in a pop-out."""
         token = _pop_out_context.set(pop_out) if pop_out is not None else None
@@ -241,7 +238,7 @@ class InputMixin:
                     if user:
                         await self.ping_user(user)
                 else:
-                    await self.ping_server()
+                    await self.ping_server(show_reply=True)
             case "quit":
                 self.gui.client_shutdown(rude_ircutil.text_after(args, 1) or None)
                 return

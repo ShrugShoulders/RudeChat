@@ -16,13 +16,14 @@ import types
 from PyQt6.QtGui import QColor, QPalette
 
 from rudechat4.Util import config_store
-from rudechat4.Util.config_values import checked_color, checked_font_size
-from rudechat4.Util.fonts import css_family
+from rudechat4.Util.config_values import checked_color, checked_font_size, checked_font_style
+from rudechat4.Util.fonts import css_family, css_style
 from rudechat4.global_variables import G_SOURCE_DIR
 
 # attribute on RudeGui -> its default in DefaultConfig/gui_config.ini
 DEFAULTS = {
     "window_bg": "#1b1e20", "window_fg": "#C0FFEE", "window_font_family": "Hack", "window_font_size": 12,
+    "window_font_style": "",
     "entry_bg": "#2a2e32", "entry_fg": "#C0FFEE", "list_bg": "#1b1e20", "list_channel_fg": "#C0FFEE",
     "list_channel_current_bg": "#2986cc", "scrollbar_bg": "#2a2e32", "url_color": "#3d85c6",
 }
@@ -31,6 +32,7 @@ DEFAULTS = {
 # Where each one lives in gui_config.ini, for a window shown before the main window exists (first run).
 SECTIONS = {
     "window_bg": "Chat", "window_fg": "Chat", "window_font_family": "Chat", "window_font_size": "Chat",
+    "window_font_style": "Chat",
     "entry_bg": "Entry", "entry_fg": "Entry", "list_bg": "Lists", "list_channel_fg": "Lists",
     "list_channel_current_bg": "Lists", "scrollbar_bg": "Utility", "url_color": "Utility",
 }
@@ -44,6 +46,8 @@ def theme_from_settings():
         raw = config.get(SECTIONS[name], name, fallback=str(default)).strip() or str(default)
         if name == "window_font_size":
             raw = checked_font_size(raw, default, name)
+        elif name == "window_font_style":
+            raw = checked_font_style(raw, name)
         elif name != "window_font_family":
             raw = checked_color(raw, default, name)
         values[name] = raw
@@ -115,7 +119,8 @@ def window_stylesheet(gui):
     handle = mix(v["scrollbar_bg"], v["window_fg"], 0.4)
     box = mix(v["window_bg"], v["window_fg"], 0.55)   # The outline of a check box: the style's own is nearly invisible on a dark window
     tick = check_mark(selection)
-    font = f"font-family: {css_family(v['window_font_family'])}; font-size: {v['window_font_size']}px;"
+    font = (f"font-family: {css_family(v['window_font_family'])}; font-size: {v['window_font_size']}px; "
+            f"{css_style(v['window_font_style'])}")
     return f"""
         QWidget {{ color: {v['window_fg']}; background-color: {v['window_bg']}; {font} }}
         QLabel, QCheckBox, QRadioButton, QGroupBox {{ background-color: transparent; }}

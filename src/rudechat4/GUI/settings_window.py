@@ -22,7 +22,7 @@ from rudechat4.Util.atomic_write import make_private_dir
 from rudechat4.Util.preset_files import CUSTOM
 from rudechat4.global_variables import ICON_FILE
 
-APPEARANCE_ENDINGS = ("_bg", "_fg", "_color", "_font_family", "_font_size")
+APPEARANCE_ENDINGS = ("_bg", "_fg", "_color", "_font_family", "_font_size", "_font_style")
 
 
 def is_appearance(section, option):

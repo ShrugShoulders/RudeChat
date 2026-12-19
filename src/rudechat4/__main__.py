@@ -16,7 +16,7 @@ from rudechat4 import __version__
 from rudechat4.Client.init_clients import initialize_clients  # Client Initialiser
 from rudechat4.GUI.rude_first_run import FirstRun  # First Run Config Window
 from rudechat4.Util.background import spawn
-from rudechat4.Util import config_store  # Settings, converted from older versions at start-up
+from rudechat4.Util import config_store, error_hook, exit_guard  # Settings, converted from older versions at start-up; logs a stray error; ends a stuck exit
 from rudechat4.Util.event_loop import PUMP_SECONDS, LoopWatch, current_loop  # Finds or creates the asyncio loop, and times its passes
 from rudechat4.Util.fonts import load_bundled_fonts  # Gives Qt the bundled monospace font
 from rudechat4.Util.rude_logger import configure_logging  # Logging Initialiser
@@ -122,6 +122,7 @@ def __main__():
     loop = current_loop()
 
     app = QApplication(sys.argv)
+    error_hook.install()  # Before any window: an error in a slot is logged, not fatal
     try:
         problems = config_store.initialise()
     except (config_store.SettingsError, OSError) as e:
@@ -164,7 +165,9 @@ def __main__():
     root.show()
     if platform.system() == "Darwin":
         app.applicationStateChanged.connect(root.app_state_changed)
-    app.exec()
+    code = app.exec()
+    exit_guard.start(code)  # A stuck thread must not leave the process running with no window
+    return code
 
 if __name__ == '__main__':
     sys.exit(__main__())

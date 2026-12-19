@@ -58,7 +58,7 @@ Small Qt widget subclasses used by `RudeGui`.
 | `rude_format_bar.py` | `RudeFormatBar`, the row of formatting buttons under an entry | |
 | `rude_color_picker.py` | `RudeColorPicker`, the popup grid of the 99 IRC colours with recent picks | |
 | `rude_format_preview.py` | `RudeFormatPreview`, a highlighter that shows codes' effect in the entry while typing | |
-| `rude_font_picker.py` | `RudeFontPicker`, the font button in the settings window, which opens `QFontDialog` | |
+| `rude_font_picker.py` | `RudeFontPicker`, the font button in the settings window, which opens `QFontDialog` and sets the family, size and style | |
 | `rude_color_option.py` | `RudeColorOption`, a label with a colour picker (`pickColor`) | 0 / 5 |
 
 ## GUI/
@@ -89,8 +89,10 @@ Dialogs and secondary windows.
 | `rude_logger.py` | `configure_logging()` sets up console logging at DEBUG and rotating file logging at INFO, once. `enable_debug_logging()` lowers the file to DEBUG. Log file is `RudeChat4.log` in the config folder. | 0 / 1 |
 | `nick_cleaner.py` | `is_valid_nickname` and `clean_nicknames` filter out nicknames IRC wouldn't accept. | 0 / 2 |
 | `config_store.py` | The one place `settings.json` is read and written, and where the files of earlier versions are converted. | - |
-| `config_values.py` | `checked_color` and `checked_font_size` check colours and font sizes from the app settings and fall back to the default with a logged warning. | 2 / 2 |
+| `config_values.py` | `checked_color`, `checked_font_size` and `checked_font_style` check colours, font sizes and font styles from the app settings and fall back to the default with a logged warning. | 2 / 2 |
 | `shortcuts.py` | The shortcut actions and their defaults. `read_shortcuts` reads the `[Shortcuts]` section of the app settings, and `problem_with`, `conflicts` and `problems_in` check keys for the editor. `help_lines` builds the Key Bindings part of `/help` from the keys in use. | 7 / 7 |
+| `error_hook.py` | `install` sets `sys.excepthook` and `threading.excepthook` to log what nothing caught. PyQt6 aborts the process when an exception escapes a slot and the hook is still Python's own. | 3 / 3 |
+| `exit_guard.py` | `start` runs when the Qt loop has ended. If Python hasn't exited 5 seconds later (a non-daemon thread is stuck in a connect, a DNS lookup or a sound player) it logs the threads that are holding it and ends the process with `os._exit`. `blocking_threads` lists them. | 4 / 4 |
 | `event_loop.py` | `current_loop` returns the running loop, else the loop set for the thread, else makes and sets one. Python 3.14 no longer creates a loop on demand, so nothing calls `get_event_loop()` directly. | 1 / 1 |
 | `dcc.py` | DCC without sockets: `parse_offer` reads an offer, `safe_filename` and `address_problem` decide what is acceptable, and `DccSettings` reads the `[DCC]` section. See [dcc.md](dcc.md). | 0 / 14 |
 | `format_codes.py` | Colour and format codes without Qt: wrap, insert, strip, `scan` (what a line of codes looks like, for the preview) and `shorthand_to_codes`. | 

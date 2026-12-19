@@ -15,6 +15,8 @@ import re
 
 from PyQt6.QtGui import QFont, QFontDatabase, QGuiApplication
 
+from rudechat4.Util.config_values import parse_font_style
+
 BUNDLED_FAMILY = "Hack"
 FONT_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Resources", "Fonts")
 GENERIC = "monospace"
@@ -22,8 +24,8 @@ GENERIC = "monospace"
 SYSTEM_MONOSPACE = ("Menlo", "Monaco", "Consolas", "Courier New", "DejaVu Sans Mono", "Liberation Mono",
                     "Noto Sans Mono", "Courier")
 # Colour emoji fonts, best first: macOS, Windows, then the Linux ones. Noto Color Emoji is the usual Linux font, but
-# newer builds (Fedora's, for one) are in the COLRv1 format, which Qt can't draw, so it ranks after the fonts someone
-# installs on purpose. Those are bitmap or COLRv0 fonts that Qt does draw. Noto Emoji is the black-and-white last resort.
+# it is installed with many systems whether or not it works (a Fedora 45 test had copies with no glyph data), so it
+# ranks after the fonts someone installs on purpose. Noto Emoji is the black-and-white last resort.
 EMOJI_FAMILIES = ("Apple Color Emoji", "Segoe UI Emoji", "Twemoji Mozilla", "EmojiOne Color", "JoyPixels",
                   "Noto Color Emoji", "Symbola", "Noto Emoji")
 
@@ -200,9 +202,55 @@ def css_family(family):
     return ", ".join(parts)
 
 
-def mono_font(family, size):
+def css_style(style):
+    """The style sheet declarations for ``style`` (words such as ``bold italic``), or an empty text for none.
+
+    Each ends in a semicolon and a space, so the result can follow other declarations.
+    """
+    words = parse_font_style(style)[0]
+    parts = []
+    if "bold" in words:
+        parts.append("font-weight: bold;")
+    if "italic" in words:
+        parts.append("font-style: italic;")
+    lines = [name for word, name in (("underline", "underline"), ("strikeout", "line-through")) if word in words]
+    if lines:
+        parts.append(f"text-decoration: {' '.join(lines)};")
+    return " ".join(parts) + (" " if parts else "")
+
+
+def apply_style(target, style):
+    """Turn on the styles in ``style`` for a ``QFont`` or a ``QTextCharFormat``. Styles not named are left as they are."""
+    words = parse_font_style(style)[0]
+    is_font = isinstance(target, QFont)
+    if "bold" in words:
+        target.setWeight(QFont.Weight.Bold) if is_font else target.setFontWeight(QFont.Weight.Bold)
+    if "italic" in words:
+        target.setItalic(True) if is_font else target.setFontItalic(True)
+    if "underline" in words:
+        target.setUnderline(True) if is_font else target.setFontUnderline(True)
+    if "strikeout" in words:
+        target.setStrikeOut(True) if is_font else target.setFontStrikeOut(True)
+
+
+def style_of(font):
+    """The style words for a ``QFont``, as the dialog chose them."""
+    words = []
+    if font.weight() >= QFont.Weight.DemiBold:
+        words.append("bold")
+    if font.italic():
+        words.append("italic")
+    if font.underline():
+        words.append("underline")
+    if font.strikeOut():
+        words.append("strikeout")
+    return " ".join(words)
+
+
+def mono_font(family, size, style=""):
     """A ``QFont`` for ``family``, which stays monospace when ``family`` is missing."""
     font = QFont(family, size)
+    apply_style(font, style)
     font.setFamilies(family_list(family))
     if not is_proportional(family):  # The hints could make Qt pass over a proportional font the user chose
         font.setStyleHint(QFont.StyleHint.Monospace)

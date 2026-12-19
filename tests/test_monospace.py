@@ -198,7 +198,7 @@ class Monospace(unittest.TestCase):
         self.assertEqual(fonts.mono_font("Fancy Mono", 12).families()[-1], found)
 
     def test_a_font_installed_on_purpose_beats_noto_color_emoji(self):
-        # Fedora's Noto Color Emoji is COLRv1, which Qt can't draw, so Twemoji must win when both are installed.
+        # Noto Color Emoji comes with the system and can be broken, so a font installed on purpose wins.
         with mock.patch.object(fonts, "installed_families", lambda: ["Noto Color Emoji", "Twemoji Mozilla", "Hack"]):
             self.assertEqual(fonts.emoji_family(refresh=True), "Twemoji Mozilla")
         with mock.patch.object(fonts, "installed_families", lambda: ["Noto Emoji", "Hack"]):
@@ -331,6 +331,7 @@ class InTheWindows(unittest.TestCase):
         for key in ("window", "chat", "entry", "list"):
             setattr(gui, f"{key}_font_family", "Fancy Mono")
             setattr(gui, f"{key}_font_size", 12)
+            setattr(gui, f"{key}_font_style", "")
         for key in ("window_fg", "window_bg", "chat_fg", "chat_bg", "entry_fg", "entry_bg", "entry_selected_bg",
                     "list_bg", "list_user_fg", "list_channel_fg", "scrollbar_bg"):
             setattr(gui, key, "#123456")

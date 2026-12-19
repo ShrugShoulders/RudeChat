@@ -17,7 +17,7 @@ from rudechat4.Components.rude_text_browser import RudeTextBrowser
 from rudechat4.Components.rude_topic_label import RudeTopicLabel
 from rudechat4.Components.rude_user_list_widget import RudeUserListWidget
 from rudechat4.Util.background import spawn
-from rudechat4.Util.fonts import css_family
+from rudechat4.Util.fonts import css_family, css_style
 from rudechat4.Util.format_codes import shorthand_to_codes
 from rudechat4.Util.rude_formatter import RudeFormatter, restyle_font
 from rudechat4.global_variables import ICON_FILE
@@ -253,7 +253,8 @@ class RudePopout(QObject):
     def set_theme(self, Form):
         """Give this window the colours and fonts the main window has, piece for piece as ``RudeGui.set_gui_theme`` does."""
         g = self.parentGui
-        label_font = f"font-family: {css_family(g.window_font_family)}; font-size: {g.window_font_size}px;"
+        label_font = (f"font-family: {css_family(g.window_font_family)}; font-size: {g.window_font_size}px; "
+                      f"{css_style(getattr(g, 'window_font_style', ''))}")
         label_style = f"color: {g.window_fg}; background-color: {g.window_bg}; {label_font}"
         self.topic_label.setStyleSheet(label_style)
         self.topic_label.set_link_color(g.url_color)
@@ -263,11 +264,12 @@ class RudePopout(QObject):
             background-color: {g.chat_bg};
             font-family: {css_family(g.chat_font_family)};
             font-size: {g.chat_font_size}px;
+            {css_style(getattr(g, 'chat_font_style', ''))}
         """)
 
         # The message entry, like the main window's
         self.input.setStyleSheet(entry_style(g.entry_fg, g.entry_bg, g.entry_selected_bg, g.entry_font_family,
-                                             g.entry_font_size))
+                                             g.entry_font_size, getattr(g, 'entry_font_style', '')))
         self.input.set_preview_colors(g.entry_fg, g.entry_bg)
 
         # Apply User List Theme
@@ -276,6 +278,7 @@ class RudePopout(QObject):
             background-color: {g.list_bg};
             font-family: {css_family(g.list_font_family)};
             font-size: {g.list_font_size}px;
+            {css_style(getattr(g, 'list_font_style', ''))}
         """)
 
         # The window itself (what the main window's ``master`` has), the Pop In button and the scroll bars
@@ -343,7 +346,8 @@ class RudePopout(QObject):
     def apply_font_change(self):
         """The font or colour settings changed. Restyle this window, and the text already in it."""
         self.set_theme(self.form)
-        restyle_font(self.display_text, self.parentGui.chat_font_family, self.parentGui.chat_font_size)
+        restyle_font(self.display_text, self.parentGui.chat_font_family, self.parentGui.chat_font_size,
+                     getattr(self.parentGui, 'chat_font_style', ''))
 
     def retranslateUi(self, Form): 
         _translate = QCoreApplication.translate

@@ -127,15 +127,15 @@ class AlertsMixin:
         try:
             thread = None
             if sys.platform.startswith("linux"):
-                thread = threading.Thread(target=self.linux_trigger_sound)
+                thread = threading.Thread(target=self.linux_trigger_sound, daemon=True)  # A stuck player must not keep RudeChat running
 
             elif sys.platform == "darwin":
                 # macOS-specific notification sound using afplay
-                thread = threading.Thread(target=self.mac_trigger_sound)
+                thread = threading.Thread(target=self.mac_trigger_sound, daemon=True)
 
             elif sys.platform == "win32":
                 # Windows-specific notification using winsound
-                thread = threading.Thread(target=self.win_trigger_sound)
+                thread = threading.Thread(target=self.win_trigger_sound, daemon=True)
 
             if thread:
                 thread.start()

@@ -109,6 +109,7 @@ class RudeChatClient(
         self.writer = None
         self.ping_start_time = None
         self.ping_token = None
+        self.ping_reply_shown = False  # True while the PING in flight was typed by the user
         self.who_user_request = False
         self.whois_user_request = False
         self.isupport_flag = False

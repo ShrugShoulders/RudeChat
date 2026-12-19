@@ -54,6 +54,7 @@ Attributes below are created in `RudeChatClient.__init__` ([`rude_client.py`](..
 | `who_user_request`, `whois_user_request` | The user typed `/who` or `/whois`, so show the reply | `command_parser`, `get_direct_message_target`, GUI user list menu | `bprtcl_who_replies`, `bprtcl_whois_replies`, `whois_display` |
 | `ping_start_time` | `time.monotonic()` when a ping went out, or `None` | `ping_server` | `prtcl_PONG` |
 | `ping_token` | The token of that ping | `ping_server` | `prtcl_PONG` |
+| `ping_reply_shown` | True while the ping in flight was typed (`/ping` with no argument), so its `PONG` is printed once. The keep-alive's `PONG` (token `rc` and digits) is never printed. | `ping_server` | `prtcl_PONG` |
 
 None of these are saved. `reset_state` leaves all of them alone.
 
@@ -216,7 +217,7 @@ All loops share `loop_running`. Cancelling one helper loop only ends that task: 
 
 ### Tasks that are not in a dictionary
 
-Background work is started with `spawn` (`Util/background.py`) instead of a bare `create_task`. It keeps the task in a module-level set until it ends, because asyncio holds only a weak reference, and a done-callback logs any exception the task raised (`Background task <name> failed`) with its traceback. Cancelled tasks log nothing. This covers the Enter key handler, `handle_upload`, `away_client_task`, `tray_quit`, `save_dm_list`, `update_available_macros`, `connect_to_specific_server`, `leave_channel` from the channel menu, the user and server list actions, the pop-out entry box, and the long-running tasks in `tasks`. `stop_async_loop` spares tasks named `on_enter_key` and `quit_client_task` and cancels the rest. Three places still call `create_task` themselves: the startup connect (held in `startup_connects`), the shutdown task (stepped to its end by hand) and the DCC transfers (held by `DccManager`). A test fails if a new bare call appears elsewhere.
+Background work is started with `spawn` (`Util/background.py`) instead of a bare `create_task`. It keeps the task in a module-level set until it ends, because asyncio holds only a weak reference, and a done-callback logs any exception the task raised (`Background task <name> failed`) with its traceback. Cancelled tasks log nothing. This covers the Enter key handler, `handle_upload`, `away_client_task`, `save_dm_list`, `update_available_macros`, `connect_to_specific_server`, `leave_channel` from the channel menu, the user and server list actions, the pop-out entry box, and the long-running tasks in `tasks`. `stop_async_loop` spares tasks named `on_enter_key` and `quit_client_task` and cancels the rest. Three places still call `create_task` themselves: the startup connect (held in `startup_connects`), the shutdown task (stepped to its end by hand) and the DCC transfers (held by `DccManager`). A test fails if a new bare call appears elsewhere.
 
 ### Timers and threads outside asyncio
 
@@ -271,13 +272,13 @@ The old `writer` is closed by `close_connection` before each new connection.
 | Path | What it does |
 | --- | --- |
 | Close button, `minimize_to_tray` on (off by default) | `Window.closeEvent` ignores the close and calls `send_to_tray`, which hides the window, or minimises it when there is no tray. Nothing is saved or stopped. |
-| Tray menu Quit | `quit_from_tray` restores the window and runs `tray_quit`, which calls `client_shutdown("Client Quit")`. |
+| Tray menu Quit | `quit_from_tray` restores the window and calls `client_shutdown("Client Quit")` directly, so it works whichever server is selected, even none. |
 | `/quit [message]` | Calls `client_shutdown(message)`. The message defaults to `RudeChat4`. A `/quit` typed in a pop-out takes the same path. |
 | `client_shutdown` | Sets `shutting_down` (a second call is ignored) and `minimize_to_tray = False`, then schedules `run_shutdown` with `QTimer.singleShot(0, ...)`, so it runs from the Qt event loop and not inside the asyncio loop. `run_shutdown` shows the goodbye window, then steps the asyncio loop by hand, without the 100 ms wait, until `shutdown_clients` ends (at most 12 s). `shutdown_clients` removes the bang channels for every client, sets `loop_running = False` and `disconnect_requested`, then at the same time: saves every client's history, and for each client sends one `QUIT` (1 s limit), cancels its tasks and closes its socket (2 s limit). `destroy_client` then closes the main window. |
 | Close button with `minimize_to_tray` off, or a quit from the application or desktop (Cmd+Q, Dock Quit, logoff) | `closeEvent` ignores the close and calls `client_shutdown`, the same path as `/quit`. |
 | Signal or kill | No handler exists in the code. |
 
-`destroy_client` closes the window at the end of the shutdown. `closeEvent` sees `shutting_down` and accepts that close. `stop_async_loop` is no longer called by any quit path.
+`destroy_client` closes the window at the end of the shutdown. `closeEvent` sees `shutting_down` and accepts that close. After `app.exec()` returns, `__main__` calls `exit_guard.start`: Python waits for every non-daemon thread when it exits, so a thread stuck in a DNS lookup or a sound player would leave the process running with no window. The guard is a daemon timer that logs the blocking threads and ends the process after 5 seconds if it is still there. The sound threads are daemons for the same reason. `stop_async_loop` is no longer called by any quit path.
 
 ## Sensitive data
 

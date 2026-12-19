@@ -5,7 +5,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor
 
 from rudechat4.GUI.window_theme import apply_window_theme
-from rudechat4.Util.fonts import css_family, mono_font
+from rudechat4.Util.fonts import css_family, css_style, mono_font
 from rudechat4.Util.rude_formatter import recolour_text
 from rudechat4.Util.themes import text_on
 
@@ -17,19 +17,21 @@ PAINTED = ("chat_bg", "window_fg", "url_color", "main_nickname_color", "list_bg"
 def users_label_style(gui, colour):
     """The users label in ``colour``, on the theme's background and in its font, like the labels beside it."""
     return (f"color: {colour}; background-color: {gui.window_bg}; "
-            f"font-family: {css_family(gui.window_font_family)}; font-size: {gui.window_font_size}px;")
+            f"font-family: {css_family(gui.window_font_family)}; font-size: {gui.window_font_size}px; "
+            f"{css_style(getattr(gui, 'window_font_style', ''))}".rstrip())
 
 
-def text_style(fg, bg, family, size):
-    return f"color: {fg}; background-color: {bg}; font-family: {css_family(family)}; font-size: {size}px;"
+def text_style(fg, bg, family, size, style=""):
+    return (f"color: {fg}; background-color: {bg}; font-family: {css_family(family)}; font-size: {size}px; "
+            f"{css_style(style)}").rstrip()
 
 
-def entry_style(fg, bg, selection, family, size):
+def entry_style(fg, bg, selection, family, size, style=""):
     selected = f"selection-background-color: {selection}; "
     if QColor(str(selection)).isValid():  # The system's own colour for selected text can vanish on the theme's bar
         selected += f"selection-color: {text_on(selection, fg)}; "
     return (f"color: {fg}; background-color: {bg}; {selected}"
-            f"font-family: {css_family(family)}; font-size: {size}px;")
+            f"font-family: {css_family(family)}; font-size: {size}px; {css_style(style)}").rstrip()
 
 
 def selection_style(list_bg, current_bg, channel_fg):
@@ -94,7 +96,7 @@ class ThemeMixin:
 
     def set_gui_theme(self):  # Apply GUI theme settings
         # Set Chat Font
-        chat_font = mono_font(self.chat_font_family, self.chat_font_size)
+        chat_font = mono_font(self.chat_font_family, self.chat_font_size, self.chat_font_style)
         self.chat_box.setFont(chat_font)
 
         # Apply Topic Label Theme
@@ -103,6 +105,7 @@ class ThemeMixin:
             background-color: {self.window_bg};
             font-family: {css_family(self.window_font_family)};
             font-size: {self.window_font_size}px;
+            {css_style(self.window_font_style)}
         """)
 
         self.master.setStyleSheet(f"""
@@ -112,25 +115,28 @@ class ThemeMixin:
 
         # Apply Chat Box Theme
         self.chat_box.setStyleSheet(text_style(self.chat_fg, self.chat_bg, self.chat_font_family,
-                                               self.chat_font_size))
+                                               self.chat_font_size, self.chat_font_style))
 
         # Apply Input Field Theme
         self.text_field.setStyleSheet(entry_style(self.entry_fg, self.entry_bg, self.entry_selected_bg,
-                                                  self.entry_font_family, self.entry_font_size))
+                                                  self.entry_font_family, self.entry_font_size,
+                                                  self.entry_font_style))
 
         # Apply User List Theme
         self.user_selector_list.setStyleSheet(text_style(self.list_user_fg, self.list_bg, self.list_font_family,
-                                                         self.list_font_size))
+                                                         self.list_font_size, self.list_font_style))
 
         # Apply Channel List Theme
         self.channel_selector_list.setStyleSheet(text_style(self.list_channel_fg, self.list_bg,
-                                                            self.list_font_family, self.list_font_size))
+                                                            self.list_font_family, self.list_font_size,
+                                                            self.list_font_style))
 
         # Apply Scrollbar Theme
         self.setStyleSheet(scrollbar_style(self.scrollbar_bg))
 
         # Apply Labels (User, Server, and Channel Sections)
-        label_font = f"font-family: {css_family(self.window_font_family)}; font-size: {self.window_font_size}px;"
+        label_font = (f"font-family: {css_family(self.window_font_family)}; font-size: {self.window_font_size}px; "
+                      f"{css_style(self.window_font_style)}")
         self.user_selector_label.setStyleSheet(users_label_style(self, self.window_fg))
         # self.server_selector_label.setStyleSheet(f"color: {self.window_fg}; background-color: {self.window_bg};")
         self.channel_selector_label.setStyleSheet(f"color: {self.window_fg}; background-color: {self.window_bg}; {label_font}")

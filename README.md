@@ -185,6 +185,16 @@ A compiled library used a CPU instruction your processor doesn't have. This happ
 3. If you run from source, install an older PyQt6 into the same environment, for example `python -m pip install "PyQt6==6.6.*" "PyQt6-Qt6==6.6.*"`, and try older versions until one runs.
 4. Run `rudechat` from a terminal and include what it prints in your bug report. RudeChat turns on Python's fault handler, so the output shows which line was running when it crashed. Also include `lscpu | grep "Model name"` and how you installed it (the `.deb`, or pip).
 
+### Emoji show as blanks or empty boxes on Linux
+
+RudeChat draws emoji with an emoji font installed on your system. It tries Twemoji Mozilla, EmojiOne Color and JoyPixels first, then Noto Color Emoji, then the black-and-white Noto Emoji. If the font it picks is missing or its files hold no glyphs, emoji come out blank. A Fedora 45 test machine had Noto emoji files with no data in them, and that was the cause.
+
+1. List the emoji fonts: `fc-list | grep -i emoji`. If nothing prints, install one (`fonts-noto-color-emoji` on Debian and Ubuntu, `google-noto-color-emoji-fonts` on Fedora).
+2. If a font is listed but emoji are still blank, check that its file is not empty: `ls -l` the path `fc-list` printed. A file of a few bytes, or one that never changes size after a reinstall, is broken.
+3. Install Twemoji Mozilla (for example `dnf search twemoji` on Fedora) and run `fc-cache -f`. RudeChat prefers it to Noto Color Emoji, so it is used even while the Noto font is still installed.
+4. If it still fails, disable the other emoji fonts in your system's font manager so only a working one is left.
+5. Restart RudeChat. The emoji font is looked up once at start-up. If none is found at all, `RudeChat4.log` has the line "No emoji font was found".
+
 ## Help and bugs
 
 - Chat with us on irc.libera.chat in `#rudechat`.

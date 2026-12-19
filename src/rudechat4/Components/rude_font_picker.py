@@ -5,14 +5,15 @@ from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import QDialog, QFontDialog, QLineEdit, QPushButton
 
 from rudechat4.Util.config_values import FONT_SIZE_RANGE
-from rudechat4.Util.fonts import css_family, plain_family, usable_family
+from rudechat4.Util.fonts import apply_style, css_family, plain_family, style_of, usable_family
 
 
 class RudeFontPicker(QPushButton):
-    """The family, and the size when the dialog is accepted. Styles such as bold are not settings.
+    """The family, and the size and style when the dialog is accepted.
 
-    The size is the field beside it: ``current_size`` says what it holds, and ``sizeChosen`` says what the
-    dialog chose.
+    The size and the style are the fields beside it: ``current_size`` and ``current_style`` say what they hold,
+    and ``sizeChosen`` and ``styleChosen`` say what the dialog chose. The style is words from ``FONT_STYLES``,
+    such as ``bold italic``: the dialog's weight and slant, and its underline and strikeout effects.
 
     A list of the installed fonts is made only when the dialog is opened. A drop-down had to make one each time
     the settings were shown, which was slow on computers with many fonts.
@@ -20,13 +21,15 @@ class RudeFontPicker(QPushButton):
 
     familyChanged = pyqtSignal(str)
     sizeChosen = pyqtSignal(int)
+    styleChosen = pyqtSignal(str)
 
-    def __init__(self, parent, current, current_size=lambda: None):
+    def __init__(self, parent, current, current_size=lambda: None, current_style=lambda: None):
         """A saved font that isn't usable here shows as the font drawn in its place."""
         super().__init__(parent)
         self.setAutoDefault(False)  # Enter in a field must not open the dialog
         self.family = ""
         self.current_size = current_size
+        self.current_style = current_style
         self.setCurrentText(usable_family(current))
         self.clicked.connect(lambda _=False: self.choose())
 
@@ -58,7 +61,9 @@ class RudeFontPicker(QPushButton):
                 sample.setStyleSheet(f"font-family: {css_family(plain_family(font.family()))};")
 
         dialog.currentFontChanged.connect(show_sample)
-        dialog.setCurrentFont(QFont(self.family, self.size_now()))
+        font = QFont(self.family, self.size_now())
+        apply_style(font, self.current_style() or "")
+        dialog.setCurrentFont(font)
         show_sample(QFont(self.family))
         return dialog
 
@@ -70,4 +75,5 @@ class RudeFontPicker(QPushButton):
             low, high = FONT_SIZE_RANGE
             if chosen.pointSize() > 0:
                 self.sizeChosen.emit(max(low, min(high, chosen.pointSize())))
+            self.styleChosen.emit(style_of(chosen))
         dialog.deleteLater()

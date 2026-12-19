@@ -8,7 +8,6 @@ from PyQt6.QtGui import QAction, QIcon, QPixmap
 from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from rudechat4.GUI.desktop_notify import DesktopNotifier
-from rudechat4.Util.background import spawn
 from rudechat4.Util.rude_formatter import notification_text
 from rudechat4.global_variables import G_SOURCE_DIR
 
@@ -96,7 +95,7 @@ class TrayMixin:
 
     def quit_from_tray(self):
         self.restore_from_tray()
-        spawn(self.irc_client.tray_quit(), loop=self.irc_client.loop)
+        self.client_shutdown("Client Quit")   # Needs no client, so it works whatever server is selected
 
     def restore_from_tray(self):
         self.master.show()

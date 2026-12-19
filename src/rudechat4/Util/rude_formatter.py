@@ -13,7 +13,7 @@ from typing import List, Tuple
 
 from PyQt6.QtGui import QColor, QFont, QTextCharFormat, QTextCursor, QTextFormat
 
-from rudechat4.Util.fonts import family_list, is_proportional
+from rudechat4.Util.fonts import apply_style, family_list, is_proportional
 from rudechat4.Util.themes import readable_colour
 from rudechat4.global_variables import ANSI_256_COLOR_MAP, ANSI_TO_IRC_MAP
 
@@ -112,12 +112,16 @@ def set_monospace_family(fmt, family):
     fmt.setFontStyleHint(QFont.StyleHint.AnyStyle if proportional else QFont.StyleHint.Monospace)
 
 
-def restyle_font(edit, family, size):
+def restyle_font(edit, family, size, style=""):
     """Give the text already in a QTextEdit a new font, keeping its colours, links, bold, italic and so on.
 
     Each run of chat text was drawn with the font that was set when it arrived, so changing the setting only
     reached new lines. Merging the family and size into the whole document restyles what is on screen without
     rebuilding it, so nothing that is shown but not stored is lost. The view stays at the bottom if it was there.
+
+    ``style`` (words such as ``bold italic``) is turned on for the whole document. A style that was turned off is
+    not turned off in the lines already shown, because they can't be told from bold or italic that came from the
+    message itself; the new lines follow the setting.
     """
     bar = edit.verticalScrollBar()
     at_bottom = bar.value() >= bar.maximum() - 2
@@ -127,6 +131,7 @@ def restyle_font(edit, family, size):
     fmt = QTextCharFormat()
     set_monospace_family(fmt, family)
     fmt.setFontPointSize(size)
+    apply_style(fmt, style)
     cursor.mergeCharFormat(fmt)
     bar.setValue(bar.maximum() if at_bottom else min(kept, bar.maximum()))
 
@@ -210,7 +215,7 @@ class RudeFormatter:
     """Decode chat lines into ``(text, QTextCharFormat)`` runs, with URLs and channel names already marked as links.
 
         ``style`` needs ``chat_font_family``, ``chat_font_size``, ``window_bg``, ``window_fg`` and
-        ``url_color``. ``decode_message`` is safe to call from a worker thread.
+        ``url_color``, and may have ``chat_font_style``. ``decode_message`` is safe to call from a worker thread.
     """
     def __init__(self, style, client=None):
         self.style = style
@@ -231,7 +236,8 @@ class RudeFormatter:
         style = self.style
         key = (attr["bold"], attr["italic"], attr["underline"], attr["strikethrough"],
                attr["colour"], attr["background"],
-               style.chat_font_family, style.chat_font_size, style.window_bg, style.window_fg,
+               style.chat_font_family, style.chat_font_size, getattr(style, 'chat_font_style', ''),
+               style.window_bg, style.window_fg,
                getattr(style, 'chat_bg', None))
         fmt = self._formats.get(key)
         if fmt is None:
@@ -519,6 +525,7 @@ class RudeFormatter:
             fmt = QTextCharFormat()
             set_monospace_family(fmt, self.style.chat_font_family)
             fmt.setFontPointSize(self.style.chat_font_size)
+            apply_style(fmt, getattr(self.style, 'chat_font_style', ''))  # What the message turns on is added to it
 
             if attr["bold"]:
                 fmt.setFontWeight(QFont.Weight.Bold) 

@@ -11,6 +11,7 @@ from PyQt6.QtWidgets import (QFrame, QGridLayout, QLabel, QLineEdit, QListWidget
 
 from rudechat4.GUI.gui_theme import entry_style, scrollbar_style, selection_style, text_style
 from rudechat4.Util import themes
+from rudechat4.Util.config_values import parse_font_style
 from rudechat4.Util.server_defaults import server_default
 
 FONT_SIZES = (6, 24)  # Larger fonts are shown at the top size, so the pane keeps its shape
@@ -20,7 +21,7 @@ class ThemePreview(QFrame):
     def __init__(self):
         super().__init__()
         self.colours = {option: value for (_section, option), value in next(iter(themes.THEMES.values())).items()}
-        self.fonts = {name: ("", 11) for name in ("window", "chat", "entry", "list")}
+        self.fonts = {name: ("", 11, "") for name in ("window", "chat", "entry", "list")}
 
         self.channels, self.users = QListWidget(), QListWidget()
         self.topic, self.users_label = QLabel(), QLabel("Users (3)")
@@ -60,13 +61,14 @@ class ThemePreview(QFrame):
             if option in self.colours and QColor(value.strip()).isValid():
                 self.colours[option] = QColor(value.strip()).name()
         options = {option: value for (_section, option), value in values.items()}
-        for name, (family, size) in self.fonts.items():
+        for name, (family, size, style) in self.fonts.items():
             family = options.get(f"{name}_font_family", family)
+            style = " ".join(parse_font_style(options.get(f"{name}_font_style", style))[0])  # Half a word is ignored quietly
             try:
                 size = max(FONT_SIZES[0], min(FONT_SIZES[1], int(options.get(f"{name}_font_size", size))))
             except ValueError:
                 pass
-            self.fonts[name] = (family, size)
+            self.fonts[name] = (family, size, style)
 
     def select_sample(self):
         self.entry.setSelection(0, 14)

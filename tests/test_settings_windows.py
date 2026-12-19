@@ -14,7 +14,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 try:
     from PyQt6.QtCore import QTimer
-    from PyQt6.QtWidgets import QApplication, QMessageBox
+    from PyQt6.QtGui import QFont
+    from PyQt6.QtWidgets import QApplication, QDialog, QFontDialog, QMessageBox
     from rudechat4.rude_gui import RudeGui
     from rudechat4.GUI import settings_window
     from rudechat4.GUI.gui_shutdown import ShutdownMixin
@@ -128,6 +129,36 @@ class Tabs(Base):
         self.assertEqual(self.applied, ["app"])
         self.assertTrue(self.window.isVisible())
         self.assertFalse(self.window.pages["chat"].is_dirty())
+
+    def test_the_font_dialog_sets_the_family_size_and_style_and_they_save(self):
+        form = self.form("appearance")
+        picker = form.entries[("Chat", "chat_font_family")]
+        self.assertEqual(self.app_value("Chat", "chat_font_style"), "")
+
+        def accept(dialog):
+            font = QFont("Hack", 20)
+            font.setBold(True)
+            font.setItalic(True)
+            font.setUnderline(True)
+            dialog.setCurrentFont(font)
+            dialog.accept()
+            return QDialog.DialogCode.Accepted
+
+        with mock.patch.object(QFontDialog, "exec", accept):
+            picker.choose()
+        self.assertEqual(form.entries[("Chat", "chat_font_size")].text(), "20")
+        self.assertEqual(form.entries[("Chat", "chat_font_style")].text(), "bold italic underline")
+        self.assertTrue(self.window.pages["appearance"].is_dirty())
+        self.assertTrue(self.window.pages["appearance"].save())
+        self.assertEqual(self.app_value("Chat", "chat_font_style"), "bold italic underline")
+        self.assertEqual(self.app_value("Chat", "chat_font_size"), "20")
+        self.assertEqual(self.app_value("Chat", "window_font_style"), "")   # The other fonts keep theirs
+
+    def test_the_style_fields_are_on_the_appearance_tab(self):
+        entries = self.form("appearance").entries
+        for section, name in (("Chat", "window"), ("Chat", "chat"), ("Entry", "entry"), ("Lists", "list")):
+            self.assertIn((section, f"{name}_font_style"), entries)
+            self.assertNotIn((section, f"{name}_font_style"), self.form("chat").entries)
 
     def test_saving_one_tab_leaves_another_tabs_changes_unsaved(self):
         self.edit("appearance", "Chat", "chat_bg", "#000000")

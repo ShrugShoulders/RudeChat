@@ -120,7 +120,7 @@ class AppliedWithTheSettings(unittest.TestCase):
         popouts = {("S", "#a"): [object(), types.SimpleNamespace(apply_font_change=lambda: seen.append("a"))],
                    ("S", "#b"): [object(), types.SimpleNamespace(apply_font_change=lambda: seen.append("b"))]}
         gui = types.SimpleNamespace(chat_box=chat, chat_font_family="DejaVu Sans Mono", chat_font_size=15,
-                                    pop_out_windows=popouts)
+                                    chat_font_style="", pop_out_windows=popouts)
         rude_gui.RudeGui.apply_font_change(gui)
         self.assertEqual(sorted(seen), ["a", "b"])
         self.assertTrue(all(f[2] == 15 for f in fragments(chat)))
@@ -131,7 +131,8 @@ class AppliedWithTheSettings(unittest.TestCase):
         seen = []
         popouts = {("S", "#a"): [object(), types.SimpleNamespace(apply_font_change=fail)],
                    ("S", "#b"): [object(), types.SimpleNamespace(apply_font_change=lambda: seen.append("b"))]}
-        gui = types.SimpleNamespace(chat_box=QTextEdit(), chat_font_family="Courier", chat_font_size=12, pop_out_windows=popouts)
+        gui = types.SimpleNamespace(chat_box=QTextEdit(), chat_font_family="Courier", chat_font_size=12,
+                                    chat_font_style="", pop_out_windows=popouts)
         rude_gui.RudeGui.apply_font_change(gui)  # Does not raise.
         self.assertEqual(seen, ["b"])
 

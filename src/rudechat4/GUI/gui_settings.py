@@ -5,7 +5,7 @@ import logging
 from rudechat4.GUI.rude_shutdown import RudeShutdown
 from rudechat4.Util import config_store
 from rudechat4.Util.background import spawn
-from rudechat4.Util.config_values import checked_color, checked_font_size
+from rudechat4.Util.config_values import checked_color, checked_font_size, checked_font_style
 from rudechat4.Util.dcc import DccSettings
 from rudechat4.Util.event_loop import current_loop
 from rudechat4.Util.fonts import usable_family
@@ -35,19 +35,25 @@ class GuiSettingsMixin:
         def size(section, option, default=12):
             return checked_font_size(config.get(section, option, fallback=default), default, option)
 
+        def style(section, option):
+            return checked_font_style(config.get(section, option, fallback=''), option)
+
         self.window_bg = color('Chat', 'window_bg', '#1b1e20')
         self.window_fg = color('Chat', 'window_fg', '#C0FFEE')
         self.window_font_family = usable_family(config.get('Chat', 'window_font_family', fallback='Hack'))
         self.window_font_size = size('Chat', 'window_font_size')
+        self.window_font_style = style('Chat', 'window_font_style')
         self.chat_bg = color('Chat', 'chat_bg', '#1b1e20')
         self.chat_fg = color('Chat', 'chat_fg', '#C0FFEE')
         self.chat_font_family = usable_family(config.get('Chat', 'chat_font_family', fallback='Hack'))
         self.chat_font_size = size('Chat', 'chat_font_size')
+        self.chat_font_style = style('Chat', 'chat_font_style')
         self.entry_bg = color('Entry', 'entry_bg', '#1b1e20')
         self.entry_fg = color('Entry', 'entry_fg', '#C0FFEE')
         self.entry_selected_bg = color('Entry', 'entry_selected_bg', '#C0FFEE')
         self.entry_font_family = usable_family(config.get('Entry', 'entry_font_family', fallback='Hack'))
         self.entry_font_size = size('Entry', 'entry_font_size')
+        self.entry_font_style = style('Entry', 'entry_font_style')
         self.spellcheck_enabled = flag('Entry', 'spellcheck', True)
         self.spellcheck_language = config.get('Entry', 'spellcheck_language', fallback='en').strip().lower() or 'en'
         self.format_bar_enabled = flag('Entry', 'format_bar', False)
@@ -59,6 +65,7 @@ class GuiSettingsMixin:
         self.list_channel_fg = color('Lists', 'list_channel_fg', '#C0FFEE')
         self.list_font_family = usable_family(config.get('Lists', 'list_font_family', fallback='Hack'))
         self.list_font_size = size('Lists', 'list_font_size')
+        self.list_font_style = style('Lists', 'list_font_style')
         self.list_channel_current_bg = color('Lists', 'list_channel_current_bg', 'blue')
         self.list_channel_select_bg = color('Lists', 'list_channel_select_bg', 'blue')
         self.list_channel_needwho_fg = color('Lists', 'list_channel_needwho_fg', '#a4a4a4')
@@ -147,7 +154,7 @@ class GuiSettingsMixin:
         """Make a new font take effect now. The style sheets restyle the widgets, but the text already in the
         chat view and in the pop-outs was drawn with the old font, so it is restyled here."""
         try:
-            restyle_font(self.chat_box, self.chat_font_family, self.chat_font_size)
+            restyle_font(self.chat_box, self.chat_font_family, self.chat_font_size, self.chat_font_style)
         except Exception as e:
             logging.error(f"Error applying the font change to the chat view: {e}")
         for window, ui in list(self.pop_out_windows.values()):

@@ -9,6 +9,8 @@ from rudechat4.Client.client_common import _mention_regex
 from rudechat4.Util.background import spawn
 from rudechat4.global_variables import G_CONFIG_DIR
 
+OWN_PING_TOKEN = re.compile(r'rc\d+')   # What ``ping_server`` sends, so its PONG can be told from any other
+
 
 class EventsMixin:
     """Handlers for what users and the server do: JOIN, PART, MODE, PRIVMSG and the rest."""
@@ -802,7 +804,13 @@ class EventsMixin:
             current_time = time.monotonic()
             pong_server = tokens.params[0]  # PONG <server> <token>
             data = f"PONG from {pong_server}\n"
-            if pong_server.startswith('irc'):
+            token = tokens.params[-1]
+            if OWN_PING_TOKEN.fullmatch(token or ""):
+                # Our own PING, which the keep-alive sends every minute. Only a typed /ping shows its answer.
+                if token == self.ping_token and self.ping_reply_shown:
+                    self.ping_reply_shown = False   # One answer per typed /ping
+                    self.add_server_message(data)
+            elif pong_server.startswith('irc'):
                 pass
             elif self.znc_connection and '.' in pong_server:
                 pass

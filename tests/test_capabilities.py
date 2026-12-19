@@ -53,6 +53,7 @@ def make_client(**settings):
     client.ignore_list = []
     client.account_cache = {}
     client.ctcp_pings = {}
+    client.ping_reply_shown = False
     client.ctcp_reply_times = []
     client.use_logging = False
     client.notify_private_messages = False   # The tests that look for this alert turn it on

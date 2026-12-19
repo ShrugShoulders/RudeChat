@@ -23,7 +23,8 @@ THEME_B = dict(window_bg="#f5f5f0", window_fg="#202020", chat_bg="#ffffff", chat
                entry_fg="#000033", entry_selected_bg="#ffd27f", list_bg="#fafafa", list_user_fg="#303030",
                scrollbar_bg="#d0d0d0", url_color="#0044cc")
 FONTS = dict(window_font_family="Hack", window_font_size=13, chat_font_family="Hack", chat_font_size=14,
-             entry_font_family="Hack", entry_font_size=15, list_font_family="Hack", list_font_size=16)
+             entry_font_family="Hack", entry_font_size=15, list_font_family="Hack", list_font_size=16,
+             window_font_style="", chat_font_style="", entry_font_style="", list_font_style="")
 
 
 def pixel(widget, x, y):

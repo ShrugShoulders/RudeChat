@@ -222,10 +222,13 @@ class CtcpMixin:
         ctcp_message = f"\x01{ctcp_command.upper()}\x01"
         await self.send_message(f'PRIVMSG {target_nick} :{ctcp_message}')
 
-    async def ping_server(self):
+    async def ping_server(self, show_reply=False):
+        """PING the server and time the PONG. The keep-alive calls this every minute and shows nothing; a typed
+        ``/ping`` passes ``show_reply`` so the user sees the answer."""
         # The server sends the token back in its PONG, so only the reply to this ping stops the clock.
         self.ping_token = f'rc{time.monotonic_ns()}'
         self.ping_start_time = time.monotonic()
+        self.ping_reply_shown = show_reply
 
         await self.send_message(f'PING {self.ping_token}')
 

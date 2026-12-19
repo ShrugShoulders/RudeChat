@@ -57,7 +57,9 @@ class RudeConfigGui(QScrollArea):
 
     # Options added after the first release, as {section: {option: default}}. A gui_config.ini
     # written by an older version lacks them, so they are added here and the window can show them.
-    NEW_GUI_OPTIONS = {'Entry': {'spellcheck': 'true', 'spellcheck_language': 'en', 'format_bar': 'false',
+    NEW_GUI_OPTIONS = {'Chat': {'window_font_style': '', 'chat_font_style': ''},
+                       'Lists': {'list_font_style': ''},
+                       'Entry': {'entry_font_style': '', 'spellcheck': 'true', 'spellcheck_language': 'en', 'format_bar': 'false',
                                 'format_preview': 'true', 'format_shorthand': 'false', 'emoji_autocomplete': 'true'},
                        shortcuts.SECTION: shortcuts.default_shortcuts(),
                        'Layout': {'side_pane': 'right', 'top_list': 'users', 'show_topic': 'true',
@@ -83,16 +85,19 @@ class RudeConfigGui(QScrollArea):
             'window_fg' : ['Window FG Color', 'color'],
             'window_font_family' : ['Window Font Family', 'font'],
             'window_font_size' : ['Window Font Size', 'int'],
+            'window_font_style' : ['Window Font Style (bold, italic, underline, strikeout)', 'string'],
             'chat_bg' : ['Chat BG Color', 'color'],
             'chat_fg' : ['Chat FG Color', 'color'],
             'chat_font_family' : ['Chat Font Family', 'font'],
             'chat_font_size' : ['Chat Font Size', 'int'],
+            'chat_font_style' : ['Chat Font Style (bold, italic, underline, strikeout)', 'string'],
 
             'entry_bg' : ['Entry BG Color', 'color'],
             'entry_fg' : ['Entry FG Color', 'color'],
             'entry_selected_bg' : ['Entry Selection Colour', 'color'],
             'entry_font_family' : ['Entry Font Family', 'font'],
             'entry_font_size' : ['Entry Font Size', 'int'],
+            'entry_font_style' : ['Entry Font Style (bold, italic, underline, strikeout)', 'string'],
             'spellcheck' : ['Check Spelling', 'bool'],
             'spellcheck_language' : ['Spell Check Language (en, es, fr, de...)', 'string'],
             'emoji_autocomplete' : ['Suggest Emoji While Typing :name', 'bool'],
@@ -103,6 +108,7 @@ class RudeConfigGui(QScrollArea):
             'list_bg' : ['List BG Color', 'color'],
             'list_font_family' : ['List Font Family', 'font'],
             'list_font_size' : ['List Font Size', 'int'],
+            'list_font_style' : ['List Font Style (bold, italic, underline, strikeout)', 'string'],
             'list_channel_current_bg' : ['Current Channel BG Color', 'color'],
             'list_channel_needwho_fg' : ['Pending Channels FG Color', 'color'],
             'list_server_fg' : ['Server FG Color', 'color'],
@@ -175,14 +181,21 @@ class RudeConfigGui(QScrollArea):
         self.labels = {}
 
     def font_picker(self, parent, section, option, value):
-        """The button for a ``*_font_family`` option. It also sets the ``*_font_size`` field beside it."""
+        """The button for a ``*_font_family`` option. It also sets the ``*_font_size`` and ``*_font_style`` fields
+        beside it, so the dialog changes every font value."""
         size_option = option.replace('_family', '_size')
+        style_option = option.replace('_family', '_style')
 
         def size_field():
             return self.entries.get((section, size_option))
 
-        picker = RudeFontPicker(parent, value, lambda: size_field().text() if size_field() else None)
+        def style_field():
+            return self.entries.get((section, style_option))
+
+        picker = RudeFontPicker(parent, value, lambda: size_field().text() if size_field() else None,
+                                lambda: style_field().text() if style_field() else None)
         picker.sizeChosen.connect(lambda size: size_field().setText(str(size)) if size_field() else None)
+        picker.styleChosen.connect(lambda style: style_field().setText(style) if style_field() else None)
         return picker
 
     def prepare_config(self):
