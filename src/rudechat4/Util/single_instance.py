@@ -99,13 +99,22 @@ class SingleInstance(QObject):
         except (OSError, ValueError):
             return False
 
+    def stop_listening(self):
+        """Stop answering later launches and remove the port file. Safe to call twice."""
+        server, self.server = self.server, None
+        if server is None:
+            return
+        try:
+            server.shutdown(socket.SHUT_RDWR)   # Wakes the thread blocked in accept(); close() alone does not on Linux
+        except OSError:
+            pass   # Some systems refuse it for a listening socket; close() is enough there
+        server.close()
+        try:
+            os.remove(self.port_file)
+        except OSError:
+            pass
+
     def release(self):
         """Give the lock up. Safe to call twice."""
-        server, self.server = self.server, None
-        if server is not None:
-            server.close()
-            try:
-                os.remove(self.port_file)
-            except OSError:
-                pass
+        self.stop_listening()
         self.lock.unlock()

@@ -62,7 +62,18 @@ class OneCopy(unittest.TestCase):
     def test_a_held_lock_with_no_one_listening_is_blocked(self):
         first = self.copy()
         first.acquire()
-        first.server.close()   # Still holds the lock, but nothing listens on its port any more
+        first.stop_listening()   # Still holds the lock, but nothing listens on its port any more
+        self.assertEqual(self.copy().acquire(), si.BLOCKED)
+
+    def test_a_port_file_left_by_a_crash_that_nothing_answers_is_blocked(self):
+        import socket
+        first = self.copy()
+        first.acquire()
+        first.stop_listening()
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            dead_port = probe.getsockname()[1]   # Free again once the probe closes
+        (Path(self.folder) / si.PORT_NAME).write_text(f"{dead_port} sometoken\n")
         self.assertEqual(self.copy().acquire(), si.BLOCKED)
 
     def test_releasing_lets_the_next_copy_start(self):
