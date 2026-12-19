@@ -25,7 +25,6 @@ Links open the file.
 
 | Status | Where | What is wrong | Likely impact |
 | --- | --- | --- | --- |
-| confirmed | [`prtcl_KICK`](../src/rudechat4/Client/client_events.py), [`auto_rejoin_channel`](../src/rudechat4/Client/client_channels.py) | With auto-rejoin on, the rejoin delay (up to 15 seconds) is awaited inside the KICK handler, and the dispatch loop awaits each handler before reading the next line. | Nothing from that server is handled during the delay, PING included. Messages arrive late, and repeated kicks add up. |
 
 ## Configuration
 
@@ -105,15 +104,5 @@ About 175 `except Exception` blocks cover the code. Most log through `logging.er
 
 | Status | Where | What is wrong | Likely impact |
 | --- | --- | --- | --- |
-
-## What the 2026-12-18 scan checked and found clean
-
-Run over all of `src/rudechat4` with the standard library's `ast` and `symtable` (no linter was installed) and a fuzzer that called the real handlers on a test client. These found nothing:
-
-- **Undefined names:** no global read in any function is missing from its module and builtins.
-- **Coroutines never awaited:** none (the `connect` and `accept` calls that look like them are Qt signals).
-- **Attributes read but never set:** every `self.` attribute the code reads is assigned somewhere. The per-server settings are set from the table in [`client_settings.py`](../src/rudechat4/Client/client_settings.py).
-- **Patterns:** no mutable default arguments, no bare `except:`, no `shell=True`, no `eval` or `exec`. The one `os.system` is the Linux terminal bell with a fixed string. Three `open()` calls have no encoding: the first-run file (ASCII only) and a binary one.
-- **Tags and malformed lines:** see the Protocol handling rows for the only failures the fuzzer found.
-
-Defects the scan found that are fixed and no longer listed: an error escaping a Qt slot aborted the whole program (`error_hook.py` now logs it and carries on), and Quit in the tray menu failed when no server was selected. The nickname colour editor, the channel list editor and the User Info window now take the configured theme. Closing the first-run window without Start Client now quits instead of connecting with the template settings. The app now declares the desktop file name `rudechat`, the name of the `.desktop` file every package installs (a test keeps them in step), so Wayland can match the window to its launcher. `PRIVMSG`, `TOPIC`, `331` to `333`, `PING` and `730`, `731` and `734` now ignore a line with too few parameters, with one warning, instead of raising `IndexError` (`rude_ircutil.has_params`). A second copy of RudeChat no longer starts: it asks the first to show its window and exits (`single_instance.py`). After a reconnect the tab that was selected is selected again (`reselect_after_reconnect`, `reselect_previous`). Not seen on a desktop; X11 matches on the window class and was not changed.
+| Open | `connect()` with `sts` | The `sts` policy is read from `CAP LS`, so on the first plaintext connection to a server a `server_password` (`PASS`) goes out before the upgrade to TLS. | The password is sent in the clear once, only when the settings say plaintext. Use `ssl_enabled` for such a server. |
+| Open | `chathistory` | Event playback (`JOIN`, `PART` and the like in history) and `draft/channel-context` are not implemented. | History shows messages only. |

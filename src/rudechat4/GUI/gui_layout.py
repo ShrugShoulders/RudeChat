@@ -90,6 +90,18 @@ class LayoutMixin:
         self.format_bar = RudeFormatBar(self.text_field, self)
         entry_rows.addWidget(self.format_bar, 1, 1)
 
+        # Who is typing, and the message a reply is to. Empty and hidden most of the time.
+        self.status_label = QLabel(self)
+        self.status_label.setTextFormat(Qt.TextFormat.PlainText)   # Nicknames and message text come from the network
+        self.status_label.setVisible(False)
+        entry_rows.addWidget(self.status_label, 2, 1)
+        self.text_field.textChanged.connect(self.on_entry_text_changed)
+        self.status_timer = QTimer(self)
+        self.status_timer.setInterval(700)
+        self.status_timer.timeout.connect(self.refresh_status_label)
+        self.status_timer.start()
+        self.chat_box.menu_hook = self.add_chat_menu_items
+
         self.user_selector_label = QLabel(self, text="Users (0)")
         self.user_selector_label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
 

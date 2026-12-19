@@ -382,7 +382,9 @@ class RepliesMixin:
     def prtcl_standard_reply(self, tokens):
         """FAIL and WARN go to the chat and the server tab. NOTE goes to the server tab only."""
         try:
-            message = f"{self.server_name}: {tokens.command} {rude_ircutil.format_standard_reply(tokens.params)}"
+            if tokens.command == "FAIL":
+                self.history_failed(tokens)
+            message = f"{self.server_name}: {tokens.command} {rude_ircutil.format_standard_reply(tokens.params)}{self.reply_context()}"
             if tokens.command != "NOTE":
                 self.show_text(f"{message}\n", store=False)
             self.add_server_message(f"{message}\n")

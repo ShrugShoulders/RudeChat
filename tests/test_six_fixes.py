@@ -65,12 +65,18 @@ class Sleeps:
         asyncio.sleep = self.original
 
 
+async def kick_and_wait(c, name="#Chan"):
+    """Be kicked, then let the scheduled rejoin run to its end."""
+    await c.auto_rejoin_channel(name)
+    await asyncio.gather(*list(c.tasks.values()))
+
+
 class AutoRejoin(unittest.TestCase):
     def kicked(self, c, times=1):
         with Sleeps() as sleeps:
             for _ in range(times):
                 c.joined_channels = ["#Chan"]
-                asyncio.run(c.auto_rejoin_channel("#Chan"))
+                asyncio.run(kick_and_wait(c))
         return sleeps.delays
 
     def test_the_first_kicks_are_rejoined_after_a_growing_delay(self):
@@ -90,7 +96,7 @@ class AutoRejoin(unittest.TestCase):
         with Sleeps():
             for name in ("#Chan", "#CHAN", "#chan", "#ChAn"):
                 c.joined_channels = [name]
-                asyncio.run(c.auto_rejoin_channel(name))
+                asyncio.run(kick_and_wait(c, name))
         self.assertEqual(len(c.joins), 3)
 
     def test_old_kicks_stop_counting(self):
@@ -112,10 +118,9 @@ class AutoRejoin(unittest.TestCase):
         async def go():
             c.joined_channels = ["#Chan"]
             with Sleeps():
-                task = asyncio.ensure_future(c.auto_rejoin_channel("#Chan"))
-                await asyncio.sleep(0)
+                await c.auto_rejoin_channel("#Chan")
                 c.joined_channels = ["#chan"]
-                await task
+                await asyncio.gather(*list(c.tasks.values()))
 
         asyncio.run(go())
         self.assertEqual(c.joins, [])
@@ -125,6 +130,80 @@ class AutoRejoin(unittest.TestCase):
         self.kicked(c, 3)
         c.cap_reset()
         self.assertEqual(c.rejoin_times, {})
+
+
+class RejoinDoesNotBlock(unittest.TestCase):
+    """The receive loop awaits the KICK handler, so the wait before a rejoin must not happen inside it."""
+
+    def test_the_handler_returns_before_the_delay_is_over(self):
+        c = client()
+
+        async def go():
+            await c.auto_rejoin_channel("#Chan")   # Would take 1 s if it waited itself
+            self.assertEqual(c.joins, [])           # Nothing yet: the rejoin is waiting in its own task
+            self.assertIn("rejoin:#chan", c.tasks)
+            c.tasks["rejoin:#chan"].cancel()
+
+        started = time.monotonic()
+        c.joined_channels = []
+        asyncio.run(go())
+        self.assertLess(time.monotonic() - started, 0.5)
+
+    def test_other_lines_are_handled_while_the_rejoin_waits(self):
+        c = client()
+        handled = []
+
+        async def go():
+            c.joined_channels = []
+            await c.auto_rejoin_channel("#Chan")
+            handled.append("PING")                  # What the receive loop does next, right away
+            await asyncio.gather(*list(c.tasks.values()))
+
+        with Sleeps():
+            asyncio.run(go())
+        self.assertEqual(handled, ["PING"])
+        self.assertEqual(c.joins, ["#Chan"])        # And the rejoin still happens afterwards
+
+    def test_the_finished_task_is_forgotten(self):
+        c = client()
+
+        async def go():
+            c.joined_channels = []
+            await c.auto_rejoin_channel("#Chan")
+            await asyncio.gather(*list(c.tasks.values()))
+            await asyncio.sleep(0)
+
+        with Sleeps():
+            asyncio.run(go())
+        self.assertEqual(c.tasks, {})
+
+    def test_resetting_for_a_reconnect_cancels_a_waiting_rejoin(self):
+        c = client()
+
+        async def go():
+            c.joined_channels = []
+            await c.auto_rejoin_channel("#Chan")
+            task = c.tasks["rejoin:#chan"]
+            c.cancel_rejoins()
+            await asyncio.gather(task, return_exceptions=True)
+            return task
+
+        task = asyncio.run(go())
+        self.assertTrue(task.cancelled())
+        self.assertEqual((c.tasks, c.joins), ({}, []))
+
+    def test_a_task_that_is_not_a_rejoin_is_left_alone(self):
+        c = client()
+
+        async def go():
+            other = asyncio.ensure_future(asyncio.sleep(10))
+            c.tasks["auto_who"] = other
+            c.cancel_rejoins()
+            self.assertFalse(other.cancelled())
+            other.cancel()
+
+        asyncio.run(go())
+        self.assertIn("auto_who", c.tasks)
 
 
 class Leaving(unittest.TestCase):

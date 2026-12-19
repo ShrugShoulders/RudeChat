@@ -56,7 +56,7 @@ At the first start, `gui_config.ini`, every `.rudeserver` file and the two nickn
 | --- | --- | --- | --- | --- | --- |
 | `auto_join_channels` | comma-separated list | empty | Channels to join after connecting. The value is split on `,` and each entry is trimmed, so `#a,#b` and `#a, #b` both work. For a channel with a key, add a space and the key: `#secret hunter2,#open`. The key is sent with `JOIN`. A missing key means no channels. | `read_config`, used by `automatic_join`, `join_new_channels` | Yes. New channels are joined. Removed ones aren't left. |
 | `use_auto_join` | bool | `True` | `True`: the client sends `JOIN` for each auto-join channel. `False`: the client waits for the server or bouncer to say which channels you are in. This is the mode for ZNC. See [ZNC setup](#znc-setup). | `read_config`, used by `handle`, `finish`, `reset_timer`, `automatic_join` | No |
-| `auto_rejoin` | bool | `True` | Rejoin a channel after you're kicked, after 1 s, then 5 s, then 15 s. A fourth kick within two minutes is not followed by a rejoin, and the chat says so (`/join` tries again). If `False`, the kicked channel is removed from your list. | `read_config`, used by `prtcl_KICK` | No |
+| `auto_rejoin` | bool | `True` | Rejoin a channel after you're kicked, after 1 s, then 5 s, then 15 s. The wait does not hold up anything else from that server. A fourth kick within two minutes is not followed by a rejoin, and the chat says so (`/join` tries again). If `False`, the kicked channel is removed from your list. | `read_config`, used by `prtcl_KICK` | No |
 | `auto_join_invite` | bool | `False` | Join a channel when someone invites you. Off by default: an invite is only shown, so nobody can pull you into a channel. Set `True` to join automatically. An invite to a name with a space or control character in it is never joined. | `read_config`, used by `prtcl_INVITE` | Yes |
 
 ### Authentication
@@ -108,6 +108,16 @@ Step-by-step setup is in [SASL setup](#sasl-setup), [NickServ setup](#nickserv-s
 | `auto_whois` | bool | `False` | Send `WHOIS` for users who message you, and for tracked away users. | `read_config`, used by `whois_worker`, `get_direct_message_target` | Yes |
 
 `read_config` and `reload_config` use the same conversion for both colours (`normalize_note_color`) and the same template defaults. An invalid colour value falls back to the template's colour. The highlight code compares these strings with `QColor.name()`, which is lowercase hex, so they have to be in that form.
+
+### IRCv3
+
+| Key | Type | Default | What it does | Read at | Reload |
+| --- | --- | --- | --- | --- | --- |
+| `chathistory_limit` | int | `100` | Lines to ask the server for when you join a channel or open a private chat, and per `/scrollback`. 0 turns it off. The server's own `CHATHISTORY` limit caps it. Used only when the server offers `chathistory` with `batch` and `server-time`. | `Client/client_ircv3.py`, `history_limit` | Yes |
+| `send_typing` | bool | `True` | Tell others in the tab that you are typing (`+typing`). Needs `message-tags`, and the server must not list `typing` in `CLIENTTAGDENY`. Nothing is sent for slash commands, services or info tabs. | `Client/client_ircv3.py`, `entry_changed` | Yes |
+| `show_typing` | bool | `True` | Show who is typing in the tab, under the entry box. | `Client/client_ircv3.py`, `typing_label_text` | Yes |
+
+To turn a capability off, add its name to `disabled_capabilities`: `chathistory`, `labeled-response` and `sts` are requested or used only when they are not listed there.
 
 ### Away, sound and logging
 

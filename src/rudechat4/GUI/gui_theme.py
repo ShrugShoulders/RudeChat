@@ -143,6 +143,9 @@ class ThemeMixin:
 
         # Apply Message ID Label Theme
         self.id_label.setStyleSheet(f"color: {self.window_fg}; background-color: {self.window_bg}; {label_font}")
+        status_label = getattr(self, "status_label", None)
+        if status_label is not None:
+            status_label.setStyleSheet(f"color: {self.window_fg}; background-color: {self.window_bg}; font-style: italic; {label_font}")
 
         # Apply Topic Label Theme. This replaces the style sheet set above, so the font is repeated here.
         self.topic_label.setStyleSheet(f"color: {self.window_fg}; background-color: {self.window_bg}; {label_font}")

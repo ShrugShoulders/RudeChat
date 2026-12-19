@@ -36,6 +36,7 @@ class RudeConfigServer(RudeConfigGui):
                      'emoji_smileys', 'emoji_outgoing', 'emoji_incoming']),
         ('Notifications', ['use_beep_noise', 'notify_private_messages', 'custom_sounds', 'mention_note_color', 'activity_note_color']),
         ('Behaviour', ['auto_whois', 'send_ctcp_response', 'use_auto_away', 'auto_away_minutes', 'send_burst', 'send_interval_ms']),
+        ('IRCv3', ['chathistory_limit', 'send_typing', 'show_typing']),
         ('Logging', ['use_logging', 'log_on']),
     ]
 
@@ -126,6 +127,9 @@ class RudeConfigServer(RudeConfigGui):
             'green_text': ['Color Lines Starting With > Green', 'bool'],
             'auto_away_minutes': ['Minutes Until Auto Away', 'minutes'],
             'use_auto_away': ['Use Auto Away?', 'bool'],
+            'chathistory_limit': ['Lines of Server History to Fetch (0 = none)', 'history'],
+            'send_typing': ['Tell Others When You Are Typing?', 'bool'],
+            'show_typing': ['Show When Others Are Typing?', 'bool'],
             'send_burst': ['Lines Sent At Once Before Pacing', 'lines'],
             'send_interval_ms': ['Milliseconds Between Lines After That (0 = no pacing)', 'milliseconds'],
             'auto_join_invite': ['Auto Join On Invite?', 'bool'],

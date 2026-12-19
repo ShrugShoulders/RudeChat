@@ -147,6 +147,7 @@ class HistoryMixin:
             pass
         except (OSError, ValueError) as e:
             logging.error(f"Could not read the playback time: {e}")
+        self.load_history_floors()
 
     async def save_channel_messages(self):
         file_path = os.path.join(G_CONFIG_DIR, f'channel_messages_{self.server_name}.json')
@@ -190,6 +191,7 @@ class HistoryMixin:
                     touch_private(self.playback_path())
                     with open(self.playback_path(), 'w', encoding='utf-8') as file:
                         file.write(str(since))
+                self.save_history_floors()
 
             except Exception as e:
                 logging.error(f"Error occurred while saving channel messages: {e}")

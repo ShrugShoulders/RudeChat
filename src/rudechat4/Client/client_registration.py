@@ -7,6 +7,7 @@ import time
 import irctokens
 
 from rudechat4.Client import rude_ircutil
+from rudechat4.Client.client_ircv3 import StsUpgrade
 
 
 class Registration:
@@ -388,6 +389,8 @@ class RegistrationMixin:
         try:
             await self._await_welcome_message()
             return  # Successfully connected and received 001
+        except StsUpgrade:
+            raise   # Not a lost connection: connect() makes it again over TLS.
         except (OSError, ConnectionError) as e:
             logging.error(f"Error occurred in wait_for_welcome: {e}.\n")
             self.show_text(f"Connection lost during registration: {e}\n")

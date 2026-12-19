@@ -3,15 +3,15 @@ import asyncio
 import logging
 import ssl
 
-from rudechat4.Client import rude_sasl
+from rudechat4.Client import rude_ircv3, rude_sasl
 from rudechat4.Util.rude_formatter import escape_color_codes
 
 
 class SendingMixin:
     """Writing lines to the server, and keeping secrets out of what is shown or logged."""
 
-    async def send_message(self, message):
-        """Write one line to the server.
+    async def send_message(self, message, tags=None):
+        """Write one line to the server. ``tags`` is a dict of message tags to put in front of it.
 
             Returns:
                 True once the line is written, and drained or still queued behind a slow
@@ -28,7 +28,7 @@ class SendingMixin:
 
             if self.log_on:
                 logging.debug("Writing to writer...")
-            self.writer.write(f'{message}\r\n'.encode('UTF-8'))
+            self.writer.write(f'{rude_ircv3.tag_prefix(tags)}{message}\r\n'.encode('UTF-8'))
 
             if self.log_on:
                 logging.debug("Draining writer...")
@@ -52,7 +52,7 @@ class SendingMixin:
 
         return False
 
-    async def send_user_message(self, message):
+    async def send_user_message(self, message, tags=None):
         """Send a line the user typed. On failure, tell them and flag it so the GUI keeps their text.
 
             Returns:
@@ -62,7 +62,8 @@ class SendingMixin:
         self.send_limiter.configure(*self.limiter_settings())
         if not await self.send_limiter.acquire():
             return False  # Cancelled with /cancel while it waited. The line is dropped, and the text is not put back.
-        if await self.send_message(message):
+        tags = {**(self.label_for_send(message) or {}), **(tags or {})}
+        if await (self.send_message(message, tags=tags) if tags else self.send_message(message)):
             return True
         self.user_send_failed = True
         if self.writer is None:
@@ -144,6 +145,7 @@ class SendingMixin:
         return f"JOIN {parts[0]} <hidden>" if len(parts) > 1 else line
 
     async def send_message_chunks(self, message_chunks, channel, timestamp):
+        reply_tags = None if channel.startswith("=") else self.take_reply_tags(channel)   # A reply waiting for this tab
         for chunk in message_chunks:
             # Split the chunk into lines
             lines = chunk.split('\n')
@@ -160,8 +162,15 @@ class SendingMixin:
                     if channel.startswith("="):
                         if not await self.send_dcc_chat_line(channel, styled_line):
                             return
-                    elif not await self.send_user_message(f'PRIVMSG {channel} :{styled_line}'):
-                        return
+                    else:
+                        tags, reply_tags = reply_tags, None   # Only the first line is the reply
+                        sent = await (self.send_user_message(f'PRIVMSG {channel} :{styled_line}', tags=tags) if tags
+                                      else self.send_user_message(f'PRIVMSG {channel} :{styled_line}'))
+                        if not sent:
+                            return
+                        self.typing_message_sent()
+                        if tags and self.local_echo():
+                            styled_line = self.reply_prefix(channel, tags.get('+draft/reply')) + styled_line
 
                     if self.local_echo() or channel.startswith("="):  # A DCC chat is not IRC, so nothing echoes it.
                         # Get the mode symbol for the current user

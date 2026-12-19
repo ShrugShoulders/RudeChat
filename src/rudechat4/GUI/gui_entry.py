@@ -12,6 +12,59 @@ from rudechat4.global_variables import UPLOAD_URL
 class EntryMixin:
     """The message box: sending, recalling earlier lines and uploads."""
 
+    REACTIONS = ("👍", "❤️", "😂", "😮", "😢", "🎉")
+
+    def on_entry_text_changed(self):
+        """Tell the client the entry box changed, so it can say we are typing (IRCv3 typing)."""
+        client = getattr(self, "irc_client", None)
+        if client is not None and hasattr(client, "entry_changed"):
+            client.entry_changed(self.text_field.text())
+
+    def refresh_status_label(self):
+        """Show who is typing in this tab and the message a reply is to. Also the clock for the typing pauses."""
+        client = getattr(self, "irc_client", None)
+        label = getattr(self, "status_label", None)
+        if client is None or label is None or not hasattr(client, "typing_label_text"):
+            return
+        client.typing_tick()
+        text = "   ·   ".join(part for part in (client.reply_status(), client.typing_label_text()) if part)
+        if text != label.text():
+            label.setText(text)
+            label.setVisible(bool(text))
+
+    def add_chat_menu_items(self, menu, line_text):
+        """Reply and React for the chat line under the mouse, when the server passes message tags."""
+        client = getattr(self, "irc_client", None)
+        if client is None or not hasattr(client, "message_from_line") or not client.current_channel:
+            return
+        tab = client.current_channel
+        if client.pending_reply:
+            menu.addSeparator()
+            menu.addAction("Cancel reply").triggered.connect(lambda: (client.cancel_reply(), self.refresh_status_label()))
+        message = client.message_from_line(tab, line_text)
+        if message is None:
+            return
+        can_reply, can_react = client.client_tag_ok("draft/reply"), client.client_tag_ok("draft/react")
+        if not (can_reply or can_react):
+            return
+        menu.addSeparator()
+        if can_reply:
+            menu.addAction("Reply to this message").triggered.connect(lambda: self.start_reply_to(message))
+        if can_react:
+            react = menu.addMenu("React")
+            for emoji in self.REACTIONS:
+                react.addAction(emoji).triggered.connect(lambda _checked=False, emoji=emoji: self.react_to_message(message, emoji))
+
+    def start_reply_to(self, message):
+        client = self.irc_client
+        client.start_reply(client.current_channel, message)
+        self.text_field.setFocus()
+        self.refresh_status_label()
+
+    def react_to_message(self, message, emoji):
+        client = self.irc_client
+        spawn(client.react_to(client.current_channel, message, emoji), name="react", loop=client.loop)
+
     def show_previous_entry(self):
         if self.history_index > 0:
             self.history_index -= 1

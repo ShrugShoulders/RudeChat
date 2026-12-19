@@ -147,11 +147,41 @@ After registration, `handle_znc_status_message` ([client_messages.py](../src/rud
 | `setname` | If listed | `enabled_caps` | `prtcl_SETNAME` updates the real name in `who_user_data` and writes a line to the log. |
 | `account-tag` | If listed | `enabled_caps` | `read_account_tag` runs on every line and caches the `account` tag of a user's message, so the account is known without WHOX. A line with no tag changes nothing, because servers also send untagged lines. |
 | `invite-notify` | If listed | `enabled_caps` | An `INVITE` for someone else in a channel you are in is shown in that channel as `X has invited Y to #chan`. `prtcl_INVITE` only joins or reports an invite whose target is your own nickname. |
-| `message-tags` | If listed | `enabled_caps` | Lets the server send tags other than the ones asked for by name, and `TAGMSG`. `note_msgid` keeps the `msgid` tag of the last message in each channel or chat in `last_msgid` (by folded name), ready for `chathistory` and replies. `TAGMSG` is ignored, so typing notices are not shown. Client tags are not sent yet. |
+| `message-tags` | If listed | `enabled_caps` | Lets the server send tags other than the ones asked for by name, and `TAGMSG`. `note_msgid` keeps the `msgid` tag of the last message in each channel or chat in `last_msgid` (by folded name), ready for `chathistory` and replies. Client tags are sent: `+draft/reply`, `+draft/react`, `+draft/unreact` and `+typing`, each only when `CLIENTTAGDENY` allows it (see [Replies, reactions and typing](#replies-reactions-and-typing)). |
 | `echo-message` | If listed | `enabled_caps` | The server sends our own `PRIVMSG` back. While it is on, `local_echo()` is false and the places that send a line (`send_message_chunks`, `/me`, `/msg`, `/query`, `/mock`, `/mac`, `/broadcast`, `/cowsay`, `/fortune` and the pop-out `/me` and `/mac`) draw nothing themselves. `prtcl_PRIVMSG` sends a line from our own nick to `handle_echoed_privmsg`, and `show_own_message` shows, stores and logs it, in the pop-out if there is one. A private message goes in the tab of the other person. An echo does not highlight the tab or count as a mention. CTCP requests we sent, and any line to services or a `*` ZNC module (where a password is typed), are not drawn. An echoed `NOTICE` is ignored, because `/notice` already says it was sent. DCC chat lines are not IRC, so the sender still draws them. |
 | `batch` | If listed | `enabled_caps` | `prtcl_BATCH` keeps each open batch in `batches` (reference, type, parameters, parent, and the nicks seen per channel). The table holds at most 64 batches and drops one after 5 minutes, and `cap_reset` clears it. Lines in a batch are handled at once, as if untagged, so nothing is delayed. A `JOIN` or `QUIT` in a `netsplit` or `netjoin` batch (also when nested in another batch) still updates the user lists, but is not shown on its own. When the batch closes, each channel gets one line such as `Netsplit a.net ⇄ b.net: 12 users left #x: u0, u1, u2, u3, u4 and 7 more`. The `show_join_part_quit_nick` setting turns that line off as well. Other batch types are only tracked. |
 | `znc.in/self-message` | If listed | `enabled_caps` | ZNC also sends what our other clients send. `is_own_line` sends a `PRIVMSG` from our nick to `show_own_message`, so a private message lands in the other person's tab. A line from our nick to our nick is left as an ordinary one. |
 | `znc.in/playback` | If listed (ZNC's `playback` module) | `enabled_caps` | ZNC stops replaying its buffers by itself. After registration, `request_playback` sends `PRIVMSG *playback :Play * <since>`, where `<since>` is just after the newest `time` tag in the saved history (`0` the first time). The time is kept in `<server_name>_playback.txt`, written with the history. |
+
+| `labeled-response` | If listed | `enabled_caps` | See [Labeled responses](#labeled-responses). |
+| `chathistory` (or `draft/chathistory`) | If listed, with `batch` and `server-time` | `enabled_caps` | See [Chat history](#chat-history). Only one of the two names is requested. |
+| `sts` | Never requested | `server_caps` | It is a policy and not a capability. See [Strict transport security](#strict-transport-security). |
+
+### Labeled responses
+
+With `labeled-response` on, `send_user_message` adds a `label=rc<hex>` tag to each line the user sends (`PRIVMSG`, `JOIN`, `WHOIS` and so on). `Labels` (in [rude_ircv3.py](../src/rudechat4/Client/rude_ircv3.py)) keeps the command and its target, never the text, for up to 120 seconds and 256 labels. A reply that carries the label, or a `BATCH` with the label, finishes it. An `ACK` with a label means the server did it and has nothing to say. When an error or `FAIL` comes back for a label, the message ends with the command that caused it, such as `(in reply to JOIN #secret)`. A line that holds a secret (`OPER`, `NS IDENTIFY` and similar) is labeled too, but only its verb is kept, because `hide_secrets` blanks the rest first.
+
+### Strict transport security
+
+`sts` in `CAP LS` is a policy. On a plaintext connection, a `port=` value makes the client close the connection and connect again with TLS on that port, and say so in the chat (`StsUpgrade`, once). On a TLS connection with a verified certificate (`ssl_enabled` and not `ignore_cert`), a `duration=` value is saved in `sts.json` under `G_CONFIG_DIR`. While a policy stands, `sts_apply` connects with TLS on the saved port even when the settings say plaintext. `duration=0` removes the policy. A policy is never saved over an unverified connection. Because the policy arrives in `CAP LS`, a plaintext connection that sends `PASS` before `CAP LS` (`server_password`) does so before the upgrade the first time.
+
+### Chat history
+
+With `chathistory` (or `draft/chathistory`), `batch` and `server-time`, the client asks for history in these cases:
+
+- On joining a channel (`schedule_history`): `CHATHISTORY LATEST <channel> * <n>`, or `AFTER <channel> timestamp=<newest line seen>` when a time is known for the channel (`<server>_chathistory.json`). A full page asks for the next one, up to 5 pages. `n` is `chathistory_limit`, capped by the server's `CHATHISTORY` token.
+- After registration (`request_history_targets`): `CHATHISTORY TARGETS` for the time since the newest line seen. Each private chat in the answer (`chathistory-targets` batch) gets `LATEST` or `AFTER` in the same way.
+- On `/scrollback` and `/chathistory`.
+
+A server that lists `MSGREFTYPES` without `timestamp` only gets `LATEST`. The lines come back in a `chathistory` batch. `collect_history_line` keeps them in the batch, and when it closes `apply_history` drops lines already seen (by `msgid`), lines from ignored users and unknown CTCP, shows them under a heading, and stores them in the tab. `BEFORE` lines go in front of what the tab holds and redraw it. History lines never beep, notify or count as a mention. `LATEST` and `AFTER` lines are also written to the chat log with their own time. A `FAIL CHATHISTORY` ends the wait for that request. Event playback (joins, parts) and `draft/channel-context` are not implemented.
+
+### Replies, reactions and typing
+
+These are client tags and need `message-tags`. `client_tag_ok` also checks `CLIENTTAGDENY`.
+
+- **Replies.** `+draft/reply=<msgid>` goes on the `PRIVMSG`. A reply is started with `/reply <text>` (the last message from someone else in the tab) or with the right-click menu on a chat line (the line is matched back to a stored message by nick and text). The first line sent in that tab carries the tag. The entry area says `Replying to ...` until then. A received reply is drawn as `(↪ nick: first words…)` before the text. The client keeps the last 300 messages with a `msgid` per tab for these lookups.
+- **Reactions.** `/react <emoji> [nick]`, or React in the right-click menu, sends `TAGMSG <target>` with `+draft/react=<emoji>` and `+draft/reply=<msgid>`. `/unreact` sends `+draft/unreact`. A reaction is shown as one line in the tab, such as `* bob reacted 👍 to me: hello`, and is stored with the tab.
+- **Typing.** `TypingSender` watches the entry box: `+typing=active` at most every 3 seconds while you type, `paused` after about 5 seconds without a change, `done` when the box is cleared, and nothing for text that starts with a single `/`. Sending a message ends it. Others' notices go on `TypingBoard`, which expires `active` after 6 seconds and `paused` after 30, and the entry area says `bob is typing…`. `send_typing` and `show_typing` turn each side off. Nothing is sent to services, `*` modules or info tabs.
 
 ### MONITOR
 
@@ -168,8 +198,7 @@ Notes from the code:
 - On `NAK`, the matching flag is set to false and a notice is printed. A `NAK` for `sasl` also turns `sasl_enabled` off.
 - On `CAP NEW` the client records the capabilities and requests any extras that are now listed. When `znc_connection` is on, it also re-requests the main ones (1 s apart) and sends `CAP END`.
 - On `CAP DEL` the client forgets the capability. It also clears the `away_notify`, `account_notify` or `extended_join` flag when that one is deleted.
-- Not requested: `labeled-response` and `sts`.
-- The client doesn't request `cap-notify`, `labeled-response` or `sts`. `server-time` is requested, so the time of a line is the server's when it gives one, and the local receive time when it doesn't.
+- The client doesn't request `cap-notify`. `server-time` is requested, so the time of a line is the server's when it gives one, and the local receive time when it doesn't.
 - `account_cache` is filled in three places (`ACCOUNT`, `JOIN` with extended-join, and WHOX `354`) but I found nothing that reads it besides the friend notices in `prtcl_ACCOUNT`. Under `extended-join` an account of `*` (not logged in) is cached as the string `*`.
 - The `CAP ACK` handler runs with `tokens.params[2]` as the capability list. That matches the usual `CAP <nick> ACK :<caps>` layout. A server that sends `ACK` with a different parameter count would hit the `except` branch and log "Error1".
 
@@ -278,7 +307,7 @@ See [WHO and WHOIS](#who-and-whois) for the flow.
 | `CAP` | Capability negotiation | `prtcl_CAP` (above) |
 | `INVITE` | You were invited | `prtcl_INVITE`: calls `join_and_who` with the channel name if `auto_join_invite` is on, otherwise prints a notice. A name with whitespace or a control character is not joined, and is shown with those characters spelled out |
 | `JOIN` | User joined | `prtcl_JOIN`: caches the account if `extended_join` is on, checks the friends list, records the join message, adds the nick to `channel_users`, refreshes the user list. For your own nick it first moves the channel to the server's spelling (`adopt_channel_spelling`, for when `/join #foo` comes back as `JOIN #Foo`: the list, history, users, mentions, highlight and topic follow), then handles the key and ZNC and returns. |
-| `KICK` | User kicked | `prtcl_KICK`: records the kick, removes the user, and if it was you, rejoins after 1 s, 5 s, then 15 s (`auto_rejoin`, at most three times in two minutes, nicknames compared without regard to case) or removes the channel from the list |
+| `KICK` | User kicked | `prtcl_KICK`: records the kick, removes the user, and if it was you, rejoins after 1 s, 5 s, then 15 s, waiting in its own task (`rejoin:<channel>` in `tasks`) so the receive loop keeps reading, and cancelled by `reset_state` (`auto_rejoin`, at most three times in two minutes, nicknames compared without regard to case) or removes the channel from the list |
 | `MODE` | Mode change | `prtcl_MODE`: uses `chanmodes` to decide which letters consume a parameter. Prefix modes update `user_modes` and the user list. |
 | `NICK` | Nick change | `prtcl_NICK`: updates every channel list the nick is in, DM tabs (`prtcl_NICK_dm_helper`) and colours. Updates `self.nickname` if it was you. |
 | `PART` | User left | `prtcl_PART`: records the part message and removes the user |
@@ -318,7 +347,7 @@ See [WHO and WHOIS](#who-and-whois) for the flow.
 
 ### Standard replies and message tags
 
-`FAIL` and `WARN` lines go to the chat and the server tab as `<server>: FAIL <command> <code> [<context>]: <text>`. `NOTE` goes to the server tab only. `TAGMSG` is ignored. A server sends it now that `message-tags` is requested. `BATCH` is handled by `prtcl_BATCH`.
+`FAIL` and `WARN` lines go to the chat and the server tab as `<server>: FAIL <command> <code> [<context>]: <text>`. `NOTE` goes to the server tab only. `TAGMSG` is handled by `prtcl_TAGMSG`: typing notices and reactions. `BATCH` is handled by `prtcl_BATCH`.
 
 Not handled on purpose: the `MONITOR` numerics (`730` to `735`), because the client has no `MONITOR` feature. They reach the fallback below and show in the server tab. The same goes for server-info and stats replies such as `351`, `364`, `365`, `371`, `374` and `242`. `/invitelist`, `/exceptlist` and `/quietlist` request the invite, exception and quiet lists with `MODE <channel> +<letter>`. The letters come from `INVEX` and `EXCEPTS` in ISUPPORT (defaults `I` and `e`), and the quiet list is `q` only when `CHANMODES` lists it as a list mode.
 

@@ -62,6 +62,9 @@ class RudeTextBrowser(QTextBrowser):
         copy_action = menu.actions()[0] if menu.actions() else None
         if copy_action:
             copy_action.triggered.connect(self.reset_cursor_position)
+        hook = getattr(self, "menu_hook", None)
+        if hook is not None:
+            hook(menu, self.cursorForPosition(event.pos()).block().text())   # Reply and react, for the line clicked
         menu.exec(event.globalPos())
 
     def keyPressEvent(self, event: QKeyEvent):

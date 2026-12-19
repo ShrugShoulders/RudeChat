@@ -461,6 +461,11 @@ class ChannelMixin:
     REJOIN_WINDOW_SECONDS = 120
 
     async def auto_rejoin_channel(self, channel):
+        """Take a kicked channel out of the lists, and schedule the rejoin.
+
+        The wait runs in its own task (``rejoin_after``), never here: the receive loop awaits the KICK handler, so
+        a wait here would leave every other line from this server, PING included, unread for up to 15 seconds.
+        """
         await self.remove_kicked_channel(channel)
         key = self.casefold(channel)
         now = time.monotonic()
@@ -472,10 +477,28 @@ class ChannelMixin:
         delay = self.REJOIN_DELAYS[len(recent)]
         recent.append(now)
         self.rejoin_times[key] = recent
+        name = f"rejoin:{key}"
+        old = self.tasks.get(name)
+        if old is not None and not old.done():
+            old.cancel()
+        task = spawn(self.rejoin_after(channel, delay), name=name)
+        self.tasks[name] = task
+        task.add_done_callback(lambda done, name=name: self.tasks.get(name) is done and self.tasks.pop(name, None))
+
+    async def rejoin_after(self, channel, delay):
+        """Join ``channel`` again once ``delay`` seconds have passed, unless that no longer makes sense."""
         await asyncio.sleep(delay)
+        key = self.casefold(channel)
         if self.writer is None or any(self.casefold(name) == key for name in self.joined_channels):
             return  # Disconnected meanwhile, or the user has already joined again.
         await self.join_channel(channel)
+
+    def cancel_rejoins(self):
+        """Forget the rejoins that are waiting. A new connection joins its own channels."""
+        for name, task in list(self.tasks.items()):
+            if name.startswith("rejoin:"):
+                task.cancel()
+                self.tasks.pop(name, None)
 
     def history_for(self, name, server=None):
         """The stored lines for a tab. Makes the server's entry and the tab's list if they're missing.

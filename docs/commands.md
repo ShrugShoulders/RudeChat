@@ -25,6 +25,10 @@ Anything that doesn't start with `/` is sent as a message to the current channel
 | `/ban`, `/unban [channel] <nick or mask> [...]` | Set or remove bans. A nickname becomes `*!*@host` when its host is known from WHO, names, joins or messages, and `nick!*@*` when it isn't (the client says so). A mask is used as given, and `user@host` becomes `*!user@host`. |
 | `/kickban <nick> [channel] [reason]` | Ban the user's host, then kick them |
 | `/knock <channel> [message]` | Ask to be invited to an invite-only channel. The `710` to `714` replies show in the chat. |
+| `/scrollback [count]` | Load older lines for this tab from the server, before the oldest one shown. Needs `chathistory`, `batch` and `server-time`. |
+| `/chathistory <latest\|before\|after\|around\|between\|targets> ...` | The server's `CHATHISTORY`, for this tab. A reference is `msgid=<id>`, `timestamp=<time>` or a time such as `2026-12-19T12:00:00Z`. `latest`, `before` and `after` are shown and saved. `around` and `between` are shown only. `targets <from> <to>` fetches the latest lines of every private chat active in that time. |
+| `/reply <text>` | Send text as a reply to the last message from someone else in this tab. With no text, drop a reply started from the right-click menu. |
+| `/react <emoji> [nick]` | React to the last message in this tab, or the last one from `nick`. `/unreact` takes it back. |
 | `/search [-a] <text>` | Search the saved history of the channel, or of every channel on the server with `-a`. It ignores case and formatting, and keeps the newest 50 matches. Results go to a `!SEARCH!` tab in the channel list, like `!HELP!`, and each new search is added below the last. The chat you typed in gets a one line summary. Close the tab with "Close Info" in its right-click menu. The tab is not saved when you quit. |
 | `/invite <user> <channel>` | Invite a user to a channel |
 | `/clear` | Clear the chat window and remove the saved messages for the current channel |

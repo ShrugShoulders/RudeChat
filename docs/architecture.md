@@ -45,6 +45,8 @@ What this means in practice:
 | --- | --- |
 | [`client_alerts.py`](../src/rudechat4/Client/client_alerts.py) | Mention highlighting, notifications and sounds. |
 | [`client_capabilities.py`](../src/rudechat4/Client/client_capabilities.py) | CAP negotiation, SASL, batches and the other IRCv3 pieces. |
+| [`client_ircv3.py`](../src/rudechat4/Client/client_ircv3.py) | `labeled-response`, `sts`, `chathistory`, replies, reactions and typing |
+| [`rude_ircv3.py`](../src/rudechat4/Client/rude_ircv3.py) | The pure parts of those: tags, labels, the `sts` store, `CHATHISTORY` lines, typing timers |
 | [`client_channels.py`](../src/rudechat4/Client/client_channels.py) | Joining and leaving channels, DM tabs, and the lists shown beside the chat. |
 | [`client_commands.py`](../src/rudechat4/Client/client_commands.py) | The slash commands and their help. |
 | [`client_common.py`](../src/rudechat4/Client/client_common.py) | Small helpers shared by the client and its mixins. |

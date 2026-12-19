@@ -7,7 +7,7 @@ import os
 import ssl
 import time
 
-from rudechat4.Client import rude_ircutil, rude_sasl
+from rudechat4.Client import rude_ircutil, rude_ircv3, rude_sasl
 from rudechat4.Util.send_limiter import SendLimiter
 
 
@@ -19,7 +19,7 @@ class CapabilitiesMixin:
     # The capabilities whose ACK or NAK ends the negotiation
     CAP_MAIN = ('away-notify', 'account-notify', 'extended-join', 'sasl')
 
-    CAP_EXTRAS = ('server-time', 'multi-prefix', 'userhost-in-names', 'chghost', 'setname', 'account-tag', 'invite-notify', 'message-tags', 'echo-message', 'batch', 'znc.in/self-message', 'znc.in/playback')
+    CAP_EXTRAS = ('server-time', 'multi-prefix', 'userhost-in-names', 'chghost', 'setname', 'account-tag', 'invite-notify', 'message-tags', 'echo-message', 'batch', 'labeled-response', 'chathistory', 'draft/chathistory', 'znc.in/self-message', 'znc.in/playback')
 
     # Values from ISUPPORT that change how names are compared and how targets are read.
     casemapping = 'rfc1459'
@@ -42,6 +42,7 @@ class CapabilitiesMixin:
         self.batches = {}          # Open IRCv3 batches: reference -> {type, params, parent, opened, channels}.
         self.last_msgid = {}       # Folded target -> the msgid tag of the last message seen there (message-tags).
         self.rx_decoder = codecs.getincrementaldecoder('utf-8')(errors=rude_ircutil.LEGACY_FALLBACK)  # Bytes of a character cut by a read boundary wait here.
+        self.ircv3_reset()         # Labels, typing, history requests and the rest of the IRCv3 state.
 
     async def cap_end(self):
         """End capability negotiation. The server needs it once, however many ACKs and NAKs arrive."""
@@ -73,7 +74,8 @@ class CapabilitiesMixin:
         own = [cap for cap in self.cap_list('request_capabilities')
                if cap not in self.CAP_EXTRAS and cap not in self.CAP_MAIN]
         return [cap for cap in (*self.CAP_EXTRAS, *own)
-                if self.cap_allowed(cap) and cap in self.server_caps
+                if not (cap == 'draft/chathistory' and 'chathistory' in self.server_caps)   # The ratified name wins
+                and self.cap_allowed(cap) and cap in self.server_caps
                 and cap not in self.enabled_caps and cap not in self.cap_requested]
 
     def cap_list(self, setting):
@@ -130,7 +132,7 @@ class CapabilitiesMixin:
             return True
         return 'znc.in/self-message' in getattr(self, 'enabled_caps', ()) and not self.is_own_nick(tokens.params[0])
 
-    def note_playback_time(self, tokens):
+    def note_playback_time(self, tokens):  # ZNC's way. The chathistory times are kept per tab by note_history_time.
         """Remember the newest server-time seen, which is where the next ZNC playback starts."""
         if 'znc.in/playback' in getattr(self, 'enabled_caps', ()) and tokens.tags and tokens.tags.get('time'):
             when = rude_ircutil.parse_server_time(tokens.tags['time'])
@@ -170,11 +172,17 @@ class CapabilitiesMixin:
                 del self.batches[next(iter(self.batches))]  # The oldest one.
             self.batches[reference] = {
                 'type': tokens.params[1].lower(), 'params': tokens.params[2:], 'opened': now,
-                'parent': tokens.tags.get('batch') if tokens.tags else None, 'channels': {}}
+                'target': tokens.params[2] if len(tokens.params) > 2 else None, 'lines': [],
+                'parent': tokens.tags.get('batch') if tokens.tags else None, 'channels': {},
+                'label': tokens.tags.get('label') if tokens.tags else None}
         elif sign == '-':
             batch = self.batches.pop(reference, None)
+            if batch and batch.get('label'):
+                self.label_table.done(batch['label'])   # The whole answer to a labeled command has arrived.
             if batch and batch['type'] in self.GROUPED_BATCHES:
                 self.show_batch_summary(batch)
+            elif batch and batch['type'] in (*rude_ircv3.CHATHISTORY_BATCHES, *rude_ircv3.CHATHISTORY_TARGETS_BATCHES):
+                self.history_batch_done(batch)
 
     def batch_for(self, tokens):
         """The open netsplit or netjoin batch a line belongs to, or None. A nested batch counts through its parent."""
@@ -226,6 +234,12 @@ class CapabilitiesMixin:
         msgid = tokens.tags.get('msgid') if tokens.tags else None
         if msgid:
             self.last_msgid[self.casefold(target)] = msgid
+            self.note_seen_msgid(target, msgid)   # A line the server sends again as history is not shown twice
+        self.remember_message(target, tokens)   # For replies and reactions
+        if tokens.tags and tokens.tags.get('time'):
+            when = rude_ircutil.parse_server_time(tokens.tags['time'])
+            if when is not None:
+                self.note_history_time(target, when)
 
     def message_time(self, tokens):
         """When a message was sent: the server-time tag if the server gave one, else now."""
@@ -383,6 +397,7 @@ class CapabilitiesMixin:
             self.cap_read_list(tokens.params[-1])
             if len(tokens.params) >= 4 and tokens.params[2] == '*':
                 return  # A multi-line list. Ask for capabilities after its last line.
+            await self.sts_check()   # May end this connection: a plaintext one is redone over TLS
             await self.cap_request('away-notify')
             await self.cap_request('account-notify')
             await self.cap_request('extended-join')
@@ -487,6 +502,7 @@ class CapabilitiesMixin:
             try:
                 self.sasl_read_cap_list(tokens.params[-1])
                 self.cap_read_list(tokens.params[-1])
+                await self.sts_check()   # A new or changed policy refreshes the saved one
                 # The names come in the last parameter, one string such as "away-notify account-notify".
                 # A server that adds a capability later is asked for it like the one that listed it at the start.
                 # Registration is over by now, so there is no CAP END to send.

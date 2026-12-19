@@ -120,6 +120,10 @@ class InputMixin:
             case "caps": self.cmd_caps(args)
             case "cancel": self.cmd_cancel()
             case "knock": await self.cmd_knock(user_input)
+            case "scrollback": await self.cmd_scrollback(args)
+            case "reply": await self.cmd_reply(args)
+            case "react" | "unreact": await self.cmd_react(args, remove=primary_command == "unreact")
+            case "chathistory": await self.cmd_chathistory(args)
             case "motd" | "lusers" | "admin" | "info" | "version" | "stats": await self.cmd_server_query(primary_command, args)
             case "search": self.cmd_search(user_input)
             case "quote": # sends raw IRC message to the server

@@ -78,6 +78,9 @@ class SettingsMixin:
         ('green_text', 'green_text', 'bool', _MISSING),
         ('auto_join_invite', 'auto_join_invite', 'bool', _MISSING),
         ('log_on', 'log_on', 'bool', _MISSING),
+        ('chathistory_limit', 'chathistory_limit', 'int', 100),
+        ('send_typing', 'send_typing', 'bool', True),
+        ('show_typing', 'show_typing', 'bool', True),
         ('send_burst', 'send_burst', 'int', 4),
         ('send_interval_ms', 'send_interval_ms', 'int', 1000),
     )
@@ -124,6 +127,8 @@ class SettingsMixin:
         values = cls._read_settings(config, cls._RELOADABLE_SETTINGS)
         if not 1 <= values['send_burst'] <= 50:
             raise ValueError(f"The option 'send_burst' must be from 1 to 50, not {values['send_burst']}.")
+        if not 0 <= values['chathistory_limit'] <= 1000:
+            raise ValueError(f"The option 'chathistory_limit' must be from 0 to 1000, not {values['chathistory_limit']}.")
         if not 0 <= values['send_interval_ms'] <= 60000:
             raise ValueError(f"The option 'send_interval_ms' must be from 0 to 60000, not {values['send_interval_ms']}.")
         values['auto_join_channels'] = cls._parse_channel_list(config.get('IRC', 'auto_join_channels', fallback=''))

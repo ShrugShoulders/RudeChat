@@ -350,6 +350,7 @@ class EventsMixin:
                 self.announce_own_join(channel, user_mask, colored_sender)
                 if self.znc_connection:
                     self.join_znc_channel(tokens)
+                self.schedule_history(channel)   # chathistory: what was said while we were away
                 self.switch_to_joined(channel)
                 return
 
@@ -901,6 +902,10 @@ class EventsMixin:
 
             # Process green text
             gmessage = self.green_texter(message_with_emojis) 
+
+            # A reply says what it answers. The lookup is by the msgid in the +draft/reply tag.
+            if tokens.tags and tokens.tags.get('+draft/reply') and not message.startswith("\x01"):
+                gmessage = self.reply_prefix(sender if self.is_direct_message(target) else target, tokens.tags['+draft/reply']) + gmessage
 
             if self.is_ctcp_command(message):
                 await self.handle_ctcp(tokens)

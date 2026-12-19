@@ -168,6 +168,7 @@ class UserDataAccount(unittest.TestCase):
         client.chantypes = ["#"]
         client.current_channel = ""
         client.reselect_after_reconnect = None
+        client.tasks = {}
         client.reset_state()
         self.assertEqual(client.account_cache, {})
         self.assertEqual(client.who_user_data, {})

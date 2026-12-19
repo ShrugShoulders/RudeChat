@@ -4,6 +4,7 @@ import logging
 import ssl
 
 from rudechat4.Client import rude_ircutil
+from rudechat4.Client.client_ircv3 import StsUpgrade
 from rudechat4.Util import config_store
 from rudechat4.Util.background import spawn
 from rudechat4.Util.proxy import PROXY_NONE, connect_through_proxy
@@ -14,10 +15,20 @@ class ConnectionMixin:
 
     async def connect(self, config_file):
         self.playback_from = self.playback_since
-        await self.connect_to_server(config_file)
-        await self.send_initial_commands()
-        await self.wait_for_welcome(config_file)
+        for attempt in range(2):   # A second attempt only when the server asked for TLS (sts)
+            await self.connect_to_server(config_file)
+            await self.send_initial_commands()
+            try:
+                await self.wait_for_welcome(config_file)
+            except StsUpgrade as e:
+                if attempt == 1:
+                    raise   # Already tried TLS. Do not go round again.
+                logging.info(f"{self.server_name}: {e}")
+                await self.close_connection()
+                continue
+            break
         await self.request_playback()
+        await self.request_history_targets()
 
     async def open_stream(self, context, timeout):
         """Open the connection to the server, through the proxy when one is set.
@@ -45,7 +56,9 @@ class ConnectionMixin:
         if self.proxy_type != PROXY_NONE:
             self.show_text(f'Using the {self.proxy_type} proxy at {self.proxy_host}:{self.proxy_port}\n')
         self.sasl_cert_loaded = False
+        self.sts_undo()
         self.refresh_connection_settings(config_file)
+        self.sts_apply()
 
         # Close this client's previous socket (if any) before opening a new one.
         await self.close_connection()
@@ -197,6 +210,7 @@ class ConnectionMixin:
             self.reselect_after_reconnect = self.casefold(self.current_channel)
         self.current_channel = ''   # Not a channel we are in now, so typing has no target until it is rejoined
         self.pending_parts.clear()
+        self.cancel_rejoins()
 
     def reselect_previous(self, name=None):
         """Select the tab that was selected before the connection was reset, once it exists again.

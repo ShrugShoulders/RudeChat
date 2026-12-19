@@ -280,6 +280,8 @@ class MessagesMixin:
             action = True
         else:
             message = self.green_texter(self.replace_emojis(message))
+            if tokens.tags and tokens.tags.get('+draft/reply'):
+                message = self.reply_prefix(target, tokens.tags['+draft/reply']) + message
         await self.show_own_message(target, message, when=when, action=action)
 
     async def handle_channel_message(self, sender, target, message, timestamp, mode_symbol, znc_privmsg, when=None):

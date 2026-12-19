@@ -28,14 +28,14 @@
 ## IRCv3
 - [x] `echo-message`, so the server confirms your own messages
 - [x] `message-tags` and `msgid` (requested, `msgid` kept per chat)
-- [ ] Replies, reactions and typing indicators, which build on `message-tags`
+- [x] Replies, reactions and typing indicators, which build on `message-tags`
 - [x] `batch`, with `netsplit` and `netjoin` shown as one line per channel
-- [ ] History playback through batches, which comes with `chathistory`
-- [ ] `chathistory`, for scrollback from the server (blocked: Libera does not offer it, and ZNC plays history back its own way)
+- [x] History playback through batches, which comes with `chathistory`
+- [x] `chathistory`, for scrollback from the server (used where the server offers it, such as Ergo; ZNC plays history back its own way)
 - [x] `MONITOR`, to drive online and offline notices in the friends list
-- [ ] `sts`, to upgrade a plain connection to TLS (blocked: Libera does not offer it)
+- [x] `sts`, to upgrade a plain connection to TLS
 - [x] `invite-notify` and `account-tag`
-- [ ] `labeled-response`
+- [x] `labeled-response`
 
 ## Connection
 - [x] SOCKS5 and HTTP CONNECT proxy support, for Tor, `.onion` servers and locked-down networks

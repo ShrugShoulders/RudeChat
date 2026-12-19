@@ -151,7 +151,7 @@ class RudeConfigGui(QScrollArea):
         self.create_widgets()
 
     # Option kinds and their allowed ranges. Kinds not listed here are plain text.
-    NUMBER_RANGES = {'port': (1, 65535), 'minutes': (1, 1440), 'lines': (1, 50), 'milliseconds': (0, 60000)}
+    NUMBER_RANGES = {'port': (1, 65535), 'minutes': (1, 1440), 'lines': (1, 50), 'milliseconds': (0, 60000), 'history': (0, 1000)}
 
     # Options of kind 'choice' and the values the drop-down lists. Subclasses fill it in.
     CHOICES = dict(LAYOUT_CHOICES)
@@ -244,7 +244,7 @@ class RudeConfigGui(QScrollArea):
                         entry.setInputMask("99")
                         entry.setText(value)
 
-                    case 'port' | 'minutes' | 'lines' | 'milliseconds':
+                    case 'port' | 'minutes' | 'lines' | 'milliseconds' | 'history':
                         low, high = self.NUMBER_RANGES[kind]
                         entry = QLineEdit(section_frame)
                         entry.setValidator(QIntValidator(low, high, entry))
@@ -467,7 +467,7 @@ class RudeConfigGui(QScrollArea):
                             return False
                     case 'shortcut':
                         value = entry.keySequence().toString(QKeySequence.SequenceFormat.PortableText)
-                    case 'port' | 'minutes' | 'lines' | 'milliseconds':
+                    case 'port' | 'minutes' | 'lines' | 'milliseconds' | 'history':
                         low, high = self.NUMBER_RANGES[kind]
                         if not entry.hasAcceptableInput():
                             QMessageBox.warning(self, "Invalid Value",

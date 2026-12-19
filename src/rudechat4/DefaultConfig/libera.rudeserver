@@ -56,3 +56,6 @@ log_on = False
 auto_connect_to_networks = True
 send_burst = 4
 send_interval_ms = 1000
+chathistory_limit = 100
+send_typing = True
+show_typing = True

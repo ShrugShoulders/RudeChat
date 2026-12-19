@@ -26,6 +26,7 @@ class Reselect(unittest.TestCase):
         client.chantypes = ["#"]
         client.dm_list = ["NickServ"]
         client.reselect_after_reconnect = None
+        client.tasks = {}
         client.current_channel = current
         client.update_gui_channel_list = lambda: None
         return client

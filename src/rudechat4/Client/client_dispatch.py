@@ -137,14 +137,17 @@ class DispatchMixin:
                 started = time.monotonic()
                 try:
                     self.read_account_tag(tokens)
+                    self.note_label(tokens)
                     match tokens.command:
+                        case _ if self.collect_history_line(tokens): pass   # Held for the batch's end, not handled as live
                         case command if command in self._INFO_REPLIES: self.prtcl_info_reply(tokens)
                         case "ERROR" | "250" | "266" | "305" | "306" | "346" | "347" | "348" | "349" | "367" | "368" | "381" | "391" | "431" | "461" | "477" | "728" | "729": self.bprtcl_to_client(tokens)
                         case "KILL" | "WALLOPS" | "263" | "307" | "324" | "328" | "329" | "341" | "378" | "379" | "396" | "403" | "404" | "432" | "442" | "443" | "464" | "472" | "482" | "487" | "716" | "900": await self.bprtcl_to_server(tokens)
                         case "301" | "310" | "311" | "312" | "313" | "317" | "318" | "319" | "320" | "330" | "335" | "338" | "275" | "276" | "671": await self.bprtcl_whois_replies(tokens)
                         case "FAIL" | "WARN" | "NOTE": self.prtcl_standard_reply(tokens)
                         case "BATCH": self.prtcl_BATCH(tokens)
-                        case "TAGMSG": pass  # Tag-only messages, such as typing notices, are not shown.
+                        case "TAGMSG": self.prtcl_TAGMSG(tokens)  # Typing notices and reactions
+                        case "ACK": self.prtcl_ACK(tokens)
                         case "315" | "352" | "354": await self.bprtcl_who_replies(tokens)
                         case "ACCOUNT": self.prtcl_ACCOUNT(tokens)
                         case "AWAY": self.prtcl_AWAY(tokens)
@@ -193,6 +196,7 @@ class DispatchMixin:
                                 logging.error(f"Unhandled Token in handle_incoming_message: {tokens}")
                                 logging.error(f"Unhandled Line in handle_incoming_message: {line}")
                             self.prtcl_unhandled(tokens, line)
+                    self.finish_label(tokens)
                 except Exception as e:
                     self.report_handler_failure(tokens, line, e)
                 self.watch_latency(tokens, started)
@@ -294,7 +298,7 @@ class DispatchMixin:
             logging.warning(f"Unhandled line from {self.server_name}: {line}")
 
         if self._is_numeric(command):
-            message = f"{self.server_name}: {self.reply_text(tokens)}"
+            message = f"{self.server_name}: {self.reply_text(tokens)}{self.reply_context()}"
             if self._is_error_numeric(command):
                 self.show_text(f"{message}\n", store=False)
             self.add_server_message(f"{message}\n")
