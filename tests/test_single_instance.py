@@ -3,7 +3,6 @@ import os
 import subprocess
 import sys
 import tempfile
-import threading
 import unittest
 from pathlib import Path
 
@@ -32,18 +31,6 @@ class OneCopy(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = folder.name
 
-    def launch(self, instance):
-        """``acquire`` for a second copy. Another process would answer from its own event loop; here the first copy
-        shares this thread, and on Windows a named pipe is not served while this thread sits in a blocking wait. So
-        the second copy waits on another thread while this one keeps its event loop turning."""
-        result = []
-        worker = threading.Thread(target=lambda: result.append(instance.acquire()))
-        worker.start()
-        while worker.is_alive():
-            QTest.qWait(10)
-        worker.join()
-        return result[0]
-
     def copy(self):
         instance = si.SingleInstance(self.folder)
         self.addCleanup(instance.release)
@@ -58,7 +45,7 @@ class OneCopy(unittest.TestCase):
         shown = []
         first.activated.connect(lambda: shown.append(True))
         self.assertEqual(first.acquire(), si.STARTED)
-        self.assertEqual(self.launch(second), si.HANDED_OFF)
+        self.assertEqual(second.acquire(), si.HANDED_OFF)
         QTest.qWait(300)
         self.assertEqual(shown, [True])
 
@@ -68,15 +55,15 @@ class OneCopy(unittest.TestCase):
         first.activated.connect(lambda: shown.append(True))
         first.acquire()
         for _ in range(2):
-            self.assertEqual(self.launch(self.copy()), si.HANDED_OFF)
+            self.assertEqual(self.copy().acquire(), si.HANDED_OFF)
             QTest.qWait(200)
         self.assertEqual(len(shown), 2)
 
     def test_a_held_lock_with_no_one_listening_is_blocked(self):
         first = self.copy()
         first.acquire()
-        first.server.close()   # Still holds the lock, but answers nobody
-        self.assertEqual(self.launch(self.copy()), si.BLOCKED)
+        first.server.close()   # Still holds the lock, but nothing listens on its port any more
+        self.assertEqual(self.copy().acquire(), si.BLOCKED)
 
     def test_releasing_lets_the_next_copy_start(self):
         first = self.copy()
@@ -92,9 +79,34 @@ class OneCopy(unittest.TestCase):
             self.assertEqual(instance.acquire(), si.STARTED)
             instance.release()
 
-    def test_the_socket_name_follows_the_folder(self):
-        self.assertEqual(si.socket_name("/a/b"), si.socket_name("/a/b/"))
-        self.assertNotEqual(si.socket_name("/a/b"), si.socket_name("/a/c"))
+    def test_the_port_file_is_private_and_removed_on_release(self):
+        first = self.copy()
+        first.acquire()
+        port_file = Path(self.folder) / si.PORT_NAME
+        self.assertTrue(port_file.exists())
+        if os.name == "posix":
+            self.assertEqual(port_file.stat().st_mode & 0o077, 0)
+        first.release()
+        self.assertFalse(port_file.exists())
+
+    def test_a_wrong_token_is_not_answered_and_shows_nothing(self):
+        import socket
+        first = self.copy()
+        shown = []
+        first.activated.connect(lambda: shown.append(True))
+        first.acquire()
+        port = int((Path(self.folder) / si.PORT_NAME).read_text().split()[0])
+        with socket.create_connection(("127.0.0.1", port), timeout=2) as connection:
+            connection.sendall(b"show nottherightone\n")
+            self.assertEqual(connection.recv(16), b"")
+        QTest.qWait(200)
+        self.assertEqual(shown, [])
+
+    def test_nothing_imports_qtnetwork(self):
+        """PyInstaller's QtNetwork hook needs libgssapi_krb5, which minimal systems (the Gentoo image) lack."""
+        found = [str(path) for path in Path(SRC).rglob("*.py") if any(line.lstrip().startswith(("import", "from")) and "QtNetwork" in line
+                          for line in path.read_text(encoding="utf-8").splitlines())]
+        self.assertEqual(found, [])
 
 
 CRASHER = """

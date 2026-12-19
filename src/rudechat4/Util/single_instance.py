@@ -4,32 +4,29 @@
 Two copies share the settings and the chat history, so the second would overwrite the first one's files and
 collide with its nickname on every server. The first copy holds a lock file in the settings folder. The lock is
 Qt's ``QLockFile``, which knows the process that made it: if that process has died (a crash, a kill), the lock is
-stale and the next launch takes it over, so a crash never locks the user out. The first copy also listens on a local
-socket. A second launch that finds the lock held tells that socket to show its window, which matters when the first
-copy is hidden in the tray, and then exits.
+stale and the next launch takes it over, so a crash never locks the user out.
+
+The first copy also listens on a loopback socket and writes its port and a random token to ``rudechat.port``, a
+file only its owner can read. A second launch that finds the lock held connects, sends the token, and waits for
+"ok"; the first copy then shows its window, which matters when it is hidden in the tray. The second launch exits.
+Only the standard library is used for this: ``PyQt6.QtNetwork`` would add a dependency on the Kerberos library to
+every package.
 """
-import hashlib
 import logging
 import os
+import secrets
+import socket
+import threading
 
 from PyQt6.QtCore import QLockFile, QObject, pyqtSignal
-from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 
 LOCK_NAME = "rudechat.lock"
-SHOW = b"show\n"
-TIMEOUT_MS = 1500
+PORT_NAME = "rudechat.port"
+TIMEOUT = 1.5
 
 STARTED = "started"        # This is the only copy. Carry on.
 HANDED_OFF = "handed_off"  # Another copy is running and was asked to show its window. Quit quietly.
 BLOCKED = "blocked"        # The lock is held, but nothing answered. Tell the user, and quit.
-
-
-def socket_name(folder):
-    """A name for the local socket that is the same for one settings folder and differs between folders and users.
-
-    On Linux the name is a file in a shared temporary folder, so it must not be the same for every user.
-    """
-    return "rudechat-" + hashlib.sha1(os.path.abspath(folder).encode("utf-8")).hexdigest()[:16]
 
 
 class SingleInstance(QObject):
@@ -42,8 +39,9 @@ class SingleInstance(QObject):
         self.folder = folder
         self.lock = QLockFile(os.path.join(folder, LOCK_NAME))
         self.lock.setStaleLockTime(0)   # A long-running program: only a dead process makes a lock stale
+        self.port_file = os.path.join(folder, PORT_NAME)
         self.server = None
-        self.name = socket_name(folder)
+        self.token = ""
 
     def acquire(self):
         """``STARTED``, ``HANDED_OFF`` or ``BLOCKED`` (the module's constants)."""
@@ -57,40 +55,57 @@ class SingleInstance(QObject):
 
     def listen(self):
         """Answer later launches. A failure only means a second launch can't bring this window forward."""
-        QLocalServer.removeServer(self.name)   # A socket file left by a crash. We hold the lock, so it is stale.
-        self.server = QLocalServer(self)
-        self.server.newConnection.connect(self.on_connection)
-        if not self.server.listen(self.name):
-            logging.warning(f"Could not listen for a second launch: {self.server.errorString()}")
-            self.server = None
+        try:
+            server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            server.bind(("127.0.0.1", 0))
+            server.listen(4)
+            self.token = secrets.token_hex(16)
+            # Written only after listening, and replacing the file a crashed copy left behind
+            descriptor = os.open(self.port_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(descriptor, "w", encoding="utf-8") as f:
+                f.write(f"{server.getsockname()[1]} {self.token}\n")
+        except OSError as e:
+            logging.warning(f"Could not listen for a second launch: {e}")
+            return
+        self.server = server
+        threading.Thread(target=self.serve, args=(server,), daemon=True, name="single_instance").start()
+
+    def serve(self, server):
+        """Runs on its own thread until the socket is closed."""
+        while True:
+            try:
+                client, _ = server.accept()
+            except OSError:
+                return   # Closed by release()
+            with client:
+                try:
+                    client.settimeout(TIMEOUT)
+                    line = client.recv(256).decode("ascii", "replace").strip()
+                    if secrets.compare_digest(line, f"show {self.token}"):
+                        client.sendall(b"ok\n")
+                        self.activated.emit()   # Queued to the main thread: this object lives there
+                except (OSError, ValueError):
+                    pass
 
     def ask_to_show(self):
-        """Tell the running copy to show its window. True when something took the message."""
-        socket = QLocalSocket()
-        socket.connectToServer(self.name)
-        if not socket.waitForConnected(TIMEOUT_MS):
+        """Tell the running copy to show its window. True when it said "ok"."""
+        try:
+            with open(self.port_file, encoding="utf-8") as f:
+                port, token = f.read().split()
+            with socket.create_connection(("127.0.0.1", int(port)), timeout=TIMEOUT) as connection:
+                connection.settimeout(TIMEOUT)
+                connection.sendall(f"show {token}\n".encode("ascii"))
+                return connection.recv(16).strip() == b"ok"
+        except (OSError, ValueError):
             return False
-        socket.write(SHOW)
-        sent = socket.waitForBytesWritten(TIMEOUT_MS)
-        socket.disconnectFromServer()
-        return sent
-
-    def on_connection(self):
-        while self.server is not None and self.server.hasPendingConnections():
-            socket = self.server.nextPendingConnection()
-            socket.readyRead.connect(lambda s=socket: self.read(s))
-            socket.disconnected.connect(socket.deleteLater)
-            if socket.bytesAvailable():
-                self.read(socket)
-
-    def read(self, socket):
-        data = bytes(socket.readAll())
-        if data.startswith(SHOW.strip()):
-            self.activated.emit()
 
     def release(self):
         """Give the lock up. Safe to call twice."""
-        if self.server is not None:
-            self.server.close()
-            self.server = None
+        server, self.server = self.server, None
+        if server is not None:
+            server.close()
+            try:
+                os.remove(self.port_file)
+            except OSError:
+                pass
         self.lock.unlock()

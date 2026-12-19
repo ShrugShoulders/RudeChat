@@ -10,7 +10,8 @@ RudeChat keeps its files in `~/.config/rudechat` (`G_CONFIG_DIR` in [`global_var
 | `themes/*.json` | The Appearance tab | Your own colour themes, one per file. See [configuration.md](configuration.md) |
 | `layouts/*.json` | The Appearance tab | Your own window layouts, one per file. See [configuration.md](configuration.md) |
 | `first_run.txt` | `FirstRun` | `1` once first-run setup is done |
-| `rudechat.lock` | `single_instance` | The lock that keeps a second copy from running. It names the process that holds it, so one left behind by a crash is taken over at the next start. A local socket named `rudechat-` and a hash of the folder (not a file here) lets a second launch bring the first window forward |
+| `rudechat.lock` | `single_instance` | The lock that keeps a second copy from running. It names the process that holds it, so one left behind by a crash is taken over at the next start. |
+| `rudechat.port` | `single_instance` | The port of a loopback socket the running copy listens on, and a random token a second launch must send before the first shows its window. Readable only by the owner, replaced at every start, removed on a normal exit |
 | `channel_messages_<server>.json` | `save_channel_messages` | Saved channel history for one server, loaded on startup |
 | `<server>_away_users.json` | `save_away_users_to_file` | Users known to be away on one server |
 | `<server_name>_open_dms.txt` | `save_dm_list` | DMs open on one server, restored on startup |

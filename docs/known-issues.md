@@ -76,7 +76,7 @@ Found by a second read of the whole of `src/rudechat4`. Rows marked confirmed we
 | Status | Where | What is wrong | Likely impact |
 | --- | --- | --- | --- |
 | accepted | [`error_hook.py`](../src/rudechat4/Util/error_hook.py) | A slot that raises is now logged (`Unhandled exception: the program keeps running.`) and the program carries on, in whatever state the slot left. | Better than losing the session, but a half-finished action (a window half built, a list half filled) can stay that way until the user repeats it. The log line names the error and its traceback. |
-| accepted | [`single_instance.py`](../src/rudechat4/Util/single_instance.py) | The guard is per settings folder, and a lock is stale only when its process is gone, which Qt can tell only on the machine that made it. A copy started with a different `HOME` runs on its own. Where the settings folder is shared between computers, a lock left by a crash on the other one is never stale. | Rare. The user sees "RudeChat seems to be running already, but it didn't answer" and the path of `rudechat.lock` to delete. |
+| accepted | [`single_instance.py`](../src/rudechat4/Util/single_instance.py) | The guard is per settings folder, and a lock is stale only when its process is gone, which Qt can tell only on the machine that made it. A copy started with a different `HOME` runs on its own. The first copy listens on a loopback port, so a firewall that blocks loopback makes a second launch see "didn't answer". Where the settings folder is shared between computers, a lock left by a crash on the other one is never stale. | Rare. The user sees "RudeChat seems to be running already, but it didn't answer" and the path of `rudechat.lock` to delete. |
 
 ## Protocol handling
 
