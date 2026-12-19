@@ -3,11 +3,6 @@
 - [x] Complete / Has base function
 - [ ] Needs to be done / all child goals need to be completed
 
-## RudeChat 4.2.0 (2 of 3 done)
-- [x] Fix messages loading in the wrong order
-- [x] Fix nickname highlighting (use ANSI escape codes?)
-- [ ] Implement updated GUI
-
 ## Done in 4.2
 - [x] Channel keys: `/join <channel> [key]`, and `#channel key` in auto-join
 - [x] Server connection password (`server_password`)

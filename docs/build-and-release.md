@@ -48,7 +48,7 @@ What `setup.py` configures for py2app:
 - Entry script: `src/rudechat4/__main__.py`.
 - Icon: `Resources/Icons/rude.icns`.
 - Excludes `rubicon` and `setuptools`.
-- Bundle ID `io.github.ShrugShoulders.rudechat`, with its versions read from `__version__`: `4.2.0-3` gives `CFBundleShortVersionString` `4.2.0` and `CFBundleVersion` `4.2.0.3`.
+- Bundle ID `io.github.ShrugShoulders.rudechat`, with its versions read from `__version__`: `4.2.1-3` gives `CFBundleShortVersionString` `4.2.1` and `CFBundleVersion` `4.2.1.3`.
 - `setup.py` passes `app`, `options` and `setup_requires` only on macOS, so there even a plain `pip install .` asks for py2app.
 
 The README says the app isn't signed and that you may have to authorize it. Nothing in the repo signs or notarizes it.
@@ -102,7 +102,7 @@ How each package is made:
 - **Fedora `.rpm`:** the job doesn't build its own bundle. It downloads the one `build-debian-ubuntu` made on Debian 12 (glibc 2.36), which that job keeps as the `bundle-linux-portable` artifact (a tarball, because an artifact zip loses file modes), checks that it starts on Fedora, and packages it. It used to build on `fedora:latest`, and a bundle linked to that Fedora's glibc (2.42 to 2.44 on Fedora 45) made RPM generate requirements such as `libc.so.6(GLIBC_2.43)` that Fedora 41 could not meet: "nothing provides libc.so.6(GLIBC_2.43)". The spec also sets `__requires_exclude_from` and `__provides_exclude_from` for `/opt/rudechat`, so nothing is generated from the bundled libraries and the package neither requires their versions nor provides `libQt6` and similar to other packages. Its explicit `Requires:` line names the system libraries it needs. The job writes the spec file by hand, with `%global debug_package %{nil}` and stripping disabled, and runs `rpmbuild -bb`. It copies `~/rpmbuild/RPMS/x86_64/*.rpm` to `release/rudechat-Fedora-x86_64.rpm`.
 - **Arch package:** the job creates a `builder` user, writes a `PKGBUILD` and runs `makepkg -f`. The result is `release/rudechat-Arch-x86_64.pkg.tar.zst`.
 - **Alpine musl tarball:** Alpine installs PyQt6 from its own packages (`py3-qt6`, plus `py3-requests`, `py3-tzlocal`, `py3-regex`, `py3-aiofiles`). Pip adds `irctokens`, `emoji`, `pyinstaller` and `pytz`, and installs RudeChat with `--no-deps`. The output is `release/rudechat-Linux-musl-x86_64.tar.gz`, which holds `dist/rudechat`.
-- **Gentoo:** Gentoo has no binary package format that fits a PyInstaller bundle, so the job ships a tarball (`release/rudechat-Gentoo-x86_64.tar.gz`) and a `rudechat-bin-<version>.ebuild` (`4.2.0-r3` for version `4.2.0-3`). The ebuild declares the runtime libraries in `RDEPEND`, sets `RESTRICT="strip fetch"` and `QA_PREBUILT="*"`, and copies the bundle to `/opt/rudechat` with a `/usr/bin/rudechat` link. To use it, put both files in a local overlay, run `ebuild rudechat-bin-<version>.ebuild manifest`, and `emerge` it. The libraries come from the official Gentoo binary host (`--getbinpkg`) to avoid compiling Mesa and glib in CI. I haven't run this job yet, so check the first run, mainly the `emerge` atoms and `emerge-webrsync`.
+- **Gentoo:** Gentoo has no binary package format that fits a PyInstaller bundle, so the job ships a tarball (`release/rudechat-Gentoo-x86_64.tar.gz`) and a `rudechat-bin-<version>.ebuild` (`4.2.1-r3` for version `4.2.1-3`). The ebuild declares the runtime libraries in `RDEPEND`, sets `RESTRICT="strip fetch"` and `QA_PREBUILT="*"`, and copies the bundle to `/opt/rudechat` with a `/usr/bin/rudechat` link. To use it, put both files in a local overlay, run `ebuild rudechat-bin-<version>.ebuild manifest`, and `emerge` it. The libraries come from the official Gentoo binary host (`--getbinpkg`) to avoid compiling Mesa and glib in CI. I haven't run this job yet, so check the first run, mainly the `emerge` atoms and `emerge-webrsync`.
 
 On Linux runners the standard job first installs `libegl1`, `libxkbcommon-x11-0`, `libxcb-cursor0`, `libdbus-1-3` and `libasound2-dev`. The Fedora and Arch jobs install the matching packages for their distros. The Fedora job installs them to run the smoke test, since it builds nothing.
 
@@ -138,31 +138,31 @@ On a tag build, once every build job has passed, the `release` job downloads the
 The version is typed once, in [`src/rudechat4/__init__.py`](../src/rudechat4/__init__.py):
 
 ```python
-__version__ = "4.2.0-3"
+__version__ = "4.2.1-3"
 ```
 
-That is version `4.2.0`, revision 3. Leave the `-3` off for a release with no revision. Everything else reads this line: `pyproject.toml`, `setup.py`, `flake.nix`, the app (including its CTCP replies) and the build workflow, through [`.github/scripts/version.py`](../.github/scripts/version.py).
+That is version `4.2.1`, revision 3. Leave the `-3` off for a release with no revision. Everything else reads this line: `pyproject.toml`, `setup.py`, `flake.nix`, the app (including its CTCP replies) and the build workflow, through [`.github/scripts/version.py`](../.github/scripts/version.py).
 
 Some formats don't allow `-` in a version, so they show the same release differently:
 
-| Where | `4.2.0-3` appears as |
+| Where | `4.2.1-3` appears as |
 | --- | --- |
-| Python package metadata | `4.2.0.post3` |
-| `.rpm` and Arch | version `4.2.0`, release `3` |
-| Gentoo ebuild | `4.2.0-r3` |
-| macOS bundle (py2app) | `4.2.0`, build `4.2.0.3` |
+| Python package metadata | `4.2.1.post3` |
+| `.rpm` and Arch | version `4.2.1`, release `3` |
+| Gentoo ebuild | `4.2.1-r3` |
+| macOS bundle (py2app) | `4.2.1`, build `4.2.1.3` |
 
 ## Making a release
 
-The tag is `v` followed by the version, such as `v4.2.0-4`. A tag without the `v` doesn't start a build, and a tag that doesn't match the code fails it.
+The tag is `v` followed by the version, such as `v4.2.1-4`. A tag without the `v` doesn't start a build, and a tag that doesn't match the code fails it.
 
 1. Push your branch and wait for the Tests workflow to pass.
 2. Change `__version__`, commit and push.
 3. Tag that commit and push the tag:
 
    ```bash
-   git tag v4.2.0-4
-   git push origin v4.2.0-4
+   git tag v4.2.1-4
+   git push origin v4.2.1-4
    ```
 
 4. Wait for the build in the Actions tab. It ends by making a draft release with every installer attached.
@@ -173,8 +173,8 @@ If you create the tag from GitHub's release page instead, set **Target** to the 
 If a build fails before you publish the release, fix the code, then delete the tag and make it again:
 
 ```bash
-git tag -d v4.2.0-4
-git push origin :refs/tags/v4.2.0-4
+git tag -d v4.2.1-4
+git push origin :refs/tags/v4.2.1-4
 ```
 
 Don't move a tag that people may already have downloaded from. Release the next revision instead.

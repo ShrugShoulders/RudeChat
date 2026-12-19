@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Read RudeChat's version and hand it to the build workflow.
 
-The version is typed in one place, src/rudechat4/__init__.py. It looks like 4.2.0, or 4.2.0-3 for
-the third revision of 4.2.0. The release tag is the same with a "v" in front.
+The version is typed in one place, src/rudechat4/__init__.py. It looks like 4.2.1, or 4.2.1-3 for
+the third revision of 4.2.1. The release tag is the same with a "v" in front.
 
 On a tag build, this fails if the tag and the version don't match.
 """
@@ -17,7 +17,7 @@ SOURCE = pathlib.Path(__file__).resolve().parents[2] / "src" / "rudechat4" / "__
 def read_version():
     found = re.search(r'^__version__ = "(\d+\.\d+\.\d+)(?:-([1-9]\d*))?"$', SOURCE.read_text(encoding="utf-8"), re.M)
     if not found:
-        sys.exit(f'{SOURCE} needs a line like __version__ = "4.2.0" or __version__ = "4.2.0-3"')
+        sys.exit(f'{SOURCE} needs a line like __version__ = "4.2.1" or __version__ = "4.2.1-3"')
     return found.group(1), found.group(2)
 
 
