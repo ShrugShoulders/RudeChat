@@ -121,7 +121,12 @@ class RepliesMixin:
 
     def bprtcl_topic(self, tokens):
         """Handle viewing/changing channel topics"""
-        channel_name = tokens.params[1]
+        # 331, 332 and 333 start with our nickname, so the channel is second. A TOPIC change starts with the
+        # channel, and a server may leave the topic off when it was cleared.
+        needed = {"331": 2, "332": 3, "333": 3, "TOPIC": 1}.get(tokens.command, 2)
+        if not rude_ircutil.has_params(tokens, needed):
+            return
+        channel_name = tokens.params[1] if tokens.command != "TOPIC" else tokens.params[0]
         try:
             match tokens.command:
                 case "331":
@@ -157,8 +162,7 @@ class RepliesMixin:
                         self.show_text(f"Topic Set By: {who_set}\n", store=False)
                 case "TOPIC":
                     # TOPIC command is received indicating a change in topic
-                    channel_name = tokens.params[0]
-                    topic = tokens.params[1]
+                    topic = tokens.params[1] if len(tokens.params) > 1 else ""
                     message = f"Topic has been changed to: {topic}\n"
 
                     # Check if the server entry exists in the dictionary

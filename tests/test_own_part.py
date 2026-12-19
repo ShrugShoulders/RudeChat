@@ -26,6 +26,7 @@ class OwnPartAndJoin(unittest.TestCase):
         client.extended_join = client.znc_connection = False
         client.pending_parts = []
         client.switch_on_join = set()
+        client.reselect_after_reconnect = None
         return client
 
     def tokens(self, channel):

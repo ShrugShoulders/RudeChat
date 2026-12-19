@@ -222,7 +222,61 @@ class DccWindowTheme(unittest.TestCase):
         RudeGui.apply_window_themes(gui)   # No error
 
     def test_every_kept_window_is_in_the_list(self):
-        self.assertEqual(set(RudeGui.THEMED_WINDOWS), {"dcc_window", "settings_window"})
+        self.assertEqual(set(RudeGui.THEMED_WINDOWS), {"dcc_window", "settings_window", "user_info_window"})
+
+
+@unittest.skipIf(IMPORT_ERROR is not None, f"PyQt6 is not available: {IMPORT_ERROR}")
+class SmallWindowsTheme(unittest.TestCase):
+    """The windows that have no parent to inherit from: they must not draw in the system's colours."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def saved_theme(self):
+        temporary_settings(self)
+        save(config_store.APP, "[Chat]\nwindow_bg = #123456\nwindow_fg = #fedcba\n[Entry]\nentry_bg = #654321\n")
+
+    def shown(self, window):
+        window.show()
+        self.app.processEvents()
+        self.addCleanup(window.close)
+        return window
+
+    def test_the_nickname_editor_uses_the_saved_theme(self):
+        from rudechat4.GUI.nick_editor import NickEditor
+        self.saved_theme()
+        editor = self.shown(NickEditor(lambda key, value: None))
+        self.assertEqual(pixel(editor), "#123456")
+        self.assertEqual(pixel(editor.color_input, 6, 6), "#654321")
+
+    def test_the_channel_list_editor_uses_the_saved_theme(self):
+        from rudechat4.GUI.channel_expand import ChannelExp
+        self.saved_theme()
+        editor = self.shown(ChannelExp("#a,#b", lambda value: None))
+        self.assertEqual(pixel(editor), "#123456")
+        self.assertEqual(pixel(editor.channel_input, 6, 6), "#654321")
+
+    def test_the_user_info_window_uses_the_main_windows_theme(self):
+        from rudechat4.GUI.gui_windows import WindowsMixin
+        client = types.SimpleNamespace(user_details=lambda user: None)
+        gui = types.SimpleNamespace(irc_client=client, log_on=False, **DARK)
+        WindowsMixin.open_user_info(gui, "bob")
+        self.addCleanup(gui.user_info_window.close)
+        self.app.processEvents()
+        self.assertEqual(pixel(gui.user_info_window), DARK["window_bg"])
+
+    def test_a_changed_theme_reaches_an_open_user_info_window(self):
+        from rudechat4.GUI.gui_windows import WindowsMixin
+        client = types.SimpleNamespace(user_details=lambda user: None)
+        gui = types.SimpleNamespace(irc_client=client, log_on=False, THEMED_WINDOWS=RudeGui.THEMED_WINDOWS, **DARK)
+        WindowsMixin.open_user_info(gui, "bob")
+        self.addCleanup(gui.user_info_window.close)
+        for name, value in LIGHT.items():
+            setattr(gui, name, value)
+        RudeGui.apply_window_themes(gui)
+        self.app.processEvents()
+        self.assertEqual(pixel(gui.user_info_window), LIGHT["window_bg"])
 
 
 if __name__ == "__main__":

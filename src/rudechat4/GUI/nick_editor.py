@@ -4,6 +4,8 @@ from PyQt6.QtWidgets import (
     QColorDialog, QGridLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QWidget,
 )
 
+from rudechat4.GUI.window_theme import apply_window_theme, theme_from_settings
+
 class NickEditor(QWidget):
     def __init__(self, callback, nick = "", color = ""):
         super().__init__()
@@ -19,6 +21,7 @@ class NickEditor(QWidget):
         self.layout = QGridLayout(self)
 
         self.create_widgets()
+        apply_window_theme(self, theme_from_settings())   # A window with no parent would draw in the system's colours
 
     def create_widgets(self):
         self.nick_label = QLabel("Nickname")
@@ -46,7 +49,7 @@ class NickEditor(QWidget):
 
     def pick_colour(self):
         """Open the colour dialog and put the chosen colour in the box. Cancelling leaves the box as it was."""
-        color = QColorDialog.getColor(QColor(self.color_input.text()))
+        color = QColorDialog.getColor(QColor(self.color_input.text()), self)   # With a parent, so it takes this window's theme
 
         if color.isValid():
             self.color_input.setText(color.name())

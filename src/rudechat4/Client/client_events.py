@@ -256,6 +256,8 @@ class EventsMixin:
 
     def prtcl_monitor_online(self, tokens):
         """730: watched users are online. The list is ``nick!user@host`` entries."""
+        if not rude_ircutil.has_params(tokens, 1):
+            return
         for entry in tokens.params[-1].split(','):
             nick = entry.split('!')[0].strip()
             if nick and self.friends.is_friend(nick) and not self.friends.is_online(nick):
@@ -268,6 +270,8 @@ class EventsMixin:
 
     def prtcl_monitor_offline(self, tokens):
         """731: watched users are offline. Said only for a friend we had as online, so a connect is quiet."""
+        if not rude_ircutil.has_params(tokens, 1):
+            return
         for nick in tokens.params[-1].split(','):
             nick = nick.strip()
             if nick and self.friends.is_online(nick):
@@ -276,6 +280,8 @@ class EventsMixin:
 
     def prtcl_monitor_full(self, tokens):
         """734: the list is full. The server did not add these nicknames."""
+        if not rude_ircutil.has_params(tokens, 2):
+            return
         refused = tokens.params[2] if len(tokens.params) > 3 else ""
         for nick in refused.split(','):
             if self.monitored:
@@ -794,8 +800,10 @@ class EventsMixin:
         except Exception as e:
             logging.error(f"Error in handle_part: {e}")
 
-    async def prtcl_PING(self, tokens): 
+    async def prtcl_PING(self, tokens):
         """Ping!"""
+        if not rude_ircutil.has_params(tokens, 1):
+            return
         await self.send_message(f'PONG {tokens.params[0]}')
 
     def prtcl_PONG(self, tokens):
@@ -864,6 +872,8 @@ class EventsMixin:
 
     async def prtcl_PRIVMSG(self, tokens, znc_privmsg=False):
             """Handle private messages between users, and messages to channels"""
+            if not rude_ircutil.has_params(tokens, 2):   # A PRIVMSG with no target or no text
+                return
 
             self.note_playback_time(tokens)
 

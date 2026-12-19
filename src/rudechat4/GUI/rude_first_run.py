@@ -43,7 +43,14 @@ class FirstRun:
             print(f"An error occurred while updating the first run file: {str(e)}")
 
     def open_client_config_window(self):
+        """Show the first-run settings. Returns True when the user pressed Start Client (or there was nothing to
+        configure), and False when they closed the window without it, so the caller can quit instead of
+        connecting with the template settings. Nothing is recorded in that case, so the window comes back
+        the next time."""
+        started = []
+
         def after_config_window_close():
+            started.append(True)
             self.update_first_run()
             self.first_run_detect = 1
 
@@ -64,7 +71,7 @@ class FirstRun:
         if not config_files:
             QMessageBox.warning(self.main_window, "Warning", "No configuration files found.")
             self.main_window.close()
-            return
+            return True   # Nothing to start from, and nothing the user backed out of
 
         self.main_window.layout = QVBoxLayout(self.main_window)
         self.main_window.setContentsMargins(0, 0, 0, 0)
@@ -95,4 +102,5 @@ class FirstRun:
         self.main_window.layout.addWidget(save_button)
         self.main_window.show()
         self.app.exec()
+        return bool(started)
 

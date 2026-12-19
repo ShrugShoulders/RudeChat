@@ -135,7 +135,7 @@ A pop-out has its own input box. Empty input is ignored. Plain text and `/me` ar
 
 ### 2. Dispatch
 
-A `match tokens.command` sends the line to a handler. Chat lines go to `prtcl_PRIVMSG`. The full table of commands and numerics is in [irc-protocol.md](irc-protocol.md#commands-and-numerics). Each dispatch sits inside one `try` that logs and moves on, so a handler error costs one line, not the connection.
+A `match tokens.command` sends the line to a handler. Chat lines go to `prtcl_PRIVMSG`. The full table of commands and numerics is in [irc-protocol.md](irc-protocol.md#commands-and-numerics). Each dispatch sits inside one `try` that logs and moves on, so a handler error costs one line, not the connection. A handler that reads `tokens.params[n]` first calls `rude_ircutil.has_params(tokens, n + 1)`: a line with too few parameters (a bare `PRIVMSG` from a broken server or bouncer) is ignored with one warning that names the command and the count, not the text, and no traceback.
 
 ### 3. `prtcl_PRIVMSG`
 

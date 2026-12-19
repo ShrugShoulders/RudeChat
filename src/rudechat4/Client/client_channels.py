@@ -133,6 +133,7 @@ class ChannelMixin:
 
     def switch_to_joined(self, channel):
         """Our own JOIN arrived for a channel we asked to join. Show it, unless the user has moved to another server."""
+        self.reselect_previous(channel)   # The tab that was selected before a reconnect
         folded = self.casefold(channel)
         if folded not in self.switch_on_join:
             return

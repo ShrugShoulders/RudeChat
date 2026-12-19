@@ -193,8 +193,32 @@ class ConnectionMixin:
         self.user_hostmasks.clear()
         self.account_cache.clear()
         self.away_users_dict.clear()
-        self.current_channel = ''
+        if self.current_channel:   # Not overwritten by a second reset while nothing is selected
+            self.reselect_after_reconnect = self.casefold(self.current_channel)
+        self.current_channel = ''   # Not a channel we are in now, so typing has no target until it is rejoined
         self.pending_parts.clear()
+
+    def reselect_previous(self, name=None):
+        """Select the tab that was selected before the connection was reset, once it exists again.
+
+        A private chat is back as soon as ``replace_dms_in_gui`` has run, so ``reconnect`` calls this with no name.
+        A channel is back when the server confirms our JOIN, and ``switch_to_joined`` calls this with its name.
+        Nothing happens when the user has picked another tab in the meantime, or another server is on screen.
+        """
+        wanted = self.reselect_after_reconnect
+        if not wanted:
+            return
+        if name is None:   # Looking for a private chat that is already listed
+            name = next((tab for tab in self.joined_channels
+                         if self.casefold(tab) == wanted and not tab.startswith(tuple(self.chantypes))), None)
+            if name is None:
+                return
+        elif self.casefold(name) != wanted:
+            return
+        self.reselect_after_reconnect = None
+        if self.current_channel or not self.is_displayed() or name not in self.joined_channels:
+            return
+        self.gui.force_click(name)
 
     def start_who_task(self, replace=False):
         """Make sure one WHO task is running for this client.
@@ -273,6 +297,7 @@ class ConnectionMixin:
 
                     await self.connect(config_file)
                     self.replace_dms_in_gui()
+                    self.reselect_previous()
                     self.is_connected = True
                     self.loop_running = True
                     self.restart_who_tasks()

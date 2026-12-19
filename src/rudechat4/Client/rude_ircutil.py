@@ -2,7 +2,20 @@
 """Small IRC text helpers that need no socket and no GUI, so they can be tested on their own."""
 import codecs
 from datetime import datetime, timezone
+import logging
 import re
+
+def has_params(tokens, count):
+    """True when the line has at least ``count`` parameters. A handler calls it before reading ``tokens.params[n]``.
+
+    A server or bouncer that sends a line with too few (a bare ``PRIVMSG``) gets that line ignored and one warning
+    that names the command and how many parameters came, never the text.
+    """
+    if len(tokens.params) >= count:
+        return True
+    logging.warning(f"Ignored {tokens.command} with {len(tokens.params)} parameter(s); it needs {count}.")
+    return False
+
 
 # Characters that case-fold together under each CASEMAPPING value from ISUPPORT.
 _ASCII = {ord(c): ord(c.lower()) for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"}

@@ -142,6 +142,7 @@ class WindowsMixin:
             self.user_info_window = QWidget()
             self.user_info_ui = RudeUserData(parent=self)
             self.user_info_ui.setupUi(self.user_info_window)
+            apply_window_theme(self.user_info_window, self)
 
             # Set the title
             self.user_info_window.setWindowTitle(f"User Info - {usr}")

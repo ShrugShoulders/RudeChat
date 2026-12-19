@@ -162,7 +162,7 @@ class DispatchMixin:
                         case "NICK": await self.prtcl_NICK(tokens)
                         case "NOTICE": self.prtcl_NOTICE(tokens)
                         case "PART": self.prtcl_PART(tokens)
-                        case "PING": await self.send_message(f'PONG {tokens.params[0]}')
+                        case "PING": await self.prtcl_PING(tokens)
                         case "PONG": self.prtcl_PONG(tokens)
                         case "PRIVMSG": await self.prtcl_PRIVMSG(tokens)
                         case "QUIT": self.prtcl_QUIT(tokens)

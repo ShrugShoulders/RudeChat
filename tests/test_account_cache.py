@@ -166,6 +166,8 @@ class UserDataAccount(unittest.TestCase):
                                                  "mode_to_symbol", "whois_data", "away_users_dict") else
                     (set() if name in ("names_pending", "whois_executed", "switch_on_join") else []))
         client.chantypes = ["#"]
+        client.current_channel = ""
+        client.reselect_after_reconnect = None
         client.reset_state()
         self.assertEqual(client.account_cache, {})
         self.assertEqual(client.who_user_data, {})

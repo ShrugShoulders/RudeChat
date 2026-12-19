@@ -196,8 +196,9 @@ class ThemeMixin:
                 servers.setItemData(index, QColor(colours.get("bg", new["list_bg"])),
                                     Qt.ItemDataRole.BackgroundRole)
 
-    # The separate windows that are kept: the DCC transfers window and the settings window.
-    THEMED_WINDOWS = ("dcc_window", "settings_window")
+    # The separate windows that are kept: the DCC transfers window, the settings window and the User Info window.
+    # The nickname editor and the channel list editor are short-lived and read the saved settings when they open.
+    THEMED_WINDOWS = ("dcc_window", "settings_window", "user_info_window")
 
     def apply_window_themes(self):
         """Give the windows that exist the current colours and font. Called whenever the theme is applied."""

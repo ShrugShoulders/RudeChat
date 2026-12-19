@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import faulthandler
+import os
 import platform
 import sys
 
@@ -16,11 +17,11 @@ from rudechat4 import __version__
 from rudechat4.Client.init_clients import initialize_clients  # Client Initialiser
 from rudechat4.GUI.rude_first_run import FirstRun  # First Run Config Window
 from rudechat4.Util.background import spawn
-from rudechat4.Util import config_store, error_hook, exit_guard  # Settings, converted from older versions at start-up; logs a stray error; ends a stuck exit
+from rudechat4.Util import config_store, error_hook, exit_guard, single_instance  # Settings, converted from older versions at start-up; logs a stray error; ends a stuck exit; one copy at a time
 from rudechat4.Util.event_loop import PUMP_SECONDS, LoopWatch, current_loop  # Finds or creates the asyncio loop, and times its passes
 from rudechat4.Util.fonts import load_bundled_fonts  # Gives Qt the bundled monospace font
 from rudechat4.Util.rude_logger import configure_logging  # Logging Initialiser
-from rudechat4.global_variables import ICON_FILE
+from rudechat4.global_variables import G_CONFIG_DIR, ICON_FILE
 from rudechat4.rude_gui import RudeGui  # GUI
 
 if platform.system() == "Darwin":
@@ -123,11 +124,20 @@ def __main__():
 
     app = QApplication(sys.argv)
     error_hook.install()  # Before any window: an error in a slot is logged, not fatal
+    instance = single_instance.SingleInstance(G_CONFIG_DIR)
+    match instance.acquire():
+        case single_instance.HANDED_OFF:
+            return 0   # RudeChat is already running, and has been asked to show its window
+        case single_instance.BLOCKED:
+            QMessageBox.warning(None, "RudeChat", "RudeChat seems to be running already, but it didn't answer.\n\n"
+                                f"If it is not running, delete {os.path.join(G_CONFIG_DIR, single_instance.LOCK_NAME)} and start again.")
+            return 1
     try:
         problems = config_store.initialise()
     except (config_store.SettingsError, OSError) as e:
         QMessageBox.critical(None, "RudeChat", f"RudeChat can't start with these settings, and has not changed them.\n\n{e}\n\n"
                              "Fix the file, or put settings.json.bak in its place.")
+        instance.release()
         return 1
     if problems:
         QMessageBox.warning(None, "RudeChat", "\n\n".join(problems))
@@ -135,16 +145,18 @@ def __main__():
     app.setApplicationDisplayName("RudeChat4")
     app.setApplicationVersion(__version__)
     app.setWindowIcon(QIcon(ICON_FILE))
-    app.setDesktopFileName("rudechat4")
+    app.setDesktopFileName("rudechat")   # Same as the rudechat.desktop the packages install: Wayland matches the window to it
     load_bundled_fonts()  # Before any window, so the first one can already use Hack
     first_run = FirstRun(app)
-    if first_run.first_run_detect == 0:
-        first_run.open_client_config_window()
+    if first_run.first_run_detect == 0 and not first_run.open_client_config_window():
+        instance.release()
+        return 0   # The user closed the first-run window without Start Client. Nothing is saved, and it comes back next time.
 
     root = Window()
     gui = RudeGui(root)
     root.set_gui(gui)
     root.setCentralWidget(gui)
+    instance.activated.connect(gui.restore_from_tray)   # A second launch shows this window, even from the tray
 
     spawn(initialize_clients(gui), loop=loop)
 
@@ -166,6 +178,7 @@ def __main__():
     if platform.system() == "Darwin":
         app.applicationStateChanged.connect(root.app_state_changed)
     code = app.exec()
+    instance.release()
     exit_guard.start(code)  # A stuck thread must not leave the process running with no window
     return code
 

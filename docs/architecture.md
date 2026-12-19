@@ -18,9 +18,9 @@ __main__.py            Qt app, main window, event loop bridge
 
 `__main__.__main__()` in [`__main__.py`](../src/rudechat4/__main__.py) runs these steps in order:
 
-1. A `QApplication` is created and named.
+1. A `QApplication` is created and named. The error hook is installed, and `single_instance` takes the lock in the settings folder (`rudechat.lock`). If another copy already holds it, that copy is asked to show its window and this one exits quietly, so two copies never share the settings and history.
 2. `config_store.initialise()` creates `settings.json`, converting the files of an earlier version. If the settings can't be read, a message is shown and the app closes.
-3. `FirstRun` checks `first_run.txt`. If the setup hasn't been done, it opens the server config window.
+3. `FirstRun` checks `first_run.txt`. If the setup hasn't been done, it opens the server config window. Pressing Start Client saves it and carries on. Closing the window any other way quits the program and records nothing, so the window comes back at the next launch.
 4. A new asyncio event loop is created and set as current. Python 3.14 no longer creates one implicitly.
 5. `Window` (a `QMainWindow`) and `RudeGui` are built, and the GUI becomes the central widget.
 6. `initialize_clients(gui)` is scheduled on the loop. It takes every server in the settings, sorted by name, and calls `gui.init_client_with_config(..., wait=False)` for each one. Each client is read and added to the GUI in turn, but its connect runs as a background task (`startup_connects`), so an unreachable server delays no other. A failure on one server is logged and the next server still connects.

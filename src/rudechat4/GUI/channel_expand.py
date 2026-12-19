@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 from PyQt6.QtWidgets import QGridLayout, QLineEdit, QListWidget, QPushButton, QWidget
 
+from rudechat4.GUI.window_theme import apply_window_theme, theme_from_settings
+
 class ChannelExp(QWidget):
     def __init__(self, channels, set):
         super().__init__()
@@ -10,6 +12,7 @@ class ChannelExp(QWidget):
         self.layout = QGridLayout(self)
 
         self.create_widgets()
+        apply_window_theme(self, theme_from_settings())   # A window with no parent would draw in the system's colours
 
     def create_widgets(self):
         self.channel_list = QListWidget()
