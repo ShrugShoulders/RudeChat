@@ -34,6 +34,7 @@ _warned = set()      # Families already reported, so each is logged once.
 _proportional = {}   # {family: is_proportional(family)}
 _UNSET = object()
 _emoji = _UNSET      # The emoji family found on this system (or None), looked up once
+_emoji_choice = ""    # The emoji font the user named, or empty to pick one automatically
 _system_mono = _UNSET  # Likewise for the system monospace font
 
 
@@ -141,8 +142,27 @@ def is_proportional(family):
     return _proportional[family]
 
 
+def installed_emoji_families():
+    """The installed fonts that are known emoji fonts or have ``emoji`` in their name, as Qt spells them, sorted."""
+    known = {name.casefold() for name in EMOJI_FAMILIES}
+    found = {plain_family(name) for name in installed_families()
+             if plain_family(name).casefold() in known or "emoji" in name.casefold()}
+    return sorted(found, key=str.casefold)
+
+
+def set_emoji_choice(name):
+    """Use ``name`` for emoji, or pick one automatically when it is empty or not installed (that is logged once)."""
+    global _emoji_choice
+    _emoji_choice = (name or "").strip()
+    if _emoji_choice and _have_application() and _installed_spelling(_emoji_choice) is None:
+        if _emoji_choice.casefold() not in _warned:
+            _warned.add(_emoji_choice.casefold())
+            logging.warning(f"The emoji font '{_emoji_choice}' is not installed on this computer. Choosing one automatically.")
+
+
 def emoji_family(refresh=False):
-    """The emoji font installed on this system, as Qt spells it, or None when there is none.
+    """The emoji font: the one the user chose when it is installed, else the best one installed on this system,
+    as Qt spells it, or None when there is none.
 
     Without a ``QApplication`` it is None and is not remembered. When no emoji font is found, one warning goes to
     the log, because emoji would then show as empty boxes.
@@ -150,6 +170,10 @@ def emoji_family(refresh=False):
     global _emoji
     if not _have_application():
         return None
+    if _emoji_choice:
+        chosen = _installed_spelling(_emoji_choice)
+        if chosen is not None:
+            return chosen
     if _emoji is _UNSET or refresh:
         installed = _installed_names()
         _emoji = next((installed[name.casefold()] for name in EMOJI_FAMILIES if name.casefold() in installed), None)

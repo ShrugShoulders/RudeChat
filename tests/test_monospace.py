@@ -205,6 +205,20 @@ class Monospace(unittest.TestCase):
             self.assertEqual(fonts.emoji_family(refresh=True), "Noto Emoji")
         fonts.emoji_family(refresh=True)
 
+    def test_a_chosen_emoji_font_wins_when_it_is_installed(self):
+        try:
+            with mock.patch.object(fonts, "installed_families", lambda: ["Noto Color Emoji", "My Emoji", "Hack"]):
+                fonts.set_emoji_choice("my emoji")
+                self.assertEqual(fonts.emoji_family(refresh=True), "My Emoji")
+                self.assertEqual(fonts.family_list("Hack")[-1], "My Emoji")
+                fonts.set_emoji_choice("Not Installed")   # Falls back to the automatic choice
+                self.assertEqual(fonts.emoji_family(refresh=True), "Noto Color Emoji")
+                fonts.set_emoji_choice("")
+                self.assertEqual(fonts.emoji_family(refresh=True), "Noto Color Emoji")
+        finally:
+            fonts.set_emoji_choice("")
+            fonts.emoji_family(refresh=True)
+
     def test_the_first_emoji_font_in_the_list_wins(self):
         with mock.patch.object(fonts, "installed_families", lambda: ["Noto Color Emoji", "segoe ui emoji", "Hack"]):
             self.assertEqual(fonts.emoji_family(refresh=True), "segoe ui emoji")
@@ -267,7 +281,7 @@ class Monospace(unittest.TestCase):
     def test_the_shipped_defaults_name_the_bundled_font(self):
         path = os.path.join(os.path.dirname(fonts.FONT_DIR), "..", "DefaultConfig", "gui_config.ini")
         with open(path, encoding="utf-8") as handle:
-            lines = [line.strip() for line in handle if "_font_family" in line]
+            lines = [line.strip() for line in handle if "_font_family" in line and not line.startswith("emoji_")]
         self.assertEqual(len(lines), 4)
         for line in lines:
             self.assertTrue(line.endswith("= Hack"), line)

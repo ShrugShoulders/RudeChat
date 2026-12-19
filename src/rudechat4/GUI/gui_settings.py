@@ -8,7 +8,7 @@ from rudechat4.Util.background import spawn
 from rudechat4.Util.config_values import checked_color, checked_font_size, checked_font_style
 from rudechat4.Util.dcc import DccSettings
 from rudechat4.Util.event_loop import current_loop
-from rudechat4.Util.fonts import usable_family
+from rudechat4.Util.fonts import set_emoji_choice, usable_family
 from rudechat4.Util.rude_formatter import restyle_font
 from rudechat4.Util.rude_logger import enable_debug_logging
 from rudechat4.Util.shortcuts import read_shortcuts
@@ -48,6 +48,8 @@ class GuiSettingsMixin:
         self.chat_font_family = usable_family(config.get('Chat', 'chat_font_family', fallback='Hack'))
         self.chat_font_size = size('Chat', 'chat_font_size')
         self.chat_font_style = style('Chat', 'chat_font_style')
+        self.emoji_font_family = config.get('Chat', 'emoji_font_family', fallback='').strip()
+        set_emoji_choice(self.emoji_font_family)
         self.entry_bg = color('Entry', 'entry_bg', '#1b1e20')
         self.entry_fg = color('Entry', 'entry_fg', '#C0FFEE')
         self.entry_selected_bg = color('Entry', 'entry_selected_bg', '#C0FFEE')

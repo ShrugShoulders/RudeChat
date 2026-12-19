@@ -169,6 +169,7 @@ Values are checked when the file is read (`checked_color` and `checked_font_size
 | `chat_font_family` | string | `Hack` | Chat view font. Also used by pop-out windows and by the text decoder. | `read_config`, used in `apply_font_change`, `set_gui_theme``GUI/rude_popout.py` |
 | `chat_font_size` | int | `12` | Chat view font size. Used as pixels in the style sheet and as points in the decoder. | `read_config`, used in `apply_font_change`, `set_gui_theme` |
 | `chat_font_style` | string | empty | Style words for the chat font. Messages add their own formatting to it. | `read_config`, used in `apply_font_change`, `set_gui_theme`, `RudeFormatter` |
+| `emoji_font_family` | string | empty | The font for emoji, chosen in the settings window from a drop-down of Automatic, the installed emoji fonts and Other font... (any font), tried after the chat font and the fallbacks. Empty picks one: Apple Color Emoji, Segoe UI Emoji, Twemoji Mozilla, EmojiOne Color, JoyPixels, Noto Color Emoji, Symbola, then Noto Emoji. A name that is not installed is logged once and the automatic choice is used. | `read_config`, used in `set_emoji_choice`, `family_list` |
 
 ### `[Entry]`
 

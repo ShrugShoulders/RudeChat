@@ -11,6 +11,7 @@ from PyQt6.QtWidgets import (
 
 from rudechat4.Client import rude_ircutil
 from rudechat4.Components.rude_color_option import RudeColorOption
+from rudechat4.Components.rude_emoji_font_picker import RudeEmojiFontPicker
 from rudechat4.Components.rude_font_picker import RudeFontPicker
 from rudechat4.GUI.channel_expand import ChannelExp
 from rudechat4.Util import config_store
@@ -57,7 +58,7 @@ class RudeConfigGui(QScrollArea):
 
     # Options added after the first release, as {section: {option: default}}. A gui_config.ini
     # written by an older version lacks them, so they are added here and the window can show them.
-    NEW_GUI_OPTIONS = {'Chat': {'window_font_style': '', 'chat_font_style': ''},
+    NEW_GUI_OPTIONS = {'Chat': {'window_font_style': '', 'chat_font_style': '', 'emoji_font_family': ''},
                        'Lists': {'list_font_style': ''},
                        'Entry': {'entry_font_style': '', 'spellcheck': 'true', 'spellcheck_language': 'en', 'format_bar': 'false',
                                 'format_preview': 'true', 'format_shorthand': 'false', 'emoji_autocomplete': 'true'},
@@ -91,6 +92,7 @@ class RudeConfigGui(QScrollArea):
             'chat_font_family' : ['Chat Font Family', 'font'],
             'chat_font_size' : ['Chat Font Size', 'int'],
             'chat_font_style' : ['Chat Font Style (bold, italic, underline, strikeout)', 'string'],
+            'emoji_font_family' : ['Emoji Font', 'emoji_font'],
 
             'entry_bg' : ['Entry BG Color', 'color'],
             'entry_fg' : ['Entry FG Color', 'color'],
@@ -270,6 +272,9 @@ class RudeConfigGui(QScrollArea):
                     case 'font':
                         entry = self.font_picker(section_frame, section, option, value)
 
+                    case 'emoji_font':
+                        entry = RudeEmojiFontPicker(section_frame, value)
+
                     case 'shortcut':
                         entry = QKeySequenceEdit(section_frame)
                         if hasattr(entry, 'setMaximumSequenceLength'):
@@ -445,6 +450,8 @@ class RudeConfigGui(QScrollArea):
                         value = self.channel_values.get(option, '')
                     case 'choice':
                         value = entry.currentText()
+                    case 'emoji_font':
+                        value = entry.family()
                     case 'font':
                         value = entry.currentText()
                         problem = font_problem(value)
