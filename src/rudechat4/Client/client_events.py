@@ -677,6 +677,13 @@ class EventsMixin:
         except Exception as e:
             logging.error(f"Error updating DM nickname in prtcl_NICK_dm_helper: {e}")
 
+    def notice_line(self, tokens, target=None):
+        """``-ChanServ- text``, the way a notice in server history reads. ``target`` names the channel, as
+        ``-ChanServ:#chan- text``, for a place where that isn't already plain."""
+        sender = tokens.hostmask.nickname if tokens.hostmask else "Server"
+        where = f":{target}" if target else ""
+        return f"-{self.ansi_color_nickname(sender)}{where}- {tokens.params[1]}\n"
+
     def prtcl_NOTICE(self, tokens):
         """Handle notices between users and to channels"""
         try:
@@ -685,7 +692,9 @@ class EventsMixin:
             sender = tokens.hostmask if tokens.hostmask else "Server"
             target = tokens.params[0]
             message = tokens.params[1]
-            data = f"NOTICE {sender} {target}: {message}\n"
+            data = self.notice_line(tokens)
+            if getattr(self, 'znc_connection', False) and tokens.hostmask and tokens.hostmask.nickname.lower() == '*status':
+                self.znc_status_line(message)
             ssender = str(sender).lower()
             smessage = str(message).lower()
 
@@ -708,15 +717,18 @@ class EventsMixin:
 
             # A notice to a channel is kept in that channel's history, with any @ or + prefix dropped.
             channel = rude_ircutil.strip_statusmsg(target, self.statusmsg, self.chantypes)
+            tagged = data  # For the server tab and other channels' views, which need to say which channel
             if self.is_channel(channel):
                 self.add_notice_to_history(channel, data)
+                tagged = self.notice_line(tokens, target)
 
             # Show it once: in the channel's pop-out if it has one, else in the window on screen.
             if channel in self.gui.popped_out_channels.get(self.server_name, []):
                 self.pipe_mode_to_pop_out(data, channel)
             else:
-                self.show_text(data, store=False)
-            self.add_server_message(data)
+                here = self.casefold(channel) == self.casefold(self.current_channel or "")
+                self.show_text(data if here else tagged, store=False)
+            self.add_server_message(tagged)
 
             return False  # Return False to indicate no special case was detected
         except Exception as e:
@@ -892,6 +904,8 @@ class EventsMixin:
             self.note_hostmask(sender, tokens.hostmask.username, tokens.hostmask.hostname)
             target = rude_ircutil.strip_statusmsg(tokens.params[0], self.statusmsg, self.chantypes)
             message = tokens.params[1]
+            if sender.lower() == '*status' and getattr(self, 'znc_connection', False):
+                self.znc_status_line(message)
             self.note_msgid(sender if self.is_direct_message(target) else target, tokens)
 
             user_mode = self.get_user_mode(sender, target)

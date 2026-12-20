@@ -8,6 +8,7 @@ import irctokens
 
 from rudechat4.Client import rude_ircutil
 from rudechat4.Client.client_ircv3 import StsUpgrade
+from rudechat4.Client.client_znc import ZncLoginRefused
 
 
 class Registration:
@@ -40,10 +41,7 @@ class Registration:
         self.logged_in = False
         self.nickserv_done = False
         self.nickserv_sent_at = None
-        self.znc_connected = False
         self.znc_nick_adopted = False
-        self.count_366 = 0
-        self.got_topic = 0
         self.last_366_time = None
         self.privmsg_tokens = []
         self.names_tokens = []
@@ -138,9 +136,6 @@ class Registration:
                     text = tokens.params[1].lower() if len(tokens.params) > 1 else ""
                     if invalid_password or any(word in text for word in self.NICKSERV_DONE_WORDS):
                         self.nickserv_done = True
-                if invalid_password and client.znc_connection:
-                    await self.finish()
-                    return True
             case "CAP": await client.prtcl_CAP(tokens)
             case "AUTHENTICATE":
                 client.show_text("Handling AUTHENTICATE message\n")
@@ -149,9 +144,6 @@ class Registration:
                 client.show_text("Handling SASL successful message\n")
                 await client.prtcl_903()
                 self.sasl_authenticated = True
-                if client.znc_connection and self.logged_in and self.got_005 and self.motd_received:
-                    await self.finish()
-                    return True
             case "907":
                 client.show_text("The server says you are already authenticated.\n")
                 self.sasl_authenticated = True
@@ -226,29 +218,23 @@ class Registration:
             case "305" | "306": pass
             case "328": await client.bprtcl_to_server(tokens)
             case "332" | "333" | "TOPIC":
-                self.got_topic += 1
-                if not client.use_auto_join:
+                if client.znc_connection:
                     self.topic_tokens.append(tokens)
                     self.reset_timer("")
                 else:
                     client.bprtcl_topic(tokens)
             case "353":  # NAMES list
-                if not client.use_auto_join:
+                if client.znc_connection:
                     self.names_tokens.append(tokens)
                     self.reset_timer("")
                 else:
                     client.prtcl_353(tokens)
             case "366":  # End of NAMES list
-                self.count_366 += 1
-                if not client.use_auto_join:
+                if client.znc_connection:
                     self.names_tokens.append(tokens)
                     self.reset_timer("")
-                elif client.use_auto_join:
+                else:
                     client.prtcl_366(tokens)
-                    if self.count_366 >= len(client.joined_channels) and self.got_topic >= len(client.joined_channels) and self.znc_connected:
-                        await client.send_message("AWAY")
-                        client.announce_connected()
-                        return True
             case "250": client.bprtcl_to_client(tokens)
             case "266": client.bprtcl_to_client(tokens)
             case "433": await client.handle_nickname_conflict(tokens)
@@ -268,17 +254,19 @@ class Registration:
                     client.prtcl_376(tokens)
                 self.motd_received = True
                 if client.znc_connection:
-                    if self.got_005 and not client.sasl_enabled and not client.use_nickserv_auth:
-                        if client.use_auto_join:
-                            await client.automatic_join()
-                        self.znc_connected = True
-                        self.reset_timer("")
+                    self.reset_timer("")
                 elif client.use_nickserv_auth and not client.sasl_enabled and self.nickserv_sent_at is None:
                     await client.send_message(f'PRIVMSG NickServ :IDENTIFY {client.nickserv_password}')
                     client.show_text(f"Sent NickServ authentication.\n")
                     self.nickserv_sent_at = time.time()
             case "432" if client.trying_fallback():
                 await client.handle_nickname_conflict(tokens)  # One bad fallback must not end the connect.
+            case "464" if client.znc_connection:
+                detail = " ".join(tokens.params[1:]).strip()
+                raise ZncLoginRefused(
+                    f"ZNC rejected the login{f' ({detail})' if detail else ''}. Check ZNC Username, ZNC Password and "
+                    f"ZNC Network in this server's settings, then type /connect {client.server_name}. "
+                    "It is not retried, since repeated failures can get you blocked.")
             case "ERROR" | "432" | "464" | "465":
                 # The server refused registration. Say why now instead of waiting out the timer.
                 reasons = {"432": "Erroneous nickname", "464": "Password incorrect", "465": "You are banned from this server"}
@@ -347,7 +335,7 @@ class Registration:
     def reset_timer(self, symbol):
         """A line of a ZNC sync arrived, so the quiet period starts again."""
         client = self.client
-        if not client.use_auto_join:
+        if client.znc_connection:
             self.last_366_time = time.time()
             if self.motd_received:
                 if self.sync:
@@ -356,7 +344,7 @@ class Registration:
 
     def check_timeout(self):
         """True when a ZNC sync has gone quiet."""
-        if not self.client.use_auto_join:
+        if self.client.znc_connection:
             if self.last_366_time is None:
                 return False
             return time.time() - self.last_366_time > self.SYNC_TIMEOUT
@@ -391,6 +379,10 @@ class RegistrationMixin:
             return  # Successfully connected and received 001
         except StsUpgrade:
             raise   # Not a lost connection: connect() makes it again over TLS.
+        except ZncLoginRefused as e:
+            logging.error(str(e))
+            self.show_text(f"{e}\n")
+            raise
         except (OSError, ConnectionError) as e:
             logging.error(f"Error occurred in wait_for_welcome: {e}.\n")
             self.show_text(f"Connection lost during registration: {e}\n")
@@ -467,7 +459,7 @@ class RegistrationMixin:
         self.show_text(f"Nickname already in use. Changed nickname to: {self.nickname}\n")
 
     async def automatic_join(self):
-        if self.use_auto_join:
+        if self.use_auto_join and not self.znc_connection:  # ZNC keeps its own channels joined
             for entry in self.auto_join_channels:
                 channel, key = rude_ircutil.split_channel_key(entry)
                 await self.join_channel(channel, key)

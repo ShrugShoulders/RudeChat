@@ -22,6 +22,7 @@ from rudechat4.Client.client_registration import RegistrationMixin
 from rudechat4.Client.client_replies import RepliesMixin
 from rudechat4.Client.client_sending import SendingMixin
 from rudechat4.Client.client_settings import SettingsMixin
+from rudechat4.Client.client_znc import ZncMixin
 from rudechat4.Client.client_tasks import TasksMixin
 from rudechat4.Client.rude_dcc_client import DccClientMixin
 from rudechat4.Client.rude_friends import RudeFriends
@@ -50,6 +51,7 @@ class RudeChatClient(
     IrcV3Mixin,
     EventsMixin,
     CommandsMixin,
+    ZncMixin,
 ):
     """One server connection. Its behaviour is split by subject into the mixins above."""
 

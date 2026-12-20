@@ -60,7 +60,7 @@ Check the `ignore_cert` read. `read_config` uses `config.get(...)`, which return
 
 Only `asyncio.TimeoutError` is caught here. Other connection errors (refused, DNS failure) propagate to the caller.
 
-The client sends `PASS` straight after the socket opens, before any `CAP` line. With `znc_connection` on it sends `znc_password`. Otherwise it sends `server_password` if that is set, and nothing if it's blank. The client does not build a `user/network:password` string. Whatever you store in `znc_password` is sent as is.
+The client sends `PASS` straight after the socket opens, before any `CAP` line. With `znc_connection` on it sends `znc_password`, or `<znc_user>/<znc_network>:<znc_password>` when `znc_network` is set. Otherwise it sends `server_password` if that is set, and nothing if it's blank.
 
 ### First lines
 
@@ -122,13 +122,15 @@ ZNC mode changes three things: the login lines (above), how the client treats jo
 - `JOIN` lines for your own nick go to `join_znc_channel` ([client_registration.py](../src/rudechat4/Client/client_registration.py)). It adds the channel to `joined_channels` and `channel_messages` without sending a `JOIN`. The bouncer already joined for you. `JOIN` lines from other nicks go to `prtcl_JOIN`.
 - When `use_auto_join` is off, the client buffers `PRIVMSG` tokens (`PRIVMSGTOKENS`), topics (`332`, `333`, `TOPIC`) and names (`353`, `366`) instead of handling them at once. `reset_timer` stamps the time of the last such line. Once more than 0.30 seconds pass with no new stamp (checked at the next line), the client replays the buffered topics and names, then runs `process_PRIVMSG_tokens`, and returns.
 - `process_PRIVMSG_tokens` calls `prtcl_PRIVMSG(..., znc_privmsg=True)` for each buffered message, which saves and highlights without displaying (see [message-flow.md](message-flow.md)). It then sends `CAP REQ` for `away-notify`, `account-notify` and `extended-join`, sends `AWAY`, waits 0.8 s, and clears the chat view.
-- The "Syncing with ZNC" banner prints once, after the MOTD arrives, only when `use_auto_join` is off.
-- When `use_auto_join` is on, `check_timeout` always returns `None` and `reset_timer` does nothing, so the quiet period never ends the loop. Buffered `PRIVMSG` tokens are appended but I found no path that replays them except the 60 second cap. The loop instead ends on a `366` once `count_366` and `got_topic` reach `len(joined_channels)` and `znc_connected` is true. In that path I don't see the buffered messages processed.
-- ZNC together with SASL or NickServ: the `376` branches only handle ZNC when both are off. For the combined case I found no completion path other than the 60 second cap.
+- The "Syncing with ZNC" banner prints once, after the MOTD arrives.
+- `use_auto_join` has no effect. Topics, name lists and `PRIVMSG` lines are held until the stream is quiet for 0.3 s (or 60 s pass), however many channels there are, then applied. No `JOIN` is sent.
+- Numeric `464` raises `ZncLoginRefused`. The connect fails with advice on what to check, and `reconnect` stops instead of retrying.
 
 During registration in ZNC mode, ZNC may send a `NICK` from the nick the client logged in with (`znc_user`) to its real network nickname. The first such line, once per registration, goes to `change_nickname(..., is_from_token=True)` with the new nick. I couldn't confirm ZNC's exact behaviour from the code, so this follows ZNC's documented habit of telling the client its network nick. Any other `NICK` line, including another user's change, goes to `prtcl_NICK` like it does after registration.
 
 After registration, `handle_znc_status_message` ([client_messages.py](../src/rudechat4/Client/client_messages.py)) handles `*status` messages. A message containing "disconnected" resets the `away_notify`, `extended_join` and `account_notify` flags to false. This lets the CAP `NEW` handler request them again when the bouncer reconnects upstream.
+
+`znc_status_line` ([client_znc.py](../src/rudechat4/Client/client_znc.py)) also reads every `*status` line and notice. It warns when ZNC has no such network, no networks or no IRC connection, notes the network ZNC picked for a login that named none, and collects the `ListNetworks` table for `/znc import`.
 
 ## Capabilities
 
@@ -324,7 +326,7 @@ See [WHO and WHOIS](#who-and-whois) for the flow.
 | Command or numeric | Meaning | Client action |
 | --- | --- | --- |
 | `PRIVMSG` | Chat message, DM or CTCP | `prtcl_PRIVMSG` (see [message-flow.md](message-flow.md) and [CTCP](#ctcp)) |
-| `NOTICE` | Notice | `prtcl_NOTICE`: formats as `NOTICE <sender> <target>: <text>`. For a channel target (a status prefix such as `@` is dropped first) it appends the notice to that channel's history only, and only if you are in the channel (`add_notice_to_history`). It shows the notice once, in the channel's pop-out if it has one and otherwise in the chat view on screen, and adds it to the server tab. |
+| `NOTICE` | Notice | `prtcl_NOTICE`: formats as `-<nick>- <text>` (a server notice uses the server's name), the same as a notice in server history. For a channel notice, the server tab, and the chat view when it is showing something else, name the channel: `-<nick>:#chan- <text>`. For a channel target (a status prefix such as `@` is dropped first) it appends the notice to that channel's history only, and only if you are in the channel (`add_notice_to_history`). It shows the notice once, in the channel's pop-out if it has one and otherwise in the chat view on screen, and adds it to the server tab. |
 | `PING` | Server keep-alive | Replies `PONG <params[0]>` |
 | `PONG` | Reply to your ping | `prtcl_PONG`: updates the ping label (see [keep-alive](#keep-alive-and-timeouts)) |
 

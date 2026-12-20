@@ -55,7 +55,7 @@ At the first start, `gui_config.ini`, every `.rudeserver` file and the two nickn
 | Key | Type | Default | What it does | Read at | Reload |
 | --- | --- | --- | --- | --- | --- |
 | `auto_join_channels` | comma-separated list | empty | Channels to join after connecting. The value is split on `,` and each entry is trimmed, so `#a,#b` and `#a, #b` both work. For a channel with a key, add a space and the key: `#secret hunter2,#open`. The key is sent with `JOIN`. A missing key means no channels. | `read_config`, used by `automatic_join`, `join_new_channels` | Yes. New channels are joined. Removed ones aren't left. |
-| `use_auto_join` | bool | `True` | `True`: the client sends `JOIN` for each auto-join channel. `False`: the client waits for the server or bouncer to say which channels you are in. This is the mode for ZNC. See [ZNC setup](#znc-setup). | `read_config`, used by `handle`, `finish`, `reset_timer`, `automatic_join` | No |
+| `use_auto_join` | bool | `True` | `True`: the client sends `JOIN` for each auto-join channel. `False`: it joins nothing by itself. Ignored with ZNC, which keeps your channels joined. See [ZNC setup](#znc-setup). | `read_config`, used by `automatic_join` | No |
 | `auto_rejoin` | bool | `True` | Rejoin a channel after you're kicked, after 1 s, then 5 s, then 15 s. The wait does not hold up anything else from that server. A fourth kick within two minutes is not followed by a rejoin, and the chat says so (`/join` tries again). If `False`, the kicked channel is removed from your list. | `read_config`, used by `prtcl_KICK` | No |
 | `auto_join_invite` | bool | `False` | Join a channel when someone invites you. Off by default: an invite is only shown, so nobody can pull you into a channel. Set `True` to join automatically. An invite to a name with a space or control character in it is never joined. | `read_config`, used by `prtcl_INVITE` | Yes |
 
@@ -339,9 +339,15 @@ The proxy is never skipped. If it is down or refuses the connection, RudeChat re
 
 > **One server entry for each ZNC network.** To have RudeChat connect to several networks automatically, add a separate server in the settings for each one, and give each its own **ZNC Network** name. One entry connects to one network only. Entries with no network name log in alike, so ZNC can put them all on the same network.
 
+### Setting up
+
+In **Config > Edit Servers**, enter your ZNC's address and port, tick **Use ZNC Connection**, and fill in **ZNC Username** and **ZNC Password**. Fill in **ZNC Network** too if your account has more than one network. Auto Join is greyed out, because ZNC keeps your channels joined.
+
 ### Several networks on one ZNC account
 
-The networks must already exist in ZNC. `/msg *status ListNetworks` shows their names in the `Network` column. Then, in **Config > Edit Servers**, add one server per network:
+The quickest way: connect one entry, then type `/znc import`. RudeChat asks ZNC for its networks, adds a server entry for each one that has none, copied from the entry you are on, and connects those set to auto-connect. If the current entry has no **ZNC Network**, it is filled in with the one ZNC picked for it.
+
+To add them by hand instead: the networks must already exist in ZNC. `/msg *status ListNetworks` shows their names in the `Network` column. Then, in **Config > Edit Servers**, add one server per network:
 
 | Setting | First entry | Second entry |
 | --- | --- | --- |
@@ -350,16 +356,29 @@ The networks must already exist in ZNC. `/msg *status ListNetworks` shows their 
 | Use ZNC Connection | ticked | ticked |
 | ZNC Username and ZNC Password | your ZNC account's | the same |
 | **ZNC Network** | `libera` | `oftc` |
-| Use Auto Join? | unticked | unticked |
 
 Copy each network name exactly as `ListNetworks` spells it. The names above are examples. Leave **Turn Server auto-connect on/off** ticked on every entry that should connect at start-up. After changing an entry that is already connected, run `/reconnect <server name>`. `/msg *status ListClients` shows which network each connection is on.
+
+### Commands
+
+| Command | What it does |
+| --- | --- |
+| `/znc <command>` | Sends a command to `*status`, for example `/znc ListNetworks`, `/znc Connect` or `/znc JumpNetwork oftc` |
+| `/znc *module <command>` | Sends a command to a module |
+| `/znc import` | Adds a server entry for each network on your account |
+| `/detach #channel`, `/attach #channel` | Stops and resumes a channel without leaving it |
+
+### When something is wrong
+
+- **Login rejected.** RudeChat says so and does not retry, since repeated failures can get your address blocked. Check the username (capitals matter), password and network, then `/connect <server name>`.
+- **ZNC has no IRC connection, or no such network.** A line starting `ZNC:` says what happened and what to type.
 
 ### Settings and behaviour
 
 1. Set `znc_connection = True`, `znc_user`, `znc_password` and, when the ZNC account has more than one network, `znc_network`.
-2. Set `use_auto_join = False`. The bouncer already knows your channels, and this flag puts the client in "collect and replay" mode. With `use_auto_join = True` the client sends its own `JOIN` lines as well.
+2. `use_auto_join` and `auto_join_channels` are ignored. ZNC keeps your channels, and the client sends no `JOIN` lines of its own.
 3. On connect the client sends `PASS` first, then `NICK` and `USER` with `znc_user`. With `znc_network` set, `PASS` is `<znc_user>/<znc_network>:<znc_password>`, which is how ZNC picks the network. Without it, `znc_password` is sent exactly as written.
-4. The client queues topics, name lists and replayed messages until the stream goes quiet for 0.3 seconds, or 60 seconds pass, then processes them in one batch and prints "Syncing with ZNC" and "Processing Tokens". With `use_auto_join = False` the client doesn't send its own `JOIN` lines, so what you see depends on what ZNC replays.
+4. The client queues topics, name lists and replayed messages until the stream goes quiet for 0.3 seconds, or 60 seconds pass, then processes them in one batch and prints "Syncing with ZNC" and "Processing Tokens".
 5. Reconnect waits 5 seconds for ZNC and 15 seconds for other servers before the first try, doubles the wait after each failure, and gives up after 5 tries (`reconnect`).
 6. NickServ identification at numeric 376 is skipped when `znc_connection` is true. Let ZNC's own modules identify you.
 
@@ -389,7 +408,7 @@ How they work:
 - **Label map.** Each key maps to a label and a widget type: `bool` (checkbox), `string` (line edit), `password` (line edit with hidden text), `font` (`RudeFontPicker`, a button that opens `QFontDialog` and fills the size and style fields beside it), `port` (whole number 1 to 65535), `minutes` (whole number 1 to 1440), `int` (line edit with a two-digit mask, used for font sizes, which must be 4 to 96), `color` (`RudeColorOption`, a line edit plus a colour picker) and `channels` (a button that opens `ChannelExp`, the list editor for `auto_join_channels`).
 - **Every known key is shown.** The server editor lists all keys from its label map, in groups: Connection, Authentication, ZNC, Channels, Display, Notifications, Behaviour and Logging. If a server lacks a key, the field shows the template's value (blank for credentials and channels), and it is written only when you change it. The app settings tabs show the keys in `app`, plus the newer options it lacks.
 - **Unknown keys.** A key the editor doesn't know is shown as a plain text field in an "Other" group and is written back unchanged.
-- **Dependent fields.** A field is greyed out while its checkbox is off: the NickServ password with `use_nickserv_auth`, the SASL fields with `sasl_enabled`, the ZNC fields with `znc_connection`, `auto_join_channels` with `use_auto_join`, `ignore_cert` with `ssl_enabled` and `auto_away_minutes` with `use_auto_away`. The values are still saved. Ticking `znc_connection` in the editor also unticks `sasl_enabled` and `use_nickserv_auth`, because the ZNC login handles authentication. Ticking `sasl_enabled` unticks `znc_connection`. Ticking `use_nickserv_auth` leaves ZNC alone.
+- **Dependent fields.** A field is greyed out while its checkbox is off: the NickServ password with `use_nickserv_auth`, the SASL fields with `sasl_enabled`, the ZNC fields with `znc_connection`, `auto_join_channels` with `use_auto_join` (both are also greyed out while `znc_connection` is on), `ignore_cert` with `ssl_enabled` and `auto_away_minutes` with `use_auto_away`. The values are still saved. Ticking `znc_connection` in the editor also unticks `sasl_enabled` and `use_nickserv_auth`, because the ZNC login handles authentication. Ticking `sasl_enabled` unticks `znc_connection`. Ticking `use_nickserv_auth` leaves ZNC alone.
 - **Validation.** A port or minutes value that isn't a whole number in range, a font size outside 4 to 96, or a colour Qt can't parse shows a message and nothing is saved. Other save failures also show a message instead of only writing to the log.
 - **Saving.** `save_config` reads the settings again, sets the changed fields and writes them through `config_store.write_file`.
 - **Server name unchanged: update the server.** The values go back into the server you opened, whatever its name under `servers` is.

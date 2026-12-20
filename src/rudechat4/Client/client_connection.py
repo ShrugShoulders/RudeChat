@@ -3,6 +3,7 @@ import asyncio
 import logging
 import ssl
 
+from rudechat4.Client.client_znc import ZncLoginRefused
 from rudechat4.Client import rude_ircutil
 from rudechat4.Client.client_ircv3 import StsUpgrade
 from rudechat4.Util import config_store
@@ -331,6 +332,12 @@ class ConnectionMixin:
                     self.restart_who_tasks()
                     self.add_server_message(f"****Connected: {self.loop_running}\n")
                     return True
+
+                except ZncLoginRefused as e:
+                    self.add_server_message(f"{e}\n")
+                    self.is_connected = False
+                    await self.shutdown_connection()
+                    return False
 
                 except Exception as e:
                     logging.error(f"Failed to reconnect ({attempt}/{MAX_RETRIES}): {e}")

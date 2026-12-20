@@ -10,6 +10,7 @@ import irctokens
 
 import test_notice
 from test_capabilities import RudeChatClient
+from test_notice import plain
 
 
 @unittest.skipIf(RudeChatClient is None, "GUI dependencies are missing")
@@ -49,13 +50,13 @@ class CtcpReply(unittest.TestCase):
     def test_a_plain_notice_is_unchanged(self):
         client = self.client()
         self.reply(client, "hello")
-        self.assertIn("NOTICE bob!u@h rude: hello", client.shown[0])
+        self.assertEqual(plain(client.shown[0]), "-bob- hello\n")
 
     def test_notices_follow_each_other_with_no_blank_line_between(self):
         client = self.client()
         self.reply(client, "one")
         self.reply(client, "two")
-        self.assertEqual(client.shown, ["NOTICE bob!u@h rude: one\n", "NOTICE bob!u@h rude: two\n"])
+        self.assertEqual([plain(line) for line in client.shown], ["-bob- one\n", "-bob- two\n"])
 
     def test_an_ignored_sender_shows_nothing(self):
         client = self.client()

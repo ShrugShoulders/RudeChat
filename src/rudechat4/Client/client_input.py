@@ -279,6 +279,8 @@ class InputMixin:
                     await self.detach_channel(channel)
                 else:
                     self.show_text("You're either not connected to a ZNC or haven't provided a channel.")
+            case "attach": await self.cmd_attach(args)
+            case "znc": await self.cmd_znc(args)
             case "watch": await self.cmd_watch(args)
             case "broadcast": await self.cmd_broadcast(args)
             case "logs" | "fortunes" | "macros" | "swhois" | "sounds": self.show_file_folder(primary_command)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-from PyQt6.QtWidgets import QMessageBox
+from PyQt6.QtWidgets import QLabel, QMessageBox
 
 from rudechat4.Client.rude_sasl import SETTING_CHOICES
 from rudechat4.GUI.rude_config_gui import RudeConfigGui
@@ -28,7 +28,7 @@ class RudeConfigServer(RudeConfigGui):
         ('Authentication', ['use_nickserv_auth', 'nickserv_password', 'sasl_enabled', 'sasl_username', 'sasl_password',
                             'sasl_mechanism', 'sasl_cert', 'sasl_key', 'sasl_ecdsa_key']),
         ('Proxy', ['proxy_type', 'proxy_host', 'proxy_port', 'proxy_username', 'proxy_password']),
-        ('ZNC', ['znc_connection', 'znc_user', 'znc_network', 'znc_password']),
+        ('ZNC', ['znc_connection', 'znc_user', 'znc_password', 'znc_network']),
         ('Capabilities', ['request_capabilities', 'disabled_capabilities']),
         ('Channels', ['use_auto_join', 'auto_join_channels', 'auto_rejoin', 'auto_join_invite']),
         ('Display', ['use_time_stamp', 'show_hostmask', 'show_join_part_quit_nick', 'display_user_modes',
@@ -60,6 +60,15 @@ class RudeConfigServer(RudeConfigGui):
         'ignore_cert': 'ssl_enabled',
         'auto_away_minutes': 'use_auto_away',
     }
+
+    # Hints in empty ZNC fields. They don't make a field required.
+    ZNC_HINTS = {
+        'znc_user': 'Capitals matter',
+        'znc_password': 'Your ZNC password',
+        'znc_network': 'e.g. libera (if more than one)',
+    }
+    ZNC_NOTE = ("Server Address and Port are your ZNC's. ZNC keeps your channels joined, so Auto Join is not used. "
+                "Once connected, /znc import adds your other networks.")
 
     CHOICES = {'sasl_mechanism': SETTING_CHOICES, 'proxy_type': PROXY_TYPES}
 
@@ -163,6 +172,33 @@ class RudeConfigServer(RudeConfigGui):
             entry.setPlaceholderText(hint)
             entry.textChanged.connect(lambda _text, entry=entry: self.mark_missing(entry))
             self.mark_missing(entry)
+        self.set_up_znc_fields()
+
+    def set_up_znc_fields(self):
+        """Hints and a note for ZNC, and Auto Join greyed out while ZNC is in use."""
+        znc = self.entries.get(('IRC', 'znc_connection'))
+        if znc is None:
+            return
+        for option, hint in self.ZNC_HINTS.items():
+            self.entries[('IRC', option)].setPlaceholderText(hint)
+        group = znc.parentWidget()
+        self.znc_note = QLabel(self.ZNC_NOTE, group)
+        self.znc_note.setWordWrap(True)
+        group.layout.addWidget(self.znc_note, group.layout.rowCount(), 0, 1, 3)
+
+        auto_join = self.entries[('IRC', 'use_auto_join')]
+
+        def refresh(_=None):
+            using = znc.isChecked()
+            self.znc_note.setVisible(using)
+            for option in ('use_auto_join', 'auto_join_channels'):
+                enabled = not using and (option == 'use_auto_join' or auto_join.isChecked())
+                self.entries[('IRC', option)].setEnabled(enabled)
+                self.labels[('IRC', option)].setEnabled(enabled)
+
+        znc.toggled.connect(refresh)
+        auto_join.toggled.connect(refresh)
+        refresh()
 
     def mark_missing(self, entry):
         """Outline a required field while it is empty."""
