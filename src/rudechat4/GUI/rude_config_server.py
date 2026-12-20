@@ -9,7 +9,7 @@ from rudechat4.Util.rude_logger import configure_logging
 
 class RudeConfigServer(RudeConfigGui):
     # Fields that start empty when a file has no value, instead of the template's placeholder.
-    BLANK_BY_DEFAULT = ('nickserv_password', 'sasl_username', 'sasl_password', 'sasl_cert', 'sasl_key', 'sasl_ecdsa_key', 'znc_password', 'znc_user', 'server_password', 'proxy_host', 'proxy_username', 'proxy_password', 'auto_join_channels', 'pronoun_channels', 'request_capabilities', 'disabled_capabilities', 'fallback_nicknames')
+    BLANK_BY_DEFAULT = ('nickserv_password', 'sasl_username', 'sasl_password', 'sasl_cert', 'sasl_key', 'sasl_ecdsa_key', 'znc_password', 'znc_user', 'znc_network', 'server_password', 'proxy_host', 'proxy_username', 'proxy_password', 'auto_join_channels', 'pronoun_channels', 'request_capabilities', 'disabled_capabilities', 'fallback_nicknames')
 
     # A server can't be saved without these. The text is what an empty field shows.
     REQUIRED = {
@@ -28,7 +28,7 @@ class RudeConfigServer(RudeConfigGui):
         ('Authentication', ['use_nickserv_auth', 'nickserv_password', 'sasl_enabled', 'sasl_username', 'sasl_password',
                             'sasl_mechanism', 'sasl_cert', 'sasl_key', 'sasl_ecdsa_key']),
         ('Proxy', ['proxy_type', 'proxy_host', 'proxy_port', 'proxy_username', 'proxy_password']),
-        ('ZNC', ['znc_connection', 'znc_user', 'znc_password']),
+        ('ZNC', ['znc_connection', 'znc_user', 'znc_network', 'znc_password']),
         ('Capabilities', ['request_capabilities', 'disabled_capabilities']),
         ('Channels', ['use_auto_join', 'auto_join_channels', 'auto_rejoin', 'auto_join_invite']),
         ('Display', ['use_time_stamp', 'show_hostmask', 'show_join_part_quit_nick', 'display_user_modes',
@@ -54,6 +54,7 @@ class RudeConfigServer(RudeConfigGui):
         'sasl_ecdsa_key': 'sasl_enabled',
         'znc_user': 'znc_connection',
         'znc_password': 'znc_connection',
+        'znc_network': 'znc_connection',
         'auto_join_channels': 'use_auto_join',
         'pronoun_channels': 'replace_pronouns',
         'ignore_cert': 'ssl_enabled',
@@ -117,6 +118,7 @@ class RudeConfigServer(RudeConfigGui):
             'znc_password': ['ZNC Password', 'password'],
             'ignore_cert': ['Ignore SSL Certs?', 'bool'],
             'znc_user': ['ZNC Username', 'string'],
+            'znc_network': ['ZNC Network', 'string'],
             'replace_pronouns': ['Replace Pronouns?', 'bool'],
             'pronoun_channels': ['Pronoun Channels', 'channels'],
             'display_user_modes': ['Display User Modes?', 'bool'],

@@ -88,7 +88,7 @@ class ConnectionMixin:
                 self.reader, self.writer = await self.open_stream(None, TIMEOUT)
 
             # A ZNC login sends the ZNC password. Any other server gets the connection password, if there is one.
-            password = self.znc_password if self.znc_connection else self.server_password
+            password = self.znc_login() if self.znc_connection else self.server_password
             if password:
                 await self.send_message(f'PASS {password}')
 
@@ -101,6 +101,20 @@ class ConnectionMixin:
             logging.error(f"Could not connect to {self.server}:{self.port}: {reason}")
             await self.close_connection()
             raise ConnectionError(f"Could not connect to {self.server}:{self.port}: {reason}") from e
+
+    def znc_login(self):
+        """The ``PASS`` value for ZNC. With ``znc_network`` set it is ``user/network:password``, so several entries
+        can use one ZNC account, one per network. Without it the password is sent as written. A password that already
+        starts with ``user:`` or ``user/network:`` for this user is not prefixed twice."""
+        password = getattr(self, 'znc_password', None)
+        network = (getattr(self, 'znc_network', None) or '').strip()
+        user = (getattr(self, 'znc_user', None) or '').split('/', 1)[0].strip()
+        if not (password and network and user):
+            return password
+        head, colon, rest = password.partition(':')
+        if colon and head.split('/', 1)[0] == user:
+            password = rest
+        return f"{user}/{network}:{password}"
 
     async def send_initial_commands(self):
         self.show_text(f'Sent client registration commands.\n')

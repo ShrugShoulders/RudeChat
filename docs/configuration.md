@@ -76,6 +76,7 @@ At the first start, `gui_config.ini`, every `.rudeserver` file and the two nickn
 | `disabled_capabilities` | list | empty | Capabilities never to ask for, including ones RudeChat asks for by itself. This wins over `request_capabilities`. `sasl` is not affected: use `sasl_enabled`. | `cap_request` | No |
 | `znc_connection` | bool | `False` | Treat the server as a ZNC bouncer. | `read_config`, used by `connect_to_server`, `send_initial_commands`, `reconnect`, `monitor_supported` | No |
 | `znc_user` | string | `None` | Sent as the `NICK` and `USER` name when `znc_connection` is true. | `read_config`, used by `send_initial_commands` | No |
+| `znc_network` | string | empty | The ZNC network this entry connects to. Sent as part of `PASS`, as `user/network:password`. | `Client/client_connection.py`, `znc_login` | No |
 | `server_password` | string | empty | Sent as `PASS <value>` right after the socket opens, for a server or bouncer that wants a connection password. Ignored when `znc_connection` is true, which sends `znc_password` instead. Blank means no `PASS` line. A missing key is blank. | `Client/client_connection.py`, `connect_to_server` | No |
 | `proxy_type` | string | `none` | `none`, `socks5` or `http` (HTTP CONNECT). Anything else stops the file from loading. See [Proxy setup](#proxy-setup). | `Client/client_connection.py`, `open_stream` | No |
 | `proxy_host` | string | empty | Proxy address. Required when `proxy_type` is not `none`. | `Client/client_connection.py`, `open_stream` | No |
@@ -336,9 +337,10 @@ The proxy is never skipped. If it is down or refuses the connection, RudeChat re
 
 ## ZNC setup
 
-1. Set `znc_connection = True`, `znc_user` and `znc_password`.
+1. Set `znc_connection = True`, `znc_user`, `znc_password` and, when the ZNC account has more than one network, `znc_network`.
 2. Set `use_auto_join = False`. The bouncer already knows your channels, and this flag puts the client in "collect and replay" mode. With `use_auto_join = True` the client sends its own `JOIN` lines as well.
-3. On connect the client sends `PASS <znc_password>` first, then `NICK` and `USER` with `znc_user`. The code sends `znc_password` exactly as written. ZNC's own convention for several networks is `user/network:password`. That string has to go in `znc_password`, because the client doesn't build it. This convention comes from ZNC, not from RudeChat's code.
+3. On connect the client sends `PASS` first, then `NICK` and `USER` with `znc_user`. With `znc_network` set, `PASS` is `<znc_user>/<znc_network>:<znc_password>`, which is how ZNC picks the network. Without it, `znc_password` is sent exactly as written.
+   To use several networks on one ZNC account, make one server entry per network, with the same address, username and password and a different `server_name` and `znc_network`. The network name is the one `/msg *status ListNetworks` shows.
 4. The client queues topics, name lists and replayed messages until the stream goes quiet for 0.3 seconds, or 60 seconds pass, then processes them in one batch and prints "Syncing with ZNC" and "Processing Tokens". With `use_auto_join = False` the client doesn't send its own `JOIN` lines, so what you see depends on what ZNC replays.
 5. Reconnect waits 5 seconds for ZNC and 15 seconds for other servers before the first try, doubles the wait after each failure, and gives up after 5 tries (`reconnect`).
 6. NickServ identification at numeric 376 is skipped when `znc_connection` is true. Let ZNC's own modules identify you.

@@ -48,6 +48,7 @@ class SettingsMixin:
         ('proxy_password', 'proxy_password', 'str', ''),
         ('ignore_cert', 'ignore_cert', 'bool', _MISSING),
         ('znc_user', 'znc_user', 'str', None),
+        ('znc_network', 'znc_network', 'str', ''),
         ('auto_connect_to_networks', 'auto_connect_to_networks', 'bool', _MISSING),
     )
 
