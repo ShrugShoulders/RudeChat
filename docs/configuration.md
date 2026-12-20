@@ -337,10 +337,28 @@ The proxy is never skipped. If it is down or refuses the connection, RudeChat re
 
 ## ZNC setup
 
+> **One server entry for each ZNC network.** To have RudeChat connect to several networks automatically, add a separate server in the settings for each one, and give each its own **ZNC Network** name. One entry connects to one network only. Entries with no network name log in alike, so ZNC can put them all on the same network.
+
+### Several networks on one ZNC account
+
+The networks must already exist in ZNC. `/msg *status ListNetworks` shows their names in the `Network` column. Then, in **Config > Edit Servers**, add one server per network:
+
+| Setting | First entry | Second entry |
+| --- | --- | --- |
+| Server Name | `Libera` | `OFTC` |
+| Server Address and Port | your ZNC's | the same |
+| Use ZNC Connection | ticked | ticked |
+| ZNC Username and ZNC Password | your ZNC account's | the same |
+| **ZNC Network** | `libera` | `oftc` |
+| Use Auto Join? | unticked | unticked |
+
+Copy each network name exactly as `ListNetworks` spells it. The names above are examples. Leave **Turn Server auto-connect on/off** ticked on every entry that should connect at start-up. After changing an entry that is already connected, run `/reconnect <server name>`. `/msg *status ListClients` shows which network each connection is on.
+
+### Settings and behaviour
+
 1. Set `znc_connection = True`, `znc_user`, `znc_password` and, when the ZNC account has more than one network, `znc_network`.
 2. Set `use_auto_join = False`. The bouncer already knows your channels, and this flag puts the client in "collect and replay" mode. With `use_auto_join = True` the client sends its own `JOIN` lines as well.
 3. On connect the client sends `PASS` first, then `NICK` and `USER` with `znc_user`. With `znc_network` set, `PASS` is `<znc_user>/<znc_network>:<znc_password>`, which is how ZNC picks the network. Without it, `znc_password` is sent exactly as written.
-   To use several networks on one ZNC account, make one server entry per network, with the same address, username and password and a different `server_name` and `znc_network`. The network name is the one `/msg *status ListNetworks` shows.
 4. The client queues topics, name lists and replayed messages until the stream goes quiet for 0.3 seconds, or 60 seconds pass, then processes them in one batch and prints "Syncing with ZNC" and "Processing Tokens". With `use_auto_join = False` the client doesn't send its own `JOIN` lines, so what you see depends on what ZNC replays.
 5. Reconnect waits 5 seconds for ZNC and 15 seconds for other servers before the first try, doubles the wait after each failure, and gives up after 5 tries (`reconnect`).
 6. NickServ identification at numeric 376 is skipped when `znc_connection` is true. Let ZNC's own modules identify you.
