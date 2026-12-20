@@ -168,8 +168,8 @@ Run it after a change that touches the area. Each item names the code that handl
 **Platform extras**
 
 - [ ] macOS: the App > About menu opens the native About panel.
-- [ ] Linux with `custom_sounds` on: `paplay` plays `Notification4.wav`.
-- [ ] Windows: a mention produces a short beep.
+- [ ] Linux with `custom_sounds` on: the built-in sound plays, and so does a WAV chosen in Custom Sound File.
+- [ ] Windows: a mention produces a short beep, and with `custom_sounds` on a chosen WAV plays.
 
 ## Branches and history
 

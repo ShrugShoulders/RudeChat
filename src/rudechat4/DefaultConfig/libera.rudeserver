@@ -27,6 +27,7 @@ use_beep_noise = True
 notify_private_messages = True
 auto_whois = False
 custom_sounds = False
+custom_sound_file = 
 use_logging = True
 server_password = 
 proxy_type = none

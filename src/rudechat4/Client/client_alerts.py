@@ -9,6 +9,7 @@ import threading
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor
 
+from rudechat4.Util import sound
 from rudechat4.global_variables import G_SOURCE_DIR
 
 
@@ -170,26 +171,43 @@ class AlertsMixin:
         else:
             return
 
+    def custom_sound_path(self):
+        """The file played for a ping when ``custom_sounds`` is on: the one chosen in the settings, or the built-in
+        one when none is chosen or the chosen one can't be played (that is logged once)."""
+        built_in = os.path.join(G_SOURCE_DIR, "Resources", "Sounds", "Notification4.wav")
+        chosen = (getattr(self, 'custom_sound_file', '') or '').strip()
+        if not chosen:
+            return built_in
+        problem = sound.check_sound_file(chosen)
+        if problem is None:
+            return chosen
+        if getattr(self, 'sound_problem_logged', None) != chosen:
+            self.sound_problem_logged = chosen
+            logging.warning(f"{problem} Playing the built-in sound instead.")
+        return built_in
+
+    def play_custom_sound(self):
+        problem = sound.play_sound_file(self.custom_sound_path())
+        if problem:
+            logging.error(f"Could not play the notification sound: {problem}")
+
     def mac_trigger_sound(self):
         if self.custom_sounds:
-            if shutil.which("afplay"):
-                sound_path = os.path.join(G_SOURCE_DIR, "Resources", "Sounds", "Notification4.wav")
-                # Argument list, no shell, so spaces in the install path are safe.
-                subprocess.run(["afplay", sound_path], check=False)
-        else:
+            self.play_custom_sound()
+        elif shutil.which("afplay"):
             subprocess.run(["afplay", "/System/Library/Sounds/Ping.aiff"], check=False)
 
     def linux_trigger_sound(self):
         if self.custom_sounds:
-            if shutil.which("paplay"):
-                sound_path = os.path.join(G_SOURCE_DIR, "Resources", "Sounds", "Notification4.wav")
-                # Argument list, no shell, so spaces in the install path are safe.
-                subprocess.run(["paplay", sound_path], check=False)
+            self.play_custom_sound()
         else:
             os.system("echo -e '\a'")
 
     def win_trigger_sound(self):
         try:
+            if self.custom_sounds:
+                self.play_custom_sound()
+                return
             import winsound
             duration = 75  # milliseconds
             frequency = 1200  # Hz

@@ -11,6 +11,8 @@ from PyQt6.QtWidgets import (
 
 from rudechat4.Client import rude_ircutil
 from rudechat4.Components.rude_color_option import RudeColorOption
+from rudechat4.Components.rude_sound_option import RudeSoundOption
+from rudechat4.Util import sound
 from rudechat4.Components.rude_emoji_font_picker import RudeEmojiFontPicker
 from rudechat4.Components.rude_font_picker import RudeFontPicker
 from rudechat4.GUI.channel_expand import ChannelExp
@@ -261,6 +263,10 @@ class RudeConfigGui(QScrollArea):
                         entry = RudeColorOption(section_frame)
                         entry.setText(value)
 
+                    case 'sound':
+                        entry = RudeSoundOption(section_frame)
+                        entry.setText(value)
+
                     case 'choice':
                         entry = QComboBox(section_frame)
                         choices = list(self.CHOICES.get(option, ()))
@@ -320,7 +326,7 @@ class RudeConfigGui(QScrollArea):
             signal = entry.familyChanged
         elif isinstance(entry, QKeySequenceEdit):
             signal = entry.keySequenceChanged
-        elif isinstance(entry, RudeColorOption):
+        elif isinstance(entry, (RudeColorOption, RudeSoundOption)):
             signal = entry.inputField.textChanged
         elif isinstance(entry, QLineEdit):
             signal = entry.textChanged
@@ -471,6 +477,13 @@ class RudeConfigGui(QScrollArea):
                         if not (value.isdigit() and low <= int(value) <= high):
                             QMessageBox.warning(self, "Invalid Value",
                                                 f"'{label_text}' must be a whole number from {low} to {high}.\n\nNothing was saved.")
+                            return False
+                    case 'sound':
+                        value = entry.text().strip()
+                        problem = sound.check_sound_file(value) if value else None
+                        if problem:
+                            QMessageBox.warning(self, "Invalid Sound",
+                                                f"'{label_text}': {problem}\n\nNothing was saved.")
                             return False
                     case 'shortcut':
                         value = entry.keySequence().toString(QKeySequence.SequenceFormat.PortableText)

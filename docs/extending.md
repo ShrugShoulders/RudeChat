@@ -62,12 +62,12 @@ The art appears at the top of the chat view, so check it at your usual window wi
 
 ## A custom sound
 
-The code doesn't offer a sound-picker. It plays a fixed file.
+Each user chooses their own sound in the server settings, with no code change.
 
-1. The notification sound is `Resources/Sounds/Notification4.wav` (a 24-bit mono WAV, 48 kHz). `mac_trigger_sound` and `linux_trigger_sound` in `Client/client_alerts.py` build the path from that name. To change the sound, replace that file and keep the name and the WAV format, or edit the two functions.
-2. Turn on `custom_sounds` for the server. With it off, macOS plays the system `Ping.aiff` and Linux writes a terminal bell.
+1. Turn on `custom_sounds` for the server and pick a file in **Custom Sound File** (Browse, then Play to hear it). It is saved as `custom_sound_file`. Blank uses the built-in `Resources/Sounds/Notification4.wav` (a 24-bit mono WAV, 48 kHz).
+2. With `custom_sounds` off, macOS plays the system `Ping.aiff`, Linux writes a terminal bell and Windows plays a `winsound.Beep` tone.
 3. `use_beep_noise` must be on as well. `trigger_beep_notification` only runs for a mention, or a private message with `notify_private_messages` on, when it is.
-4. Playback uses `afplay` on macOS and `paplay` on Linux. Both are checked with `shutil.which` first. The Windows path (`win_trigger_sound`) ignores `custom_sounds` and plays a `winsound.Beep` tone. A custom file has no effect there.
+4. Playback is in `Util/sound.py` and uses what each system already has: `afplay` on macOS, `winsound` on Windows (WAV only) and the first of `paplay`, `pw-play`, `ffplay`, `play` and `aplay` found on Linux. `check_sound_file` says why a file can't be used. `custom_sound_path` in `Client/client_alerts.py` falls back to the built-in sound when the chosen file is missing or unplayable.
 5. `/sounds` opens the folder in your file manager.
 
 To add a new platform or a second sound, add a trigger method in `RudeChatClient` and a branch in `trigger_beep_notification`. The sound plays in a `threading.Thread`, so it doesn't block the GUI.
