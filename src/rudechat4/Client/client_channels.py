@@ -8,6 +8,8 @@ import unicodedata
 from PyQt6.QtGui import QColor
 
 from rudechat4.Client.client_common import _pop_out_context
+from rudechat4.Client import rude_ircutil
+from rudechat4.Util import config_store
 from rudechat4.Util.atomic_write import open_private
 from rudechat4.Util.background import spawn
 from rudechat4.global_variables import G_CONFIG_DIR
@@ -31,6 +33,29 @@ class ChannelMixin:
                 self.cap_who_for_chan.append(channel)
             self.gui.highlight_who_channels()
             self.gui.update_channel_label()
+
+    def remember_channel(self, channel, key=None):
+        """Add a channel you joined by hand to this server's ``auto_join_channels`` in the settings.
+
+        A channel already listed (any spelling) is left alone. A ZNC connection keeps its own channels, so
+        nothing is saved for it. A failed save is logged and does not stop the join.
+        """
+        if self.znc_connection or channel not in self.joined_channels:
+            return
+        try:
+            settings = config_store.read_file(self.config)
+            if not settings.has_section('IRC'):
+                return
+            entries = self._parse_channel_list(settings.get('IRC', 'auto_join_channels', fallback=''))
+            folded = self.casefold(channel)
+            if any(self.casefold(rude_ircutil.split_channel_key(entry)[0]) == folded for entry in entries):
+                return
+            entries.append(f"{channel} {key}" if key else channel)
+            settings.set('IRC', 'auto_join_channels', ','.join(entries))
+            config_store.write_file(self.config, settings)
+            self.auto_join_channels = entries
+        except Exception as e:
+            logging.error(f"Could not save {channel} to the auto join list: {e}")
 
     @staticmethod
     def unsafe_word(text):

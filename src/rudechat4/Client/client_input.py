@@ -108,7 +108,9 @@ class InputMixin:
                 if len(args) not in (2, 3):
                     self.show_text("Usage: /join <channel> [key]\n")
                     return
-                await self.join_and_who(args[1], args[2] if len(args) == 3 else None)
+                key = args[2] if len(args) == 3 else None
+                await self.join_and_who(args[1], key)
+                self.remember_channel(args[1], key)
             case "query": await self.cmd_query(args, timestamp)
             case "dcc": await self.cmd_dcc(args)
             case "cq": self.cmd_cq(args)
