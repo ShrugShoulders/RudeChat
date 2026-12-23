@@ -133,7 +133,7 @@ class SendingFromTabs(CommandTest):
         self.run_command(client, "/me waves")
         self.run_command(client, "/mac cat")
         self.assertEqual(client.chunks, [(["hello"], "#x")])
-        self.assertEqual(client.sent, ["PRIVMSG #x :\x01ACTION waves\x01", "PRIVMSG #x :meow\n"])
+        self.assertEqual(client.sent, ["PRIVMSG #x :\x01ACTION waves\x01", "PRIVMSG #x :meow"])
         self.assertEqual(list(client.channel_messages["irc.example.net"]), ["#x"])
 
     def test_a_private_chat_still_works(self):
@@ -152,7 +152,7 @@ class SendingFromTabs(CommandTest):
             asyncio.run(client._run_command("/mac cat"))
         finally:
             client_common._pop_out_context.reset(token)
-        self.assertEqual(client.sent, ["PRIVMSG #popped :\x01ACTION waves\x01", "PRIVMSG #popped :meow\n"])
+        self.assertEqual(client.sent, ["PRIVMSG #popped :\x01ACTION waves\x01", "PRIVMSG #popped :meow"])
         self.assertEqual(client.shown[0], "* rude waves\n")
         self.assertEqual(list(client.channel_messages["irc.example.net"]), ["#popped"])
 
@@ -1057,3 +1057,87 @@ class QuoteEcho(CommandTest):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipIf(RudeChatClient is None, "GUI dependencies are missing")
+class LongCommandText(CommandTest):
+    """/msg, /notice, /me and /broadcast cut a long text into lines a server relays whole."""
+    LONG = " ".join(["word"] * 400)  # 1999 bytes
+
+    def client(self, **settings):
+        client = SendingFromTabs("test_info_tabs_are_recognised").client(**settings)
+        client.chantypes = ["#"]
+        client.statusmsg = ""
+        client.joined_channels = ["#x"]
+        client.dm_list = []
+        client.open_dm = lambda nick: None
+        client.query_msg_handler = lambda *args: None
+        client.dm_name = lambda nick: nick
+        client.is_secret_line = lambda target, text: False
+        client.known_userhost = lambda nick: None
+        client.log_message = lambda *args, **kwargs: None
+        client.use_auto_away = False
+        client.echo_message_active = lambda: True  # The server echoes, so nothing is drawn here
+        client.sent = []
+
+        async def send(line, tags=None):
+            client.sent.append(line)
+            return True
+        client.send_user_message = send
+
+        async def pace(seconds):
+            pass
+        client.pace = pace
+        return client
+
+    def check(self, client, command):
+        self.assertGreater(len(client.sent), 1)
+        for line in client.sent:
+            self.assertLessEqual(len(line.encode()), 500, line)
+            self.assertTrue(line.startswith(command), line)
+        return " ".join(line.partition(" :")[2] for line in client.sent)
+
+    def test_msg_is_split(self):
+        client = self.client()
+        self.run_command(client, f"/msg bob {self.LONG}")
+        self.assertEqual(self.check(client, "PRIVMSG bob :").split(), self.LONG.split())
+
+    def test_notice_is_split(self):
+        client = self.client()
+        self.run_command(client, f"/notice bob {self.LONG}")
+        self.assertEqual(self.check(client, "NOTICE bob :").split(), self.LONG.split())
+
+    def test_me_is_split_and_each_piece_is_an_action(self):
+        client = self.client()
+        self.run_command(client, f"/me {self.LONG}")
+        for line in client.sent:
+            self.assertTrue(line.startswith("PRIVMSG #x :\x01ACTION ") and line.endswith("\x01"))
+            self.assertLessEqual(len(line.encode()), 500)
+        self.assertGreater(len(client.sent), 1)
+
+    def test_broadcast_is_split_for_each_channel(self):
+        client = self.client()
+        self.run_command(client, f"/broadcast #x,#y {self.LONG}")
+        self.assertEqual({line.split()[1] for line in client.sent}, {"#x", "#y"})
+
+    def test_a_short_text_is_one_line(self):
+        client = self.client()
+        self.run_command(client, "/msg bob hello there")
+        self.assertEqual(client.sent, ["PRIVMSG bob :hello there"])
+
+    def test_msg_and_notice_clear_away(self):
+        client = self.client()
+        cleared = []
+
+        async def activity():
+            cleared.append(1)
+        client.register_user_activity = activity
+        self.run_command(client, "/msg bob hi")
+        self.run_command(client, "/notice bob hi")
+        self.assertEqual(len(cleared), 2)
+
+    def test_macro_lines_have_no_line_break_and_blank_ones_are_skipped(self):
+        client = self.client()
+        client.ASCII_ART_MACROS = {"cat": "a\n\nb\n"}
+        self.run_command(client, "/mac cat")
+        self.assertEqual(client.sent, ["PRIVMSG #x :a", "PRIVMSG #x :b"])

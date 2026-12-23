@@ -3,7 +3,7 @@ import asyncio
 import logging
 import ssl
 
-from rudechat4.Client import rude_ircv3, rude_sasl
+from rudechat4.Client import rude_ircutil, rude_ircv3, rude_sasl
 from rudechat4.Util.rude_formatter import escape_color_codes
 
 
@@ -28,6 +28,8 @@ class SendingMixin:
 
             if self.log_on:
                 logging.debug("Writing to writer...")
+            # One call is one line. A CR, LF or NUL inside it would end the line early and send the rest as another command.
+            message = message.replace('\r', ' ').replace('\n', ' ').replace('\0', '')
             self.writer.write(f'{rude_ircv3.tag_prefix(tags)}{message}\r\n'.encode('UTF-8'))
 
             if self.log_on:
@@ -69,6 +71,11 @@ class SendingMixin:
         if self.writer is None:
             self.show_text("Not connected. Message not sent.\n", store=False)
         return False
+
+    def text_pieces(self, target, text, overhead=0):
+        """``text`` cut into the pieces one line to ``target`` can carry, at most ``text_byte_limit`` bytes each.
+        ``overhead`` is what the caller wraps around each piece (a CTCP ACTION adds 9 bytes). Never empty."""
+        return rude_ircutil.split_by_bytes(text, self.text_byte_limit(target) - overhead) or [text]
 
     def visible_text(self, target, text):
         """``text`` for the screen, or ``<hidden>`` when it goes to services or a ZNC module, where a password is typed."""

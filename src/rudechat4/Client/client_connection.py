@@ -302,6 +302,7 @@ class ConnectionMixin:
         self.user_modes.clear()
         self.names_pending.clear()
         self.pending_join_keys.clear()
+        (getattr(self, 'save_on_join', None) or {}).clear()
         self.switch_on_join.clear()
         self.mode_to_symbol.clear()
         self.whois_data.clear()

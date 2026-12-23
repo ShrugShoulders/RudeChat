@@ -100,9 +100,19 @@ class ChannelMixin:
             logging.error(f"Could not update the auto join list for {channel}: {e}")
 
     def remember_channel(self, channel, key=None):
-        """Add a channel you joined by hand to the auto join list, once the join was sent."""
+        """A channel you joined by hand goes on the auto join list once the server confirms the join, not before:
+        a channel it refuses (invite only, banned, wrong key) is never saved."""
         if channel in self.joined_channels:
-            self.change_auto_join(channel, True, key)
+            if getattr(self, 'save_on_join', None) is None:
+                self.save_on_join = {}
+            self.save_on_join[self.casefold(channel)] = (channel, key)
+
+    def save_confirmed_channel(self, channel):
+        """Our own JOIN arrived. Save the channel if it was asked for with /join."""
+        pending = getattr(self, 'save_on_join', None) or {}
+        entry = pending.pop(self.casefold(channel), None)
+        if entry:
+            self.change_auto_join(entry[0], True, entry[1])
 
     def forget_saved_channel(self, channel):
         """Take a channel you left out of the auto join list, so it isn't joined again on the next connect."""
@@ -224,6 +234,7 @@ class ChannelMixin:
         key = self.pending_join_keys.pop(folded, None)
         if key:
             self.channel_keys[folded] = key
+        self.save_confirmed_channel(channel)
 
     async def detach_channel(self, channel):
         if channel in self.joined_channels:

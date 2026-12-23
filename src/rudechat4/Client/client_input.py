@@ -160,25 +160,29 @@ class InputMixin:
                     self.show_text(f"Usage: /msg <nickname> <message>\n")
                 else:
                     nickname = self.dm_name(args[1])
-                    message = rude_ircutil.text_after(args, 2)
-                    if not await self.send_user_message(f"PRIVMSG {nickname} :{message}"):
-                        return
-                    target = rude_ircutil.strip_statusmsg(nickname, self.statusmsg, self.chantypes)
-                    if target.startswith(tuple(self.chantypes)):
-                        # A channel is never a private chat. Its history gets the line if we are in it.
-                        folded = self.casefold(target)
-                        joined = next((name for name in self.joined_channels if self.casefold(name) == folded), None)
-                        if joined is not None and self.local_echo():
-                            self.query_msg_handler(joined, message, timestamp)
-                    else:
-                        if self.local_echo():
-                            self.query_msg_handler(nickname, message, timestamp)
-                        if nickname not in self.joined_channels:
-                            self.open_dm(nickname)
-                    if self.local_echo() or self.casefold(nickname) != self.casefold(self.current_channel or ""):
-                        # Under echo-message the private chat shows the line, and a password never goes on screen.
-                        shown = message if self.local_echo() else self.visible_text(nickname, message)
-                        self.show_text(f'{self.nickname} \x0312(→)\x0F {nickname}: {shown}\n')
+                    pieces = self.text_pieces(nickname, rude_ircutil.text_after(args, 2))
+                    for number, message in enumerate(pieces):  # A long text goes as several lines, as typed text does
+                        if number:
+                            await self.pace(0.7)
+                        if not await self.send_user_message(f"PRIVMSG {nickname} :{message}"):
+                            return
+                        target = rude_ircutil.strip_statusmsg(nickname, self.statusmsg, self.chantypes)
+                        if target.startswith(tuple(self.chantypes)):
+                            # A channel is never a private chat. Its history gets the line if we are in it.
+                            folded = self.casefold(target)
+                            joined = next((name for name in self.joined_channels if self.casefold(name) == folded), None)
+                            if joined is not None and self.local_echo():
+                                self.query_msg_handler(joined, message, timestamp)
+                        else:
+                            if self.local_echo():
+                                self.query_msg_handler(nickname, message, timestamp)
+                            if nickname not in self.joined_channels:
+                                self.open_dm(nickname)
+                        if self.local_echo() or self.casefold(nickname) != self.casefold(self.current_channel or ""):
+                            # Under echo-message the private chat shows the line, and a password never goes on screen.
+                            shown = message if self.local_echo() else self.visible_text(nickname, message)
+                            self.show_text(f'{self.nickname} \x0312(→)\x0F {nickname}: {shown}\n')
+                    await self.register_user_activity()
             case "ctcp":
                 if len(args) < 3:
                     self.show_text(f"Error: Please provide a nickname and CTCP command.\n")
@@ -449,7 +453,9 @@ class InputMixin:
                 await self.register_user_activity()
                 for line in self.ASCII_ART_MACROS[macro_name].splitlines():
                     formatted_message = self.format_message(line, timestamp)
-                    if not await self.send_user_message(f'PRIVMSG {channel} :{formatted_message}'):
+                    if not line.strip():
+                        continue  # A blank line of art would be a PRIVMSG with no text, which the server refuses
+                    if not await self.send_user_message(f'PRIVMSG {channel} :{formatted_message.rstrip(chr(10))}'):
                         return
                     await self.pace(0.4)
                     if self.local_echo():

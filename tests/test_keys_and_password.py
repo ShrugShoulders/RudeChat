@@ -191,3 +191,25 @@ class SecretsStayOutOfTheLog(unittest.TestCase):
             asyncio.run(RudeChatClient.send_message(client, "PRIVMSG NickServ :IDENTIFY hunter2"))
         self.assertNotIn("hunter2", "\n".join(logs.output))
         self.assertIn("PRIVMSG NickServ :<hidden>", "\n".join(logs.output))
+
+
+class OneLine(unittest.TestCase):
+    def test_a_line_break_in_a_line_cannot_start_another_command(self):
+        from test_capabilities import make_client, RudeChatClient
+        client = make_client()
+        client.log_on = False
+        written = []
+
+        class Writer:
+            def write(self, data):
+                written.append(data)
+
+            async def drain(self):
+                pass
+
+            def is_closing(self):
+                return False
+
+        client.writer = Writer()
+        asyncio.run(RudeChatClient.send_message(client, "PRIVMSG #a :hi\r\nQUIT :bye\x00"))
+        self.assertEqual(written, [b"PRIVMSG #a :hi  QUIT :bye\r\n"])

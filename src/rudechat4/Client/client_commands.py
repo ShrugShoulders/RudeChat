@@ -285,8 +285,10 @@ class CommandsMixin:
                         timestamp = ""
                     user_mode = self.get_user_mode(self.nickname, channel)
                     mode_symbol = self.get_mode_symbol(user_mode) if user_mode else ''
-                    if not await self.send_user_message(f"PRIVMSG {channel} :{message}"):
-                        return
+                    for piece in self.text_pieces(channel, message):
+                        if not await self.send_user_message(f"PRIVMSG {channel} :{piece}"):
+                            return
+                    await self.register_user_activity()
                     if self.local_echo():
                         await self.append_to_channel_history(channel, message, mode_symbol, is_action=False)
                     self.show_text(f"Message Sent To: {channel}\n")
@@ -650,7 +652,9 @@ class CommandsMixin:
         current_time = datetime.now().strftime('[%H:%M:%S] ')
         for line in self.ASCII_ART_MACROS[macro_name].splitlines():
             formatted_message = self.format_message(line, current_time)
-            if not await self.send_user_message(f'PRIVMSG {selected_channel} :{formatted_message}'):
+            if not line.strip():
+                continue  # A blank line of art would be a PRIVMSG with no text, which the server refuses
+            if not await self.send_user_message(f'PRIVMSG {selected_channel} :{formatted_message.rstrip(chr(10))}'):
                 return
             await self.pace(0.4)
             if self.local_echo():
@@ -666,20 +670,29 @@ class CommandsMixin:
         channel = self.sendable_channel(dcc_chat=True)
         if channel is None:
             return
-        colored_sender = self.ansi_color_nickname(self.nickname)
         action_message = rude_ircutil.text_after(args, 1)
         escaped_input = self.escape_color_codes(action_message)
-        formatted_message = f"* {colored_sender} {escaped_input}"
 
+        pieces = self.text_pieces(channel, escaped_input, overhead=9)  # \x01ACTION  and the closing \x01
+        for number, piece in enumerate(pieces):
+            if number:
+                await self.pace(0.7)
+            if not await self.send_me_piece(channel, piece):
+                return
+        await self.register_user_activity()
+
+    async def send_me_piece(self, channel, escaped_input):
+        """Send one piece of a ``/me`` and, when the server won't echo it, show and store it. False if it wasn't sent."""
+        colored_sender = self.ansi_color_nickname(self.nickname)
+        formatted_message = f"* {colored_sender} {escaped_input}"
         if channel.startswith("="):
             if not await self.send_dcc_chat_line(channel, escaped_input, action=True):
-                return
+                return False
         elif not await self.send_user_message(f'PRIVMSG {channel} :\x01ACTION {escaped_input}\x01'):
-            return
+            return False
 
-        await self.register_user_activity()
         if not self.local_echo() and not channel.startswith("="):
-            return  # The server sends the line back, and show_own_message draws it.
+            return True  # The server sends the line back, and show_own_message draws it.
         self.log_message(self.server_name, channel, self.nickname, escaped_input, is_sent=True, is_action=True)
 
         timestamp = datetime.now().strftime('[%H:%M:%S] ')
@@ -698,6 +711,7 @@ class CommandsMixin:
             self.channel_messages[self.server][channel].append(f"{timestamp}{colored_content}\n")
         elif self.use_time_stamp == False:
             self.channel_messages[self.server][channel].append(f"{colored_content}\n")
+        return True
 
     def cmd_mentions(self):
         mentions_channel = f"!MENTIONS!"
@@ -755,8 +769,10 @@ class CommandsMixin:
             return
         target = args[1]
         message = rude_ircutil.text_after(args, 2)
-        if not await self.send_user_message(f'NOTICE {target} :{message}'):
-            return
+        for piece in self.text_pieces(target, message):
+            if not await self.send_user_message(f'NOTICE {target} :{piece}'):
+                return
+        await self.register_user_activity()
         self.show_text(f"Sent NOTICE to {target}: {self.visible_text(target, message)}\n")
 
     async def cmd_query(self, args, timestamp):

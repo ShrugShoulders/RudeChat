@@ -1287,6 +1287,7 @@ class EventsMixin:
 
             # A key the server refused is no use on the next try, and a refused join confirms nothing.
             self.pending_join_keys.pop(self.casefold(channel), None)
+            (getattr(self, 'save_on_join', None) or {}).pop(self.casefold(channel), None)  # Never saved: the join was refused
             self.switch_on_join.discard(self.casefold(channel))
             if tokens.command == "475":
                 self.channel_keys.pop(self.casefold(channel), None)

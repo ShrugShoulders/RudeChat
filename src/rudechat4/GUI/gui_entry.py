@@ -3,6 +3,7 @@ import logging
 
 from PyQt6.QtWidgets import QFileDialog, QMessageBox
 
+from rudechat4.Client.client_sending import SendingMixin  # Only hide_secrets is used
 from rudechat4.Util.background import spawn
 from rudechat4.Util.format_codes import shorthand_to_codes
 from rudechat4.Util.upload_check import upload_question
@@ -95,6 +96,27 @@ class EntryMixin:
         box.setDefaultButton(QMessageBox.StandardButton.No)
         return box.exec() == QMessageBox.StandardButton.Yes
 
+    @staticmethod
+    def holds_secret(user_input):
+        """True for a line that carries a password, which the input history must not keep: /oper, /quote, and a
+        message or notice to services or a ZNC module (what ``hide_secrets`` masks in the debug log)."""
+        text = user_input.strip()
+        if not text.startswith('/'):
+            return False
+        command, _, rest = text[1:].partition(' ')
+        command = command.lower()
+        if command in ('oper', 'pass'):
+            return True
+        if command == 'quote':
+            raw = rest.strip()
+            return raw != SendingMixin.hide_secrets(raw)
+        if command in ('msg', 'notice', 'query', 'cs', 'ns', 'chanserv', 'nickserv', 'identify', 'auth', 'login', 'register'):
+            if command in ('msg', 'notice', 'query'):
+                target, _, body = rest.strip().partition(' ')
+                return bool(body) and (SendingMixin.hide_secrets(f"PRIVMSG {target} :{body}") != f"PRIVMSG {target} :{body}")
+            return True
+        return False
+
     async def on_enter_key(self):
         try:
             # Pasted text can hold several lines. Each one is sent on its own, like a typed line.
@@ -102,7 +124,7 @@ class EntryMixin:
 
             # Save each line to entry_history, except a login that holds a password
             for user_input in lines:
-                if user_input and not user_input.lower().startswith('/oper '):
+                if user_input and not self.holds_secret(user_input):
                     self.entry_history.append(user_input)
 
                     # Limit the entry_history to the last 10 messages

@@ -15,13 +15,11 @@ Links open the file.
 | Status | Where | What is wrong | Likely impact |
 | --- | --- | --- | --- |
 | accepted | [Util/rude_logger.py](../src/rudechat4/Util/rude_logger.py) | `RudeChat4.log` now logs at INFO, rolls over at 1 MB and keeps two older files (about 3 MB in total). On macOS and Linux only the owner can read it. A `log_on` or `turn_logging_on` option turns DEBUG on. Error lines can still include message text and nicknames. | Personal data stays in the file until it rolls off, and DEBUG mode logs more of it. See the "Sensitive data" section of [data-files.md](data-files.md). A Privacy review should decide whether error lines need redaction. |
-| confirmed | [`on_enter_key`](../src/rudechat4/GUI/gui_entry.py) | The input history (the last 10 lines, recalled with the Up arrow) leaves out only lines that start with `/oper `. A line such as `/msg NickServ IDENTIFY secret`, `/ns identify secret`, `/quote PASS secret` or a message to a ZNC module is kept, although `hide_secrets` in [`client_sending.py`](../src/rudechat4/Client/client_sending.py) already knows these. | Pressing Up puts the password back in the entry box, in the open. It is kept in memory only and never written to disk. |
 
 ## Logic errors
 
 | Status | Where | What is wrong | Likely impact |
 | --- | --- | --- | --- |
-| confirmed | [`remember_channel`](../src/rudechat4/Client/client_channels.py), [`m_prtcl_ChannelJoinUnable`](../src/rudechat4/Client/client_events.py) | `/join` saves the channel to `auto_join_channels` as soon as the `JOIN` is sent, before the server answers. When the server refuses (invite only, banned, wrong key, bad name), the channel is dropped from the channel list but not from the saved list, and only `/part` takes a channel out of it. | A typo or a channel you can't enter is joined again on every connect, and the refusal is shown each time. |
 
 ## Connection lifecycle
 
@@ -89,8 +87,6 @@ Found by a second read of the whole of `src/rudechat4`. Rows marked confirmed we
 | --- | --- | --- | --- |
 | confirmed | [`prtcl_PING`](../src/rudechat4/Client/client_events.py), [`client_dispatch.py`](../src/rudechat4/Client/client_dispatch.py) | The reply is `PONG {params[0]}`, with no colon. Reproduced: `PING :a b` gets `PONG a b`, which a server reads as two parameters (origin `a`, target `b`). | A server that sends a PING token with a space gets a reply it may refuse with `402 No such server`, and can time the client out. Servers use plain tokens, so this is rare. `PONG :{token}` is correct for every token. |
 | reproduced | [`handle_incoming_message`](../src/rudechat4/Client/client_dispatch.py) | With Use Colors off, the colour codes are removed from each block read from the socket, not from each line. A code cut by a read boundary (`\x03` at the end of one block, `04` at the start of the next) loses the `\x03` and leaves the digits in the text (run: `...hi \x03` then `04red` gives `hi 04red`). | A stray number in front of a word, now and then, on a busy connection. |
-| confirmed | [`cmd_mac`](../src/rudechat4/Client/client_commands.py), [`handle_pop_out_mac_command`](../src/rudechat4/Client/client_input.py), [`send_message`](../src/rudechat4/Client/client_sending.py) | Each ASCII art line goes through `format_message`, which adds `\n`, and is sent as `PRIVMSG #chan :line\n` followed by the usual `\r\n`. `send_message` doesn't refuse a CR or LF in a line. A blank line of art is a `PRIVMSG` with no text, which the server answers with 412 and `handle_incoming_message` drops. | Every macro line is followed by an empty line, which a flood limit counts. Any other caller that passed text with a line break would send a second raw command. |
-| confirmed | [`_run_command`](../src/rudechat4/Client/client_input.py), [`cmd_me`](../src/rudechat4/Client/client_commands.py), [`cmd_notice`](../src/rudechat4/Client/client_commands.py), [`cmd_broadcast`](../src/rudechat4/Client/client_commands.py) | `/msg`, `/notice`, `/me` and `/broadcast` send their text as one line. A normal line is cut to the bytes a server relays (`text_byte_limit`) and sent as several. `/msg`, `/notice` and `/broadcast` also don't call `register_user_activity`, so they don't clear away or reset auto away. | A long line is cut by the server at about 512 bytes with no warning, and the copy shown here is longer than what arrived. Using only these commands leaves you marked away. |
 
 ## GUI and formatting
 

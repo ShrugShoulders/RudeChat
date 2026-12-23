@@ -36,6 +36,8 @@ def make_client(**settings):
     client = RudeChatClient.__new__(RudeChatClient)
     client.sent = []
     client.log_on = False
+    client.use_auto_away = False
+    client.away_users_dict = {}
     client.server_name = "Example"
     client.nickname = "rude"
     client.gui = FakeGui()

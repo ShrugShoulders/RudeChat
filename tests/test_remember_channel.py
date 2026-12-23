@@ -5,6 +5,8 @@ Run from the repo root: PYTHONPATH=src python -m unittest discover tests
 import asyncio
 import unittest
 
+import irctokens
+
 from rudechat4.Util import config_store
 from settings_helper import save, temporary_settings
 from test_join_channel import make_client
@@ -16,7 +18,7 @@ class RememberChannel(unittest.TestCase):
     def setUp(self):
         temporary_settings(self)
 
-    def join(self, listed="#a", channel="#b", key=None, znc=False):
+    def join(self, listed="#a", channel="#b", key=None, znc=False, confirmed=True):
         save("Home", ENTRY.format(listed))
         client = make_client()
         client.config, client.znc_connection = "Home", znc
@@ -25,6 +27,8 @@ class RememberChannel(unittest.TestCase):
         async def run():
             await client.join_channel(channel, key)
             client.remember_channel(channel, key)
+            if confirmed:
+                client.confirm_join_key(channel)  # What our own JOIN does
         asyncio.run(run())
         return client
 
@@ -50,6 +54,17 @@ class RememberChannel(unittest.TestCase):
 
     def test_zNC_keeps_its_own_channels(self):
         self.join(znc=True)
+        self.assertEqual(self.saved(), "#a")
+
+    def test_a_join_the_server_has_not_confirmed_is_not_saved(self):
+        client = self.join(confirmed=False)
+        self.assertEqual(self.saved(), "#a")
+        self.assertEqual(client.save_on_join["#b"], ("#b", None))  # Waiting for the server
+
+    def test_a_refused_join_is_never_saved(self):
+        client = self.join(confirmed=False)
+        client.m_prtcl_ChannelJoinUnable(irctokens.tokenise(":irc 473 rude #b :Cannot join channel (+i)"))
+        client.confirm_join_key("#b")  # Even if a later join of it succeeds without /join
         self.assertEqual(self.saved(), "#a")
 
     def test_failed_join_saves_nothing(self):

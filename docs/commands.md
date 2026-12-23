@@ -37,11 +37,11 @@ Anything that doesn't start with `/` is sent as a message to the current channel
 
 | Command | Purpose |
 | --- | --- |
-| `/msg <nickname> [message]` | Send a private message |
+| `/msg <nickname> [message]` | Send a private message. A long text is sent as several lines, as typed text is |
 | `/query <nickname> [message]` | Open a DM with a user, and send the message if you give one |
 | `/cq <nickname>` | Close a DM with a user |
 | `/me <action text>` | Send an action to the current channel or private chat. In a pop-out it goes to the pop-out's channel. In a `!HELP!`, `!SEARCH!`, `!WHOIS!` or `!MENTIONS!` tab it is refused with a message, as is typed text and `/mac`. |
-| `/notice <target> [message]` | Send a notice to a user or channel |
+| `/notice <target> [message]` | Send a notice to a user or channel. A long text is sent as several lines |
 | `/ctcp <nickname> <command>` | Send a CTCP request |
 | `/dcc send <nick> <file>` | Offer a file straight to a user. They must accept it. See [dcc.md](dcc.md) |
 | `/dcc chat <nick>` | Invite a user to a DCC chat in a `=nick` tab. If they invited you first, this accepts it |
@@ -51,7 +51,7 @@ Anything that doesn't start with `/` is sent as a message to the current channel
 | `/dcc auto [nick]`, `/dcc auto <nick> off` | Accept every file `nick` offers from now until you quit. With no nick, list who is set. Not saved |
 | `/dcc cancel <number>`, `/dcc close <nick>` | Stop a transfer, or end a chat |
 | `/dcc clear`, `/dcc folder`, `/dcc window` | Remove finished transfers, show the download folder, open the transfers window |
-| `/broadcast #a,#b <message>` | Send a message to every listed channel |
+| `/broadcast #a,#b <message>` | Send a message to every listed channel. A long text is sent as several lines to each |
 | `/mentions` | List mentions of your nickname. `/mentions clear` empties the list |
 | `/ignore`, `/unignore` | Add or remove a user from the ignore list |
 
@@ -89,7 +89,7 @@ Anything that doesn't start with `/` is sent as a message to the current channel
 
 | Command | Purpose |
 | --- | --- |
-| `/mac` | Send an ASCII art macro from `Resources/Macros` |
+| `/mac` | Send an ASCII art macro from `Resources/Macros`. Blank lines of art are skipped |
 | `/cowsay` | Send text in a cow speech bubble |
 | `/fortune [list]` | Send a random entry from a fortune list, or from a random list. The name must be one of the lists in the Fortunes folder. Anything else is reported with the names that exist |
 | `/mock` | Send text in alternating case |

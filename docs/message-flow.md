@@ -56,7 +56,7 @@ When the server has acknowledged `echo-message` (see [capabilities](irc-protocol
 [`on_enter_key`](../src/rudechat4/GUI/gui_entry.py) does four things:
 
 1. Reads `text_field.text()`.
-2. If the text isn't empty, appends it to `entry_history` and keeps only the last 10 entries. The Up and Down keys (`ArrowKeyEventFilter`) walk that list.
+2. If the text isn't empty, appends it to `entry_history` and keeps only the last 10 entries. A line with a password (`/oper`, `/quote PASS`, a `/msg` or `/notice` to services or a ZNC module, `/ns`, `/cs`) is not kept (`holds_secret`). The Up and Down keys (`ArrowKeyEventFilter`) walk that list.
 3. Clears the field and scrolls the chat view to the bottom.
 4. Awaits `self.irc_client.command_parser(user_input)`.
 
