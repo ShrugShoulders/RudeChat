@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """IRC colour and format codes for the entry box: wrap or insert them, read them back, strip them, and turn
 the optional ``*bold*`` shorthand into codes. Nothing here needs Qt, so it can be tested on its own."""
+from rudechat4.Util.digits import is_digits
 import re
 
 BOLD, ITALIC, UNDERLINE, STRIKE, INVERSE = "\x02", "\x1D", "\x1F", "\x1E", "\x16"
@@ -16,7 +17,7 @@ _ANY_CODE = re.compile(r"\x03(?:\d{1,2}(?:,\d{1,2})?)?|[\x02\x1D\x1F\x1E\x16\x0F
 def color_number(value):
     """``value`` as a two-digit string, or None when it is not a colour number from 0 to 99."""
     text = str(value).strip()
-    if not text.isdigit() or not 0 <= int(text) <= 99:
+    if not is_digits(text) or not 0 <= int(text) <= 99:
         return None
     return f"{int(text):02d}"
 

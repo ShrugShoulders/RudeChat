@@ -4,6 +4,7 @@
 Message tags, ``labeled-response`` labels, ``sts`` policies, the ``chathistory`` command lines and the ``typing``
 client tag. The client mixins in this folder call these and do the sending, the drawing and the saving.
 """
+from rudechat4.Util.digits import is_digits
 import json
 import os
 import re
@@ -117,9 +118,9 @@ def parse_sts(value):
     """
     items = parse_cap_value(value)
     port = duration = None
-    if items.get("port", "").isdigit() and 1 <= int(items["port"]) <= 65535:
+    if is_digits(items.get("port", "")) and 1 <= int(items["port"]) <= 65535:
         port = int(items["port"])
-    if items.get("duration", "").isdigit():
+    if is_digits(items.get("duration", "")):
         duration = int(items["duration"])
     return {"port": port, "duration": duration, "preload": "preload" in items}
 

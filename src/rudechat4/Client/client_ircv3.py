@@ -1,5 +1,6 @@
 """IRCv3 features that sit on top of ``message-tags``: ``labeled-response``, ``sts``, ``chathistory``, replies,
 reactions and typing. The pure parts are in ``rude_ircv3.py``. Mixed into ``RudeChatClient``."""
+from rudechat4.Util.digits import is_digits
 import json
 import logging
 import os
@@ -211,7 +212,7 @@ class IrcV3Mixin:
         """How many lines to ask for: the setting (or ``wanted``), cut to the server's ``CHATHISTORY`` limit."""
         limit = int(wanted if wanted is not None else getattr(self, 'chathistory_limit', 100) or 0)
         server_max = self.isupport.get('CHATHISTORY', '')
-        if limit > 0 and server_max.isdigit() and int(server_max) > 0:
+        if limit > 0 and is_digits(server_max) and int(server_max) > 0:
             limit = min(limit, int(server_max))
         return max(limit, 0)
 
@@ -492,7 +493,7 @@ class IrcV3Mixin:
         tab = self.history_command_target()
         if tab is None:
             return
-        if len(args) > 1 and not args[1].isdigit():
+        if len(args) > 1 and not is_digits(args[1]):
             self.show_text("Usage: /scrollback [count]\n", store=False)
             return
         count = int(args[1]) if len(args) > 1 else None
@@ -517,7 +518,7 @@ class IrcV3Mixin:
             self.show_text(self.HISTORY_USAGE, store=False)
             return
         count = None
-        if len(rest) > refs_needed[kind] and rest[refs_needed[kind]].isdigit():
+        if len(rest) > refs_needed[kind] and is_digits(rest[refs_needed[kind]]):
             count = int(rest[refs_needed[kind]])
         refs = [self.history_ref(ref) for ref in rest[:refs_needed[kind]]]
         if len(refs) < refs_needed[kind] or None in refs:

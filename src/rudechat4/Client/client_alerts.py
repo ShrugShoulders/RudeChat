@@ -202,8 +202,20 @@ class AlertsMixin:
     def linux_trigger_sound(self, private=False):
         if self.custom_sounds:
             self.play_custom_sound(private)
-        else:
-            os.system("echo -e '\a'")
+            return
+        # The bundled sound, through whichever player is installed. A terminal bell is only the last resort:
+        # a program started from a menu has no terminal, and a shell's own `echo -e` differs from shell to shell.
+        problem = sound.play_sound_file(os.path.join(G_SOURCE_DIR, "Resources", "Sounds", "Notification4.wav"))
+        if problem is None:
+            return
+        if getattr(self, 'sound_problem_logged', None) != problem:
+            self.sound_problem_logged = problem
+            logging.warning(f"The built-in ping could not be played: {problem} Using the terminal bell.")
+        try:
+            with open("/dev/tty", "w") as terminal:
+                terminal.write("\a")
+        except OSError:
+            pass  # No terminal: there is nothing else to ring
 
     def win_trigger_sound(self, private=False):
         try:

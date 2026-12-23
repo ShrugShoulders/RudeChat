@@ -15,6 +15,7 @@ The offers are the text of a CTCP message after ``DCC``::
 
 ``<ip>`` is an IPv4 address written as one decimal number, or an IPv6 address as text.
 """
+from rudechat4.Util.digits import is_digits
 import configparser
 from dataclasses import dataclass, field
 import errno
@@ -88,7 +89,7 @@ def quote_filename(name):
 def int_to_ip(value):
     """The address in an offer, an IPv4 number or IPv6 text, as text. Raises DccError for anything else."""
     text = value.strip()
-    if text.isdigit():
+    if is_digits(text):
         number = int(text)
         if number > 0xFFFFFFFF:
             raise DccError(f"The address {text} is not a valid IPv4 number.")
@@ -106,7 +107,7 @@ def ip_to_int(host):
 
 
 def _number(text, what, maximum):
-    if not text.isdigit():
+    if not is_digits(text):
         raise DccError(f"The {what} {text!r} is not a number.")
     number = int(text)
     if number > maximum:

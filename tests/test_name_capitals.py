@@ -42,6 +42,16 @@ class MatchingFileCapitals(unittest.TestCase):
         with open(os.path.join(self.folder, "Libera_ignore_list.txt"), encoding="utf-8") as handle:
             self.assertEqual(handle.read(), "libera_ignore_list.txt")
 
+    def test_the_chat_history_times_follow_a_change_of_capitals(self):
+        self.write("libera_chathistory.json", '{"#a": 5}')
+        self.match("Libera")
+        self.assertEqual(sorted(os.listdir(self.folder)), ["Libera_chathistory.json"])
+
+    def test_the_chat_history_times_follow_a_rename(self):
+        self.write("old_chathistory.json", '{"#a": 5}')
+        self.assertEqual(RudeChatClient.move_server_files("old", "new"), [])
+        self.assertEqual(sorted(os.listdir(self.folder)), ["new_chathistory.json"])
+
 
 if __name__ == "__main__":
     unittest.main()

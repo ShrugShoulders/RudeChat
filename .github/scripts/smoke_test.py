@@ -8,6 +8,9 @@ shows up only as an app that closes at once. The first-run window keeps a health
 so a process that is still running after the wait counts as a pass. The app runs with Qt's
 offscreen platform, so it needs no display. That checks imports, bundled data and the Python
 side of start-up. It does not load the native window plugin.
+
+Set SMOKE_QT_PLATFORM=xcb, and run under a virtual display (xvfb-run), to load the real X11 plugin
+and the system libraries it needs.
 """
 import os
 import subprocess
@@ -27,7 +30,7 @@ def main():
         print(f"FAIL: {binary} does not exist")
         return 1
 
-    env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
+    env = dict(os.environ, QT_QPA_PLATFORM=os.environ.get("SMOKE_QT_PLATFORM", "offscreen"))
     with tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as output:
         process = subprocess.Popen([binary], stdout=output, stderr=subprocess.STDOUT, env=env)
         deadline = time.time() + wait

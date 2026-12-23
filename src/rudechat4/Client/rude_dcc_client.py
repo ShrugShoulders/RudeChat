@@ -10,6 +10,7 @@ or a channel. The tab is not saved in the DM list, since a chat can't be reopene
 from datetime import datetime
 import logging
 
+from rudechat4.Util.digits import is_digits
 from rudechat4.Client import rude_ircutil
 from rudechat4.Client.rude_dcc import DccManager, LIVE_STATES
 from rudechat4.Util import dcc
@@ -180,7 +181,7 @@ class DccClientMixin:
     def dcc_pick(self, args, what):
         """The offer a command means: the number given, or the only one waiting. Raises DccError otherwise."""
         if len(args) > 2:
-            if not args[2].isdigit():
+            if not is_digits(args[2]):
                 raise DccError(f"{args[2]!r} is not a transfer number.")
             return int(args[2])
         waiting = self.dcc.waiting_offers()
@@ -262,7 +263,7 @@ class DccClientMixin:
                     if len(args) < 3:
                         self.show_text("Usage: /dcc cancel <number>, or /dcc close <nick> for a chat\n")
                         return
-                    if args[2].isdigit():
+                    if is_digits(args[2]):
                         self.dcc.cancel(int(args[2]))
                     else:
                         chat = self.dcc.chat_with(args[2], LIVE_STATES)

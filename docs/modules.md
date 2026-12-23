@@ -87,6 +87,7 @@ Dialogs and secondary windows.
 | Module | Purpose | Docstrings |
 | --- | --- | --- |
 | `rude_logger.py` | `configure_logging()` sets up console logging at DEBUG and rotating file logging at INFO, once. `enable_debug_logging()` lowers the file to DEBUG. Log file is `RudeChat4.log` in the config folder. | 0 / 1 |
+| `digits.py` | `is_digits`: true only for the ASCII digits 0 to 9. Use it, not `str.isdigit`, before `int()` on text from a server or a user, since `isdigit` also accepts `²` and other digits that `int()` refuses. | - |
 | `nick_cleaner.py` | `is_valid_nickname` and `clean_nicknames` filter out nicknames IRC wouldn't accept. | 0 / 2 |
 | `config_store.py` | The one place `settings.json` is read and written, and where the files of earlier versions are converted. | - |
 | `config_values.py` | `checked_color`, `checked_font_size` and `checked_font_style` check colours, font sizes and font styles from the app settings and fall back to the default with a logged warning. | 2 / 2 |

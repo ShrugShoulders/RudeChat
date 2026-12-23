@@ -122,6 +122,24 @@ class Choice(unittest.TestCase):
             client.linux_trigger_sound()
         self.assertEqual([call.args for call in path.call_args_list], [(True,), (False,)])
 
+    def test_the_built_in_ping_on_linux_plays_the_bundled_file_with_no_shell(self):
+        client = self.client(self.chosen)
+        client.custom_sounds = False
+        with mock.patch.object(sound, "play_sound_file", return_value=None) as play, \
+                mock.patch("os.system") as shell:
+            client.linux_trigger_sound()
+        self.assertTrue(play.call_args.args[0].endswith("Notification4.wav"))
+        shell.assert_not_called()
+
+    def test_with_no_player_the_ping_falls_back_to_the_bell_and_does_not_raise(self):
+        client = self.client(self.chosen)
+        client.custom_sounds = False
+        with mock.patch.object(sound, "play_sound_file", return_value="No sound player was found."), \
+                mock.patch("builtins.open", side_effect=OSError), self.assertLogs(level="WARNING") as logged:
+            client.linux_trigger_sound()
+            client.linux_trigger_sound()
+        self.assertEqual(len(logged.output), 1)  # Said once, not for every ping
+
     def test_the_setting_is_read_and_defaults_to_blank(self):
         temporary_settings(self)
         base = "[IRC]\nserver_name = A\nserver = s\nport = 6697\nnickname = n\nssl_enabled = True\n"

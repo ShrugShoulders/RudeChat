@@ -4,6 +4,7 @@ from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import QDialog, QFontDialog, QLineEdit, QPushButton
 
+from rudechat4.Util.digits import is_digits
 from rudechat4.Util.config_values import FONT_SIZE_RANGE
 from rudechat4.Util.fonts import apply_style, css_family, plain_family, style_of, usable_family
 
@@ -46,7 +47,7 @@ class RudeFontPicker(QPushButton):
         """The size field's value, or 12 while it holds something that isn't a size."""
         low, high = FONT_SIZE_RANGE
         text = str(self.current_size() or "").strip()
-        return int(text) if text.isdigit() and low <= int(text) <= high else 12
+        return int(text) if is_digits(text) and low <= int(text) <= high else 12
 
     def dialog(self):
         """The dialog, on the current font. It is Qt's own, so it looks and behaves the same on every system."""

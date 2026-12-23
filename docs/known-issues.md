@@ -30,7 +30,6 @@ Links open the file.
 
 | Status | Where | What is wrong | Likely impact |
 | --- | --- | --- | --- |
-| confirmed | [`server_files`](../src/rudechat4/Client/client_lists.py), [`history_floor_path`](../src/rudechat4/Client/client_ircv3.py) | `server_files` names the files kept for a server and so the ones renamed with it, but not `<name>_chathistory.json`, the saved time of the newest line in each chat. After a server is renamed the file stays under the old name, and a change of capitals in the name is not followed either. | The first chat history catch-up after a rename has no starting point and may show lines the saved history already holds. The old file stays in the config folder. |
 
 ## Chat, ignore and pop-out behaviour
 
@@ -66,8 +65,6 @@ Sound playback runs in a `threading.Thread` and calls `subprocess.run`, plus `os
 | Status | Where | What is wrong | Likely impact |
 | --- | --- | --- | --- |
 | accepted | [`write_nickname_colors`](../src/rudechat4/Util/config_store.py) | Every nickname ever seen is kept, twice (colours and backup), in the same file as the settings and passwords, and each change rewrites it on the window thread. Measured with 20,000 nicknames: 1.1 MB and 16 ms per save. | The file grows without limit. The pause is not noticeable at these sizes. Kept this way (decided 16 December 2026): a separate colours file would end the one-file setup, and a cap would forget colours set by hand. |
-| reproduced | [`parse_offer`](../src/rudechat4/Util/dcc.py) | `int_to_ip` and `_number` test the text with `str.isdigit`, which accepts digits such as `²`, and then `int()` raises a plain `ValueError`, not a `DccError` (run: `DCC SEND f ² 1234`). `offer_received` catches only `DccError`. | The offer is dropped with a line in the log and nothing in the chat, where every other bad offer says why. It also counts toward the offer rate limit. |
-| suspected | [`linux_trigger_sound`](../src/rudechat4/Client/client_alerts.py) | The built-in ping on Linux is `os.system("echo -e '\a'")`. The bell goes to the standard output of the program, which has no terminal when it is started from a menu or launcher, and where `/bin/sh` is dash its `echo` prints `-e` instead of taking it as an option. | The ping may be silent unless RudeChat was started from a terminal. A sound file, set with Custom Sounds, is not affected. |
 
 ## Crashes and lost data
 
@@ -95,8 +92,6 @@ Found by a second read of the whole of `src/rudechat4`. Rows marked confirmed we
 
 | Status | Where | What is wrong | Likely impact |
 | --- | --- | --- | --- |
-| suspected | [`build-installers.yml`](../.github/workflows/build-installers.yml), job `build-fedora-rpm` | The Fedora job smoke-tests the bundle with Qt's offscreen platform (`smoke_test.py`), which never loads the X11 or Wayland plugin. A system library the window needs and the `.rpm` doesn't require shows up only on a real desktop. | A missing `Requires:` line passes CI and fails for a user. |
-| suspected | [`build-installers.yml`](../.github/workflows/build-installers.yml), job `build-debian-ubuntu` | The one Linux bundle is built on Debian 12 and shared by the `.deb` and `.rpm`. Nothing prints or checks the newest `GLIBC_` symbol the bundle needs, so the oldest distribution it runs on is not recorded. Built on glibc 2.36, it will not run on a distribution with an older glibc (Ubuntu 20.04, Debian 11, RHEL 8). | A user on an older release gets "version GLIBC_x not found". A CI step that lists the highest `GLIBC_` version used would make the minimum known and keep it from rising unnoticed. |
 
 ## Swallowed errors
 

@@ -1,4 +1,5 @@
 """Handlers for what users and the server do: JOIN, PART, MODE, PRIVMSG and the rest. Mixed into ``RudeChatClient``."""
+from rudechat4.Util.digits import is_digits
 import logging
 import os
 import re
@@ -218,7 +219,7 @@ class EventsMixin:
     def monitor_limit(self):
         """How many nicknames the server lets us watch, or 0 when it states no limit."""
         value = self.isupport.get("MONITOR", "")
-        return int(value) if value.isdigit() else 0
+        return int(value) if is_digits(value) else 0
 
     async def monitor_add(self, nicks):
         """Ask the server to watch ``nicks``, up to its limit. Says so when some don't fit."""
@@ -1061,7 +1062,7 @@ class EventsMixin:
             limits = []
             for group in chan_limit.split(","):
                 prefixes, _, count = group.partition(":")
-                if count.isdigit():
+                if is_digits(count):
                     limits.append((prefixes, int(count)))
             if limits:
                 # Prefer the group that covers '#', otherwise the first group.

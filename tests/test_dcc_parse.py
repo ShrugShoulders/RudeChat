@@ -67,6 +67,12 @@ class Offers(unittest.TestCase):
     def test_a_send_with_a_quoted_name(self):
         self.assertEqual(parse_offer('SEND "my photo.jpg" 3405803777 50000 9').filename, "my photo.jpg")
 
+    def test_digits_that_are_not_ascii_are_a_dcc_error_not_a_crash(self):
+        for text in ("SEND f 2130706433 \u00b2", "SEND f \u00b2 1234", "CHAT chat \u00b2 5", "SEND f 2130706433 \u0663\u0664 9",
+                     "SEND f 2130706433 5000 \u00b2"):
+            with self.assertRaises(DccError, msg=text):
+                parse_offer(text)
+
     def test_a_send_without_a_size(self):
         self.assertEqual(parse_offer("SEND a.txt 3405803777 50000").size, 0)
 

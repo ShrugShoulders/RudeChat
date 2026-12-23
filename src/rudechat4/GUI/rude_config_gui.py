@@ -2,6 +2,7 @@
 import configparser
 import logging
 
+from rudechat4.Util.digits import is_digits
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor, QIntValidator, QKeySequence
 from PyQt6.QtWidgets import (
@@ -474,7 +475,7 @@ class RudeConfigGui(QScrollArea):
                     case 'int':
                         value = entry.text().strip()
                         low, high = FONT_SIZE_RANGE
-                        if not (value.isdigit() and low <= int(value) <= high):
+                        if not (is_digits(value) and low <= int(value) <= high):
                             QMessageBox.warning(self, "Invalid Value",
                                                 f"'{label_text}' must be a whole number from {low} to {high}.\n\nNothing was saved.")
                             return False

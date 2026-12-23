@@ -133,6 +133,11 @@ jobs:
       - name: Smoke test the bundled app
         run: python .github/scripts/smoke_test.py dist/rudechat/rudechat 15
 
+      # The oldest glibc this bundle runs on. The .deb and the .rpm both ship it, and Debian 12 has glibc 2.36, so
+      # nothing newer can be needed. A distribution with an older glibc answers "version GLIBC_x not found".
+      - name: Record the minimum glibc
+        run: python .github/scripts/glibc_floor.py dist/rudechat 2.36
+
       # The Fedora job packages this same bundle. A tarball keeps the file modes, which an artifact zip would lose.
       - name: Keep the bundle for the .rpm
         run: tar -czf rudechat-bundle.tar.gz -C dist rudechat
@@ -191,7 +196,9 @@ jobs:
     steps:
       - name: Install Fedora packaging tools and the libraries the app uses
         run: |
-          dnf install -y python3 rpm-build binutils tar gzip file findutils mesa-libEGL mesa-libGL libxkbcommon-x11 xcb-util-cursor dbus-libs alsa-lib git freetype fontconfig glib2
+          # Only the libraries the .rpm declares in Requires: below. Anything else the bundle needs shows up in the
+          # library check, not here by luck.
+          dnf install -y python3 rpm-build binutils tar gzip file findutils git glibc-common mesa-libEGL mesa-libGL libxkbcommon-x11 xcb-util-cursor dbus-libs freetype fontconfig glib2
 
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -212,6 +219,18 @@ jobs:
 
       - name: Smoke test the bundled app on Fedora
         run: python3 .github/scripts/smoke_test.py dist/rudechat/rudechat 15
+
+      # The offscreen test never loads the X11 plugin. This lists every library the bundle links to and this
+      # machine, which has only the declared Requires: installed, does not have.
+      - name: Check the libraries the .rpm must require
+        run: python3 .github/scripts/check_libs.py dist/rudechat
+
+      # The same app with the real X11 plugin, on a virtual display. The display server is installed after the
+      # library check, so its own libraries can't hide a missing Requires:.
+      - name: Smoke test with the X11 plugin
+        run: |
+          dnf install -y xorg-x11-server-Xvfb xauth
+          SMOKE_QT_PLATFORM=xcb xvfb-run -a python3 .github/scripts/smoke_test.py dist/rudechat/rudechat 15
 
       - name: Package .rpm
         run: |

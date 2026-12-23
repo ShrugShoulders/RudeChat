@@ -8,6 +8,7 @@ the tunnel is up, so certificates and SASL work the same as without a proxy.
 ``connect_through_proxy`` blocks. Call it from a worker thread in async code.
 """
 
+from rudechat4.Util.digits import is_digits
 import base64
 import ipaddress
 import socket
@@ -169,7 +170,7 @@ def _http_connect(sock, host, port, username, password, label):
 
     status_line = response.split(b'\r\n', 1)[0].decode('latin-1')
     parts = status_line.split(None, 2)
-    if len(parts) < 2 or not parts[0].startswith('HTTP/') or not parts[1].isdigit():
+    if len(parts) < 2 or not parts[0].startswith('HTTP/') or not is_digits(parts[1]):
         raise ProxyError(f"The {label} did not answer as an HTTP proxy.")
     code = int(parts[1])
     if code == 407:
