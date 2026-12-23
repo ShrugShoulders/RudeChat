@@ -1,14 +1,20 @@
 """Opening, closing and reopening the connection. Mixed into ``RudeChatClient``."""
 import asyncio
 import logging
+import re
 import ssl
 
 from rudechat4.Client.client_znc import ZncLoginRefused
 from rudechat4.Client import rude_ircutil
 from rudechat4.Client.client_ircv3 import StsUpgrade
-from rudechat4.Util import config_store
+from rudechat4.Util import cert_pin, config_store
 from rudechat4.Util.background import spawn
 from rudechat4.Util.proxy import PROXY_NONE, connect_through_proxy
+
+
+class CertificateRejected(ConnectionError):
+    """The server's certificate is not the one trusted for it, or you declined to trust it. Not retried: a
+    reconnect would meet the same certificate, and it needs a decision from the user."""
 
 
 class ConnectionMixin:
@@ -66,7 +72,10 @@ class ConnectionMixin:
 
         try:
             if self.ssl_enabled:
-                if not self.ignore_cert:
+                trusted = (getattr(self, 'cert_fingerprint', '') or '').strip()
+                if trusted:
+                    await self.open_trusted(trusted, TIMEOUT)
+                elif not self.ignore_cert:
                     # python.org / PyInstaller builds on macOS often ship no CA
                     # bundle, so load certifi's explicitly when available.
                     try:
@@ -78,7 +87,10 @@ class ConnectionMixin:
                     context.check_hostname = True
                     context.verify_mode = ssl.CERT_REQUIRED
                     self.load_sasl_client_cert(context)
-                    self.reader, self.writer = await self.open_stream(context, TIMEOUT)
+                    try:
+                        self.reader, self.writer = await self.open_stream(context, TIMEOUT)
+                    except ssl.SSLCertVerificationError as e:
+                        await self.trust_or_refuse(e, TIMEOUT)  # Opens the connection, or raises
                 elif self.ignore_cert:
                     context = ssl.create_default_context()
                     context.check_hostname = False
@@ -93,6 +105,10 @@ class ConnectionMixin:
             if password:
                 await self.send_message(f'PASS {password}')
 
+        except (CertificateRejected, ZncLoginRefused) as e:
+            self.show_text(f"{e}\n")
+            await self.close_connection()
+            raise
         except (asyncio.TimeoutError, OSError) as e:
             if isinstance(e, asyncio.TimeoutError):
                 reason = "Connection timeout. Please try again later."
@@ -103,19 +119,98 @@ class ConnectionMixin:
             await self.close_connection()
             raise ConnectionError(f"Could not connect to {self.server}:{self.port}: {reason}") from e
 
+    async def open_trusted(self, trusted, timeout):
+        """Connect to a server whose certificate is pinned: the chain isn't checked (a self-signed one has none to
+        check), the certificate it shows must have exactly the trusted fingerprint."""
+        wanted = cert_pin.normalise(trusted)
+        if wanted is None:
+            raise CertificateRejected(
+                f"The Trusted Certificate in this server's settings isn't a SHA-256 fingerprint (64 hex digits): {trusted!r}. "
+                "Fix it or clear it, then type /connect.")
+        context = ssl.create_default_context()
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+        self.load_sasl_client_cert(context)
+        self.reader, self.writer = await self.open_stream(context, timeout)
+        shown = cert_pin.of_connection(self.writer)
+        if shown != wanted:
+            await self.close_connection()
+            raise CertificateRejected(
+                f"The certificate from {self.server}:{self.port} is not the one you trusted, so RudeChat did not connect.\n"
+                f"Trusted: {cert_pin.pretty(wanted)}\n"
+                f"Shown:   {cert_pin.pretty(shown) if shown else 'none'}\n"
+                "If the server's certificate was renewed, clear Trusted Certificate in this server's settings and connect "
+                "again to review the new one. If you did not expect a change, do not connect: someone may be in between.")
+
+    async def trust_or_refuse(self, error, timeout):
+        """The server's certificate failed the usual checks (a self-signed one, a name that doesn't match, an expired
+        one). Show its fingerprint and ask whether to trust that certificate. Trusting saves the fingerprint in the
+        server's settings and connects with it. Not trusting raises ``CertificateRejected``."""
+        reason = getattr(error, 'verify_message', None) or str(error)
+        probe = ssl.create_default_context()
+        probe.check_hostname = False
+        probe.verify_mode = ssl.CERT_NONE
+        try:
+            reader, writer = await self.open_stream(probe, timeout)
+        except (asyncio.TimeoutError, OSError) as e:
+            raise CertificateRejected(f"The certificate of {self.server} could not be checked ({reason}), and "
+                                      f"it could not be fetched to show you ({e}).") from error
+        shown = cert_pin.of_connection(writer)
+        writer.close()
+        try:
+            await asyncio.wait_for(writer.wait_closed(), timeout=5)
+        except Exception as e:
+            logging.debug(f"Closing the certificate probe: {e}")
+        if shown is None:
+            raise CertificateRejected(f"The certificate of {self.server} could not be checked ({reason}).") from error
+        trust = await self.gui.ask_trust_certificate(self.server_name, self.server, self.port, reason, cert_pin.pretty(shown))
+        if not trust:
+            raise CertificateRejected(
+                f"You did not trust the certificate of {self.server}:{self.port} ({reason}), so RudeChat did not connect. "
+                "Nothing was saved.\n"
+                f"Its fingerprint was {cert_pin.pretty(shown)}. Type /connect {self.server_name} to be asked again.")
+        self.save_trusted_certificate(shown)
+        self.show_text(f"Trusting the certificate of {self.server} with fingerprint {cert_pin.pretty(shown)}. It is saved in "
+                       "this server's settings. Clear Trusted Certificate there to stop trusting it.\n")
+        await self.open_trusted(shown, timeout)
+
+    def save_trusted_certificate(self, fingerprint):
+        """Write the fingerprint to this server's settings, and use it from now on. A failed save is reported and
+        the connection still goes ahead with the fingerprint for this session."""
+        self.cert_fingerprint = cert_pin.pretty(fingerprint)
+        try:
+            settings = config_store.read_file(self.config)
+            if not settings.has_section('IRC'):
+                raise ValueError("this server has no saved settings")
+            settings.set('IRC', 'cert_fingerprint', self.cert_fingerprint)
+            config_store.write_file(self.config, settings)
+        except Exception as e:
+            logging.error(f"Could not save the trusted certificate for {self.server_name}: {e}")
+            self.show_text(f"Could not save the trusted certificate ({e}). It is trusted for this session only.\n")
+
     def znc_login(self):
-        """The ``PASS`` value for ZNC. With ``znc_network`` set it is ``user/network:password``, so several entries
-        can use one ZNC account, one per network. Without it the password is sent as written. A password that already
-        starts with ``user:`` or ``user/network:`` for this user is not prefixed twice."""
+        """The ``PASS`` value for ZNC: ``user[@client id][/network]:password``.
+
+        With ``znc_network`` set several entries can use one ZNC account, one per network. With ``znc_client_id``
+        set ZNC can tell this client from your others, and keep a separate backlog for it. With neither, the
+        password is sent as written. A password that already starts with the user, as ``user:`` or
+        ``user/network:``, is not prefixed twice. A Client ID ZNC would not accept (it takes letters, digits,
+        ``-`` and ``_``) raises ``ZncLoginRefused`` rather than being sent as part of the user name.
+        """
         password = getattr(self, 'znc_password', None)
         network = (getattr(self, 'znc_network', None) or '').strip()
+        client_id = (getattr(self, 'znc_client_id', None) or '').strip()
         user = (getattr(self, 'znc_user', None) or '').split('/', 1)[0].strip()
-        if not (password and network and user):
+        if client_id and not re.fullmatch(r"[-\w]+", client_id):
+            raise ZncLoginRefused(f"ZNC Client ID {client_id!r} can only hold letters, digits, - and _. "
+                                  "Change it in this server's settings, then type /connect.")
+        if not (password and user and (network or client_id)):
             return password
         head, colon, rest = password.partition(':')
-        if colon and head.split('/', 1)[0] == user:
+        if colon and head.split('/', 1)[0].split('@', 1)[0] == user:
             password = rest
-        return f"{user}/{network}:{password}"
+        name = f"{user}@{client_id}" if client_id else user
+        return f"{name}/{network}:{password}" if network else f"{name}:{password}"
 
     async def send_initial_commands(self):
         self.show_text(f'Sent client registration commands.\n')
@@ -333,7 +428,7 @@ class ConnectionMixin:
                     self.add_server_message(f"****Connected: {self.loop_running}\n")
                     return True
 
-                except ZncLoginRefused as e:
+                except (ZncLoginRefused, CertificateRejected) as e:
                     self.add_server_message(f"{e}\n")
                     self.is_connected = False
                     await self.shutdown_connection()

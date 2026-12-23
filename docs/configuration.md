@@ -45,7 +45,8 @@ At the first start, `gui_config.ini`, every `.rudeserver` file and the two nickn
 | `server` | string | required | Host name passed to `asyncio.open_connection`. | `read_config`, used by `join_channel`, `adopt_channel_spelling`, `history_for`, `open_search_channel` | No |
 | `port` | int | required | TCP port. | `read_config`, used by `open_stream`, `connect_to_server`, `handle` | No |
 | `ssl_enabled` | bool | required | Wraps the connection in TLS. | `read_config`, used by `sasl_start_next`, `connect_to_server` | No |
-| `ignore_cert` | bool | `False` | Skips certificate and host name checks on a TLS connection. | `read_config`, used by `connect_to_server` | No |
+| `ignore_cert` | bool | `False` | Skips certificate and host name checks on a TLS connection. Anyone in between can then answer, so trusting one certificate with `cert_fingerprint` is the safer choice for a self-signed server. A `cert_fingerprint` wins over this. | `read_config`, used by `connect_to_server` | No |
+| `cert_fingerprint` | text | empty | The SHA-256 fingerprint of the one certificate you trust for this server (`AA:BB:...`; any case, with or without colons, and the `SHA256 Fingerprint=` line from `openssl x509 -fingerprint -sha256` is read). With it set, the certificate chain and host name are not checked, and RudeChat connects only when the server shows exactly this certificate. A different one stops the connection and shows both fingerprints, and it is not retried. When it is empty and a certificate fails the normal checks (self-signed, wrong name, expired), RudeChat shows the fingerprint and asks whether to trust it. Trust saves the fingerprint here. Clear it to stop trusting, or after the server renews its certificate. The settings field is greyed out while `ssl_enabled` is off. | `read_config`, used by `open_trusted`, `trust_or_refuse` | No |
 | `nickname` | string | required | Nickname for `NICK` and `USER`. If the server answers 433 while connecting, the client tries `fallback_nicknames`, then adds a random number from 1 to 99. | `read_config`, used by `is_own_nick`, `cmd_broadcast`, `cmd_cowsay`, `cmd_fortune` | No |
 | `fallback_nicknames` | list | empty | Nicknames to try in order, separated by commas or spaces, when `nickname` is refused while connecting. After the last one, a number is added to `nickname`. A name with characters no server allows is skipped. Each connect starts from `nickname` again. Not used with ZNC, which holds the nickname. | `handle_nickname_conflict` | No |
 | `auto_connect_to_networks` | bool | `True` | When `False`, the server is added to the server list but the client doesn't connect on startup. | `read_config` | No |
@@ -77,6 +78,7 @@ At the first start, `gui_config.ini`, every `.rudeserver` file and the two nickn
 | `znc_connection` | bool | `False` | Treat the server as a ZNC bouncer. | `read_config`, used by `connect_to_server`, `send_initial_commands`, `reconnect`, `monitor_supported` | No |
 | `znc_user` | string | `None` | Sent as the `NICK` and `USER` name when `znc_connection` is true. | `read_config`, used by `send_initial_commands` | No |
 | `znc_network` | string | empty | The ZNC network this entry connects to. Sent as part of `PASS`, as `user/network:password`. | `Client/client_connection.py`, `znc_login` | No |
+| `znc_client_id` | string | empty | A name for this copy of RudeChat, so ZNC can tell your clients apart and keep a separate backlog for each (ZNC's `clientbuffer` module uses it). Sent as `user@id/network:password`, or `user@id:password` with no network. ZNC takes letters, digits, `-` and `_`. Anything else stops the connection with a message and isn't retried. | `Client/client_connection.py`, `znc_login` | No |
 | `server_password` | string | empty | Sent as `PASS <value>` right after the socket opens, for a server or bouncer that wants a connection password. Ignored when `znc_connection` is true, which sends `znc_password` instead. Blank means no `PASS` line. A missing key is blank. | `Client/client_connection.py`, `connect_to_server` | No |
 | `proxy_type` | string | `none` | `none`, `socks5` or `http` (HTTP CONNECT). Anything else stops the file from loading. See [Proxy setup](#proxy-setup). | `Client/client_connection.py`, `open_stream` | No |
 | `proxy_host` | string | empty | Proxy address. Required when `proxy_type` is not `none`. | `Client/client_connection.py`, `open_stream` | No |
@@ -347,7 +349,7 @@ In **Config > Edit Servers**, enter your ZNC's address and port, tick **Use ZNC 
 
 ### Several networks on one ZNC account
 
-The quickest way: connect one entry, then type `/znc import`. RudeChat asks ZNC for its networks, adds a server entry for each one that has none, copied from the entry you are on, and connects those set to auto-connect. If the current entry has no **ZNC Network**, it is filled in with the one ZNC picked for it.
+The quickest way: connect one entry, then type `/znc import`. RudeChat asks ZNC for its networks, adds a server entry for each one that has none, copied from the entry you are on, and connects those set to auto-connect. If the current entry has no **ZNC Network**, it is filled in with the one ZNC picked for it. `/znc import connect` also connects every entry on the account, and `/znc connectall` does just that at any time: it loads and connects each saved server with the same address, port and ZNC username that isn't connected yet, one after the other, whether or not it is set to auto-connect.
 
 To add them by hand instead: the networks must already exist in ZNC. `/msg *status ListNetworks` shows their names in the `Network` column. Then, in **Config > Edit Servers**, add one server per network:
 
@@ -367,8 +369,18 @@ Copy each network name exactly as `ListNetworks` spells it. The names above are 
 | --- | --- |
 | `/znc <command>` | Sends a command to `*status`, for example `/znc ListNetworks`, `/znc Connect` or `/znc JumpNetwork oftc` |
 | `/znc *module <command>` | Sends a command to a module |
-| `/znc import` | Adds a server entry for each network on your account |
+| `/znc import` | Adds a server entry for each network on your account. `/znc import connect` connects them as well |
+| `/znc connectall` | Connects every saved server on this ZNC account that isn't connected |
+| `/znc on` | On a server that is a ZNC but isn't set up as one: ticks ZNC Connection (and unticks SASL and NickServ, which the ZNC login replaces) and says what is left to fill in. Then `/reconnect` |
 | `/detach #channel`, `/attach #channel` | Stops and resumes a channel without leaving it |
+
+### What the tree shows
+
+With the server tree on, RudeChat asks `*status` every minute for `ListNetworks` and `ListChans`, and the answer is not shown in the `*status` tab. A server whose network ZNC has not connected to IRC is labelled **(ZNC: not on IRC)**. Channels ZNC has detached, from this client or another, are listed dimmed as **#chan (detached)**. Click one, or right-click it and choose Attach, to attach it. The same list lets a mention in a detached channel attach it again.
+
+When a server that isn't set up as ZNC lists one of the capabilities only a ZNC has (`znc.in/...`), RudeChat says once per connection that it looks like a ZNC and that `/znc on` switches ZNC Connection on.
+
+The ZNC `znc.in/playback` capability comes from the third-party playback module, not ZNC itself. When it is loaded, RudeChat asks for only the lines newer than the last one it holds, and nothing overlaps. Without it ZNC replays its buffer itself. A Client ID is what lets ZNC keep one backlog per client when you use `clientbuffer`.
 
 ### When something is wrong
 
@@ -379,7 +391,7 @@ Copy each network name exactly as `ListNetworks` spells it. The names above are 
 
 1. Set `znc_connection = True`, `znc_user`, `znc_password` and, when the ZNC account has more than one network, `znc_network`.
 2. `use_auto_join` and `auto_join_channels` are ignored. ZNC keeps your channels, and the client sends no `JOIN` lines of its own.
-3. On connect the client sends `PASS` first, then `NICK` and `USER` with `znc_user`. With `znc_network` set, `PASS` is `<znc_user>/<znc_network>:<znc_password>`, which is how ZNC picks the network. Without it, `znc_password` is sent exactly as written.
+3. On connect the client sends `PASS` first, then `NICK` and `USER` with `znc_user`. With `znc_network` set, `PASS` is `<znc_user>/<znc_network>:<znc_password>`, which is how ZNC picks the network. With `znc_client_id` set it is `<znc_user>@<id>/<network>:<password>`. Without it, `znc_password` is sent exactly as written.
 4. The client queues topics, name lists and replayed messages until the stream goes quiet for 0.3 seconds, or 60 seconds pass, then processes them in one batch and prints "Syncing with ZNC" and "Processing Tokens".
 5. Reconnect waits 5 seconds for ZNC and 15 seconds for other servers before the first try, doubles the wait after each failure, and gives up after 5 tries (`reconnect`).
 6. NickServ identification at numeric 376 is skipped when `znc_connection` is true. Let ZNC's own modules identify you.
@@ -433,7 +445,7 @@ The window stays open after a save. 100 ms later the saved settings are applied.
 1. Each client is reloaded with `reload_config` from the settings it was loaded from. Keys that reload: `auto_join_channels` (and new channels are joined), `mention_note_color`, `activity_note_color`, `use_time_stamp`, `show_hostmask`, `show_join_part_quit_nick`, `use_beep_noise`, `notify_private_messages`, `auto_whois`, `custom_sounds`, `custom_sound_file`, `private_sound_file`, `use_logging`, `use_irc_colors`, `replace_pronouns`, `display_user_modes`, `send_ctcp_response`, `green_text`, `use_auto_away`, `auto_join_invite`, `use_emojis`, `log_on` and `auto_away_minutes`.
 2. `new_server_config_connect` looks for servers that no client was loaded from and starts a new client for each. That's how a new server connects without a restart. A new client still respects `auto_connect_to_networks`. A server is never loaded twice, and one whose `server_name` is already taken (ignoring case) is skipped with a message in the chat view, so give each server its own `server_name`. A server that failed to load or was skipped isn't retried until its settings change; `/connect <name>` tries it again at once.
 
-**Applies at the next connect, no restart:** `server`, `port`, `ssl_enabled`, `ignore_cert`, `nickname`, `server_password`, `use_nickserv_auth`, `nickserv_password`, `sasl_*`, `znc_*`, `proxy_*`, `use_auto_join` and `auto_rejoin`. The client reads them from the settings again at the start of every connect and every automatic reconnect. A live connection keeps what it has, so after a save the chat says which of them changed and how to apply them now: `/reconnect <server>` disconnects and connects again (`/disconnect <server>` then `/connect <server>` does the same). The chat also lists the names that changed, never the values. If the settings can't be read or have a bad value, the connect goes ahead with the settings already loaded and says so.
+**Applies at the next connect, no restart:** `server`, `port`, `ssl_enabled`, `ignore_cert`, `cert_fingerprint`, `nickname`, `server_password`, `use_nickserv_auth`, `nickserv_password`, `sasl_*`, `znc_*`, `proxy_*`, `use_auto_join` and `auto_rejoin`. The client reads them from the settings again at the start of every connect and every automatic reconnect. A live connection keeps what it has, so after a save the chat says which of them changed and how to apply them now: `/reconnect <server>` disconnects and connects again (`/disconnect <server>` then `/connect <server>` does the same). The chat also lists the names that changed, never the values. If the settings can't be read or have a bad value, the connect goes ahead with the settings already loaded and says so.
 
 **Needs a restart of RudeChat:** only `server_name` (it names the client and its files) and `auto_connect_to_networks` (it is only used at start-up).
 

@@ -142,7 +142,7 @@ class IrcV3Mixin:
             return
         if policy['duration'] is None:
             return
-        if self.ignore_cert:
+        if self.ignore_cert and not (getattr(self, 'cert_fingerprint', '') or '').strip():
             logging.info(f"{self.server_name}: sts policy not saved, the certificate is not being checked.")
             return
         store = self.sts_store()

@@ -905,7 +905,8 @@ class EventsMixin:
             target = rude_ircutil.strip_statusmsg(tokens.params[0], self.statusmsg, self.chantypes)
             message = tokens.params[1]
             if sender.lower() == '*status' and getattr(self, 'znc_connection', False):
-                self.znc_status_line(message)
+                if self.znc_status_line(message):
+                    return  # The answer to the state poll, which nobody asked to see
             self.note_msgid(sender if self.is_direct_message(target) else target, tokens)
 
             user_mode = self.get_user_mode(sender, target)

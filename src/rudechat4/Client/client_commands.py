@@ -214,7 +214,9 @@ class CommandsMixin:
                 "/detach - Detaches you from the given channel Example: /detach #channel",
                 "/attach - Brings a detached channel back Example: /attach #channel",
                 "/znc <command> - Sends a command to ZNC's *status, for example /znc ListNetworks or /znc Connect",
-                "/znc import - Adds a server for each network on your ZNC account",
+                "/znc import [connect] - Adds a server for each network on your ZNC account, and connects them with connect",
+                "/znc connectall - Connects every server on this ZNC account",
+                "/znc on - Turns ZNC Connection on for a server that is a ZNC",
                 "_________",
             ],
             "Key Bindings": [

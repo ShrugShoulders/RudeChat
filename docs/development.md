@@ -173,6 +173,10 @@ Run it after a change that touches the area. Each item names the code that handl
 **Platform extras**
 
 - [ ] macOS: the App > About menu opens the native About panel.
+- [ ] ZNC: with a Client ID set, `/znc ListClients` shows that identifier for this connection.
+- [ ] ZNC with the tree on: a network ZNC has disconnected from IRC is labelled (ZNC: not on IRC), and a detached channel appears dimmed. Clicking it attaches it. The poll answers don't appear in the `*status` tab.
+- [ ] `/znc connectall` connects every server on the account. On a ZNC without ZNC Connection ticked, a hint appears once and `/znc on` ticks it.
+- [ ] A TLS server with a self-signed certificate: connecting asks whether to trust it and shows the fingerprint. Trust saves it under Trusted Certificate and connects. The next connect asks nothing. Declining says nothing was saved. Changing one digit of the saved fingerprint stops the connection and shows both fingerprints.
 - [ ] Linux with `custom_sounds` on: the built-in sound plays, and so does a WAV chosen in Custom Sound File.
 - [ ] Windows: a mention produces a short beep, and with `custom_sounds` on a chosen WAV plays.
 

@@ -55,12 +55,14 @@ then create_tasks starts handle_incoming_message (steady-state loop) and the res
 - TLS off: plain TCP.
 - TLS on and `ignore_cert` falsy: default SSL context with hostname checking and `CERT_REQUIRED`.
 - TLS on and `ignore_cert` truthy: `check_hostname = False`, `CERT_NONE`.
+- TLS on and `cert_fingerprint` set: `open_trusted` connects with `CERT_NONE`, then compares the SHA-256 of the certificate the server showed (`Util/cert_pin.py`) with the setting. A mismatch closes the socket and raises `CertificateRejected`, which `reconnect` does not retry. This wins over `ignore_cert`.
+- TLS on, no pin, and the normal check fails with `SSLCertVerificationError`: `trust_or_refuse` fetches the fingerprint with a second `CERT_NONE` connection, asks through `gui.ask_trust_certificate` (a non-modal box that returns a future), and on Trust saves the fingerprint to the server's settings and connects through `open_trusted`, so the certificate checked is the one shown.
 
 Check the `ignore_cert` read. `read_config` uses `config.get(...)`, which returns a string. The string `"False"` is truthy in Python, so the `if not self.ignore_cert` branch is skipped and the `elif self.ignore_cert` branch runs. With the shipped `libera.rudeserver`, which contains `ignore_cert = False`, I expect certificate checks to be off. I read this from the code and did not run it against a server. `getboolean` would fix it.
 
 Only `asyncio.TimeoutError` is caught here. Other connection errors (refused, DNS failure) propagate to the caller.
 
-The client sends `PASS` straight after the socket opens, before any `CAP` line. With `znc_connection` on it sends `znc_password`, or `<znc_user>/<znc_network>:<znc_password>` when `znc_network` is set. Otherwise it sends `server_password` if that is set, and nothing if it's blank.
+The client sends `PASS` straight after the socket opens, before any `CAP` line. With `znc_connection` on it sends `znc_password`, or `<znc_user>[@<znc_client_id>][/<znc_network>]:<znc_password>` when `znc_network` or `znc_client_id` is set (ZNC splits at the first `:`, then the last `/`, then the last `@`). Otherwise it sends `server_password` if that is set, and nothing if it's blank.
 
 ### First lines
 
@@ -130,7 +132,7 @@ During registration in ZNC mode, ZNC may send a `NICK` from the nick the client 
 
 After registration, `handle_znc_status_message` ([client_messages.py](../src/rudechat4/Client/client_messages.py)) handles `*status` messages. A message containing "disconnected" resets the `away_notify`, `extended_join` and `account_notify` flags to false. This lets the CAP `NEW` handler request them again when the bouncer reconnects upstream.
 
-`znc_status_line` ([client_znc.py](../src/rudechat4/Client/client_znc.py)) also reads every `*status` line and notice. It warns when ZNC has no such network, no networks or no IRC connection, notes the network ZNC picked for a login that named none, and collects the `ListNetworks` table for `/znc import`.
+`znc_status_line` ([client_znc.py](../src/rudechat4/Client/client_znc.py)) also reads every `*status` line and notice. It warns when ZNC has no such network, no networks or no IRC connection, notes the network ZNC picked for a login that named none, and collects the `ListNetworks` table for `/znc import`. `znc_poll_loop` sends `ListNetworks` and `ListChans` to `*status` once a minute. `znc_poll_line` reads the answer without showing it and sets `znc_on_irc` (this network's "On IRC" column) and `detached_channels` (rows whose Status is `Detached`), which the server tree draws. `znc_detected` runs when `CAP LS` lists a `znc.in/` capability on a server that has `znc_connection` off.
 
 ## Capabilities
 
@@ -165,7 +167,7 @@ With `labeled-response` on, `send_user_message` adds a `label=rc<hex>` tag to ea
 
 ### Strict transport security
 
-`sts` in `CAP LS` is a policy. On a plaintext connection, a `port=` value makes the client close the connection and connect again with TLS on that port, and say so in the chat (`StsUpgrade`, once). On a TLS connection with a verified certificate (`ssl_enabled` and not `ignore_cert`), a `duration=` value is saved in `sts.json` under `G_CONFIG_DIR`. While a policy stands, `sts_apply` connects with TLS on the saved port even when the settings say plaintext. `duration=0` removes the policy. A policy is never saved over an unverified connection. Because the policy arrives in `CAP LS`, a plaintext connection that sends `PASS` before `CAP LS` (`server_password`) does so before the upgrade the first time.
+`sts` in `CAP LS` is a policy. On a plaintext connection, a `port=` value makes the client close the connection and connect again with TLS on that port, and say so in the chat (`StsUpgrade`, once). On a TLS connection with a verified or pinned certificate (`ssl_enabled`, and either no `ignore_cert` or a `cert_fingerprint`), a `duration=` value is saved in `sts.json` under `G_CONFIG_DIR`. While a policy stands, `sts_apply` connects with TLS on the saved port even when the settings say plaintext. `duration=0` removes the policy. A policy is never saved over an unverified connection. Because the policy arrives in `CAP LS`, a plaintext connection that sends `PASS` before `CAP LS` (`server_password`) does so before the upgrade the first time.
 
 ### Chat history
 

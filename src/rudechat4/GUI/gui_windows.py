@@ -1,6 +1,8 @@
 """The other windows: pop-outs, DCC, settings, colours, channel list and user info. Mixed into ``RudeGui``."""
+import asyncio
 import logging
 
+from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QMessageBox,
     QFileDialog, QInputDialog, QWidget,
@@ -103,6 +105,25 @@ class WindowsMixin:
             ui.dock_title.setText(str(new))
         names = self.popped_out_channels.get(server_name, [])
         names[:] = [new if name == old else name for name in names]
+
+    def ask_trust_certificate(self, server_name, host, port, reason, fingerprint):
+        """Ask whether to trust a server's certificate that failed the usual checks. Returns a future that holds True
+        for Trust and False for anything else. The box is not modal, so the event loop keeps running while it is open."""
+        future = asyncio.get_running_loop().create_future()
+        box = QMessageBox(QMessageBox.Icon.Warning, "Untrusted certificate", "", parent=self)
+        box.setTextFormat(Qt.TextFormat.PlainText)  # The reason comes from the TLS library, the names from settings and the network
+        box.setText(f"{server_name}: the certificate from {host}:{port} could not be verified.\n\nReason: {reason}")
+        box.setInformativeText(f"SHA-256 fingerprint:\n{fingerprint}\n\n"
+                               "Trust only if you know this server's certificate, for example your own server's. Trusting saves "
+                               "the fingerprint, and RudeChat then connects only when the server shows exactly this certificate.")
+        trust = box.addButton("Trust This Certificate", QMessageBox.ButtonRole.AcceptRole)
+        cancel = box.addButton("Don't Connect", QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(cancel)
+        box.setEscapeButton(cancel)
+        box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        box.finished.connect(lambda _result: future.done() or future.set_result(box.clickedButton() is trust))
+        box.open()
+        return future
 
     def split_panes(self, server_name=None):
         """The ``(channel, widget, ui)`` of every split pane, for one server or all of them."""

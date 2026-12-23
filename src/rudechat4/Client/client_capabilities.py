@@ -35,6 +35,7 @@ class CapabilitiesMixin:
         self.casemapping = 'rfc1459'
         self.statusmsg = ''
         self.cap_end_sent = False  # CAP END is sent once per connection, whatever the replies.
+        self.znc_noticed = False   # A ZNC was recognised on this connection and the user told.
         self.monitored = {}        # Nicknames we asked the server to MONITOR on this connection, by folded name.
         self.cap_requested = set() # Capabilities already asked for, so a repeated LS or NEW doesn't ask again.
         self.send_limiter = SendLimiter(*self.limiter_settings())  # Paces what the user types. A new bucket per connection.
@@ -56,6 +57,8 @@ class CapabilitiesMixin:
         for item in text.split():
             name, _, value = item.partition('=')
             self.server_caps[name.lower()] = value
+            if name.lower().startswith('znc.in/') and hasattr(self, 'znc_detected'):
+                self.znc_detected()  # Only a ZNC lists these
 
     def decode_received(self, data):
         """Text of the bytes just read from the server.

@@ -40,15 +40,15 @@
 - [x] SOCKS5 and HTTP CONNECT proxy support, for Tor, `.onion` servers and locked-down networks
 - [x] SASL `ECDSA-NIST256P-CHALLENGE`
 - [ ] `STARTTLS` and `WEBIRC`
-- [ ] Pin a server's certificate fingerprint on first connect, as a safer choice than Ignore Cert for self-signed servers
+- [x] Pin a server's certificate fingerprint on first connect, as a safer choice than Ignore Cert for self-signed servers
 
 ## ZNC
 - [x] ZNC Network field, `/znc`, `/znc import` and `/attach`
-- [ ] Replay only the lines you missed with `znc.in/playback`, so a reconnect shows no overlap
-- [ ] ZNC Client ID field (`user@client/network:password`), so each client gets its own backlog
-- [ ] Show each network's state in the server tree (not connected to IRC), and dim detached channels
-- [ ] Connect to every network on a ZNC after `/znc import`
-- [ ] Notice a ZNC when ZNC Connection isn't ticked, and offer to switch it on
+- [x] Replay only the lines you missed with `znc.in/playback`, so a reconnect shows no overlap (already built: it needs the third-party playback module loaded in ZNC)
+- [x] ZNC Client ID field (`user@client/network:password`), so each client gets its own backlog
+- [x] Show each network's state in the server tree (not connected to IRC), and dim detached channels
+- [x] Connect to every network on a ZNC after `/znc import` (`/znc import connect`, `/znc connectall`)
+- [x] Notice a ZNC when ZNC Connection isn't ticked, and offer to switch it on (`/znc on`)
 
 ## File transfer
 - [x] DCC send, receive and chat (`/dcc`, plain TCP, active and passive, resume). See [docs/dcc.md](docs/dcc.md)

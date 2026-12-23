@@ -294,6 +294,7 @@ class ServersMixin:
         try:
             # Create and store references to tasks
             irc_client.tasks["keep_alive"] = spawn(irc_client.keep_alive(config_file), name="keep_alive_task")
+            irc_client.tasks["znc_poll"] = spawn(irc_client.znc_poll_loop(), name="znc_poll_task")
         except Exception as e:
             logging.error(f"Error starting keep_alive task: {e}")
 

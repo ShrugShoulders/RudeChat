@@ -72,9 +72,23 @@ class RudeServerTree(QTreeWidget):
                             for item in (entries.item(row) for row in range(entries.count()))]
             else:
                 channels = self.other_channels(server, client)
+            channels = channels + self.detached_channels(client, channels)
+            if getattr(client, "znc_on_irc", None) is False:  # ZNC is up, but not connected to this network's IRC server
+                label += " (ZNC: not on IRC)"
             servers.append((server, label, _name(box.itemData(index, Qt.ItemDataRole.ForegroundRole)),
                             _name(box.itemData(index, Qt.ItemDataRole.BackgroundRole)), channels))
         return servers
+
+    def detached_channels(self, client, listed):
+        """The channels a ZNC keeps for you but has detached, dimmed, so a click can attach them. A channel the
+        list already shows, in any spelling, isn't added again."""
+        detached = getattr(client, "detached_channels", None)
+        if not detached:
+            return []
+        fold = getattr(client, "casefold", str.lower)
+        shown = {fold(name) for name, _fg, _bg in listed}
+        dim = _name(QColor(self.gui.list_channel_needwho_fg))
+        return [(name, dim, None) for name in detached if fold(name) not in shown]
 
     def other_channels(self, server, client):
         """The channels of a server that is not on screen, ordered as the channel list orders them."""
@@ -118,7 +132,9 @@ class RudeServerTree(QTreeWidget):
                     bg = _name(QColor(mention))
             self._colour(top, fg, bg)
             for channel, channel_fg, channel_bg in channels:
-                item = QTreeWidgetItem(top, [channel])
+                client = self.gui.clients.get(server)
+                detached = client is not None and self.is_detached(client, channel)
+                item = QTreeWidgetItem(top, [f"{channel} (detached)" if detached else channel])
                 item.setData(0, SERVER, server)
                 item.setData(0, CHANNEL, channel)
                 self._colour(item, channel_fg, channel_bg)
@@ -131,6 +147,17 @@ class RudeServerTree(QTreeWidget):
         self.verticalScrollBar().setValue(position)
         if moved and current_item is not None and current_item.parent().isExpanded():
             self.scrollToItem(current_item)
+
+    @staticmethod
+    def is_detached(client, channel):
+        """True for a channel ZNC has detached and that isn't open here."""
+        detached = getattr(client, "detached_channels", None)
+        if not detached:
+            return False
+        fold = getattr(client, "casefold", str.lower)
+        folded = fold(channel)
+        return (any(fold(name) == folded for name in detached)
+                and not any(fold(name) == folded for name in client.joined_channels))
 
     @staticmethod
     def _colour(item, foreground, background):
@@ -149,7 +176,10 @@ class RudeServerTree(QTreeWidget):
         server, channel = item.data(0, SERVER), item.data(0, CHANNEL)
         if channel is None or server != self.gui.irc_client.server_name:
             self.gui.find_and_select_server(server)
-        if channel is not None and channel in self.gui.get_channel_selector_items():
+        client = self.gui.clients.get(server)
+        if channel is not None and client is not None and self.is_detached(client, channel):
+            spawn(client.cmd_attach(["attach", channel]), loop=client.loop)  # Joining a detached channel attaches it
+        elif channel is not None and channel in self.gui.get_channel_selector_items():
             self.gui.force_click(channel)
         self.gui.text_field.setFocus()
         # After this click has been handled: rebuilding now would delete the item Qt is still using
@@ -164,6 +194,12 @@ class RudeServerTree(QTreeWidget):
         if client is None:
             return
         menu = QMenu(self)
+        if self.is_detached(client, channel):
+            attach = menu.addAction("Attach")
+            if menu.exec(self.viewport().mapToGlobal(position)) is attach:
+                spawn(client.cmd_attach(["attach", channel]), loop=client.loop)
+                QTimer.singleShot(0, self.refresh)
+            return
         if any(channel.startswith(prefix) for prefix in client.chantypes):
             remove = menu.addAction("Leave Channel")
         else:

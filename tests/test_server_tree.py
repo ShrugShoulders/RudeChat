@@ -2,6 +2,7 @@
 import os
 import types
 import unittest
+from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -134,3 +135,46 @@ class ServerTree(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+@unittest.skipIf(IMPORT_ERROR is not None, f"PyQt6 is not available: {IMPORT_ERROR}")
+class ZncState(unittest.TestCase):
+    """A ZNC network that is not on IRC, and channels ZNC has detached."""
+    setUpClass = classmethod(ServerTree.setUpClass.__func__)
+    rows = ServerTree.rows
+
+    def setUp(self):
+        ServerTree.setUp(self)
+        for one in self.gui.clients.values():
+            one.casefold = str.lower
+        there = self.gui.clients["oftc"]
+        there.detached_channels = ["#quiet", "#C"]
+        there.znc_on_irc = False
+        self.attached = []
+        there.cmd_attach = lambda args: self.attached.append(args[1]) or self.noop()
+        there.loop = None
+        self.tree.refresh()
+
+    async def noop(self):
+        return None
+
+    def test_a_network_that_is_not_on_irc_says_so(self):
+        self.assertIn("oftc (ZNC: not on IRC)", self.rows())
+
+    def test_detached_channels_are_listed_dim_and_marked(self):
+        rows = self.rows()["oftc (ZNC: not on IRC)"]
+        self.assertIn("#quiet (detached)", rows)
+        self.assertNotIn("#C (detached)", rows)  # #c is joined: one entry, whatever the capitals
+        top = self.tree.topLevelItem(1)
+        item = next(top.child(row) for row in range(top.childCount()) if top.child(row).text(0).startswith("#quiet"))
+        self.assertEqual(item.foreground(0).color().name(), "#888888")
+
+    def test_clicking_a_detached_channel_attaches_it(self):
+        item = next(self.tree.topLevelItem(1).child(row) for row in range(self.tree.topLevelItem(1).childCount())
+                    if self.tree.topLevelItem(1).child(row).text(0).startswith("#quiet"))
+        with mock.patch("rudechat4.Components.rude_server_tree.spawn", side_effect=lambda coro, **k: coro.close()):
+            self.tree.open_item(item)
+        self.assertEqual(self.attached, ["#quiet"])
+
+    def test_a_server_with_no_znc_state_is_unchanged(self):
+        self.assertIn("libera - 20ms", self.rows())
+
