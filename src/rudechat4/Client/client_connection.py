@@ -4,6 +4,7 @@ import logging
 import re
 import ssl
 
+from rudechat4.Client.client_registration import RegistrationRefused
 from rudechat4.Client.client_znc import ZncLoginRefused
 from rudechat4.Client import rude_ircutil
 from rudechat4.Client.client_ircv3 import StsUpgrade
@@ -103,7 +104,9 @@ class ConnectionMixin:
             # A ZNC login sends the ZNC password. Any other server gets the connection password, if there is one.
             password = self.znc_login() if self.znc_connection else self.server_password
             if password:
-                await self.send_message(f'PASS {password}')
+                # A password with a space, or one that starts with ':', must go as the trailing parameter.
+                trailing = ':' if (not password or ' ' in password or password.startswith(':')) else ''
+                await self.send_message(f'PASS {trailing}{password}')
 
         except (CertificateRejected, ZncLoginRefused) as e:
             self.show_text(f"{e}\n")
@@ -428,7 +431,7 @@ class ConnectionMixin:
                     self.add_server_message(f"****Connected: {self.loop_running}\n")
                     return True
 
-                except (ZncLoginRefused, CertificateRejected) as e:
+                except (ZncLoginRefused, RegistrationRefused, CertificateRejected) as e:
                     self.add_server_message(f"{e}\n")
                     self.is_connected = False
                     await self.shutdown_connection()

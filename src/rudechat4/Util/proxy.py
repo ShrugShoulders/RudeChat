@@ -72,6 +72,9 @@ def connect_through_proxy(proxy_type, proxy_host, proxy_port, host, port,
     except OSError as e:
         sock.close()
         raise ProxyError(f"The {label} failed during the handshake ({e}).") from e
+    except ValueError as e:  # A name IDNA can't encode, for one
+        sock.close()
+        raise ProxyError(f"The {label} could not be asked to connect to {host!r}: {e}.") from e
     return sock
 
 

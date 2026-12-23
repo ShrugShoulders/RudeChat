@@ -11,6 +11,11 @@ from rudechat4.Client.client_ircv3 import StsUpgrade
 from rudechat4.Client.client_znc import ZncLoginRefused
 
 
+class RegistrationRefused(ConnectionError):
+    """The server turned the registration down for a reason trying again won't change: a wrong server password
+    (464), a ban (465) or a nickname it calls erroneous (432). Not retried by ``reconnect``."""
+
+
 class Registration:
     """One run through registration: reads server lines until ``client`` is ready.
 
@@ -273,7 +278,11 @@ class Registration:
                 detail = " ".join(tokens.params if tokens.command == "ERROR" else tokens.params[1:]).strip()
                 reason = reasons.get(tokens.command, "Server closed the connection")
                 reason = f"{reason}: {detail}" if detail else reason
-                raise ConnectionError(f"Registration failed ({tokens.command}): {reason}")
+                message = f"Registration failed ({tokens.command}): {reason}"
+                if tokens.command == "ERROR":
+                    raise ConnectionError(message)  # A closed link may be a throttle, so a retry can work
+                raise RegistrationRefused(f"{message}. It is not retried. Fix it in this server's settings, then type "
+                                          f"/connect {client.server_name}.")
             case "PING": await client.prtcl_PING(tokens)
             case "PONG": client.prtcl_PONG(tokens)
             case "900":
@@ -379,7 +388,7 @@ class RegistrationMixin:
             return  # Successfully connected and received 001
         except StsUpgrade:
             raise   # Not a lost connection: connect() makes it again over TLS.
-        except ZncLoginRefused as e:
+        except (ZncLoginRefused, RegistrationRefused) as e:
             logging.error(str(e))
             self.show_text(f"{e}\n")
             raise

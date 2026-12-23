@@ -16,6 +16,7 @@ from test_capabilities import make_client, RudeChatClient
 
 if RudeChatClient is not None:
     from rudechat4.Client.client_registration import Registration
+    from rudechat4.Client.client_registration import RegistrationRefused
     from rudechat4.Client.client_znc import ZncLoginRefused
     from rudechat4.Util import config_store
 
@@ -99,10 +100,34 @@ class Sync(unittest.TestCase):
         self.assertIn("ZNC Username", str(raised.exception))
         self.assertIn("/connect Home", str(raised.exception))
 
+    def test_a_wrong_server_password_ban_and_bad_nickname_are_refused_not_retried(self):
+        for line, word in ((":irc 464 bob :Password incorrect", "464"), (":irc 465 bob :You are banned", "465"),
+                           (":irc 432 bob :Erroneous Nickname", "432")):
+            client = client_for_znc()
+            client.znc_connection = False
+            with self.assertRaises(RegistrationRefused) as raised:
+                asyncio.run(Registration(client).handle(irctokens.tokenise(line), line))
+            self.assertIn(word, str(raised.exception))
+            self.assertIn("/connect Home", str(raised.exception))
+
+    def test_a_closed_link_may_still_be_retried(self):
+        client = client_for_znc()
+        client.znc_connection = False
+        line = "ERROR :Closing Link: Throttled"
+        with self.assertRaises(ConnectionError) as raised:
+            asyncio.run(Registration(client).handle(irctokens.tokenise(line), line))
+        self.assertNotIsInstance(raised.exception, RegistrationRefused)
+
 
 @unittest.skipIf(RudeChatClient is None, "GUI dependencies are missing")
 class Reconnect(unittest.TestCase):
     def test_a_refused_login_is_not_retried(self):
+        self.assert_not_retried(ZncLoginRefused("no"))
+
+    def test_a_refused_password_ban_or_nickname_is_not_retried(self):
+        self.assert_not_retried(RegistrationRefused("Registration failed (464): Password incorrect"))
+
+    def assert_not_retried(self, error):
         client = client_for_znc()
         client.disconnect_requested = client.reconnecting = False
         client.gui = SimpleNamespace(irc_client=None)
@@ -110,7 +135,7 @@ class Reconnect(unittest.TestCase):
 
         async def connect(config_file):
             attempts.append(config_file)
-            raise ZncLoginRefused("no")
+            raise error
 
         async def nothing():
             pass

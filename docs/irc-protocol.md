@@ -62,7 +62,7 @@ Check the `ignore_cert` read. `read_config` uses `config.get(...)`, which return
 
 Only `asyncio.TimeoutError` is caught here. Other connection errors (refused, DNS failure) propagate to the caller.
 
-The client sends `PASS` straight after the socket opens, before any `CAP` line. With `znc_connection` on it sends `znc_password`, or `<znc_user>[@<znc_client_id>][/<znc_network>]:<znc_password>` when `znc_network` or `znc_client_id` is set (ZNC splits at the first `:`, then the last `/`, then the last `@`). Otherwise it sends `server_password` if that is set, and nothing if it's blank.
+The client sends `PASS` straight after the socket opens, before any `CAP` line. A password with a space, or one that starts with `:`, goes as `PASS :<password>`, so the server reads all of it. With `znc_connection` on it sends `znc_password`, or `<znc_user>[@<znc_client_id>][/<znc_network>]:<znc_password>` when `znc_network` or `znc_client_id` is set (ZNC splits at the first `:`, then the last `/`, then the last `@`). Otherwise it sends `server_password` if that is set, and nothing if it's blank.
 
 ### First lines
 

@@ -107,6 +107,13 @@ class Socks5(unittest.TestCase):
         self.assertEqual(proxy.request, (3, "abcdefgh.onion", 6697))
         self.assertEqual(proxy.methods, [0])
 
+    def test_a_name_idna_cannot_encode_is_a_proxy_error(self):
+        proxy = FakeProxy("socks5")
+        for host in ("irc..example.com", "a" * 64 + ".example.com"):
+            with self.assertRaisesRegex(ProxyError, "could not be asked"):
+                tunnel("socks5", proxy, host=host)
+            proxy = FakeProxy("socks5")
+
     def test_ip_literals_go_as_addresses(self):
         proxy = FakeProxy("socks5")
         tunnel("socks5", proxy, host="192.0.2.7").close()

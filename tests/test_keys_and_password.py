@@ -116,6 +116,12 @@ class ConnectionPassword(unittest.TestCase):
     def test_server_password_is_sent(self):
         self.assertEqual(self.connect(server_password="s3cret"), ["PASS s3cret"])
 
+    def test_a_password_with_a_space_or_a_leading_colon_is_the_trailing_parameter(self):
+        self.assertEqual(self.connect(server_password="my pass"), ["PASS :my pass"])
+        self.assertEqual(self.connect(server_password=":odd"), ["PASS ::odd"])
+        self.assertEqual(self.connect(znc_connection=True, znc_user="bob", znc_network="libera", znc_password="a b"),
+                         ["PASS :bob/libera:a b"])
+
     def test_no_password_sends_nothing(self):
         self.assertEqual(self.connect(), [])
         self.assertEqual(self.connect(server_password=""), [])

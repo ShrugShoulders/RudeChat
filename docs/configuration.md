@@ -393,7 +393,7 @@ The ZNC `znc.in/playback` capability comes from the third-party playback module,
 2. `use_auto_join` and `auto_join_channels` are ignored. ZNC keeps your channels, and the client sends no `JOIN` lines of its own.
 3. On connect the client sends `PASS` first, then `NICK` and `USER` with `znc_user`. With `znc_network` set, `PASS` is `<znc_user>/<znc_network>:<znc_password>`, which is how ZNC picks the network. With `znc_client_id` set it is `<znc_user>@<id>/<network>:<password>`. Without it, `znc_password` is sent exactly as written.
 4. The client queues topics, name lists and replayed messages until the stream goes quiet for 0.3 seconds, or 60 seconds pass, then processes them in one batch and prints "Syncing with ZNC" and "Processing Tokens".
-5. Reconnect waits 5 seconds for ZNC and 15 seconds for other servers before the first try, doubles the wait after each failure, and gives up after 5 tries (`reconnect`).
+5. Reconnect waits 5 seconds for ZNC and 15 seconds for other servers before the first try, doubles the wait after each failure, and gives up after 5 tries (`reconnect`). A refusal that trying again can't change (ZNC login, wrong server password 464, ban 465, bad nickname 432, a rejected certificate) stops at once with a message and is not retried.
 6. NickServ identification at numeric 376 is skipped when `znc_connection` is true. Let ZNC's own modules identify you.
 
 ## The config editor windows
