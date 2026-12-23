@@ -60,13 +60,24 @@ class FakeReader:
 
 @unittest.skipIf(RudeChatClient is None, "GUI dependencies are missing")
 class ReceiveLoop(unittest.TestCase):
-    def receive(self, chunks):
-        client = make_client(loop_running=True, use_colors=True, _rx_leftover="", reader=None)
+    def receive(self, chunks, use_colors=True):
+        client = make_client(loop_running=True, use_colors=use_colors, _rx_leftover="", reader=None)
         client.shown = []
         client.show_text = lambda text, store=True: client.shown.append(text)
         client.reader = FakeReader(client, chunks)
         asyncio.run(client.handle_incoming_message("unused.rudeserver"))
         return client
+
+    def test_colour_codes_are_stripped_even_when_a_read_ends_inside_one(self):
+        # The \x03 ends one read and its digits start the next. They must not be left in the text.
+        for chunks in ([b"PING :\x0304red\r\n"], [b"PING :\x03", b"04red\r\n"], [b"PING :\x0304,", b"05red\r\n"],
+                       [b"PING :\x03", b"\r\n"]):
+            client = self.receive(chunks, use_colors=False)
+            self.assertEqual(client.sent, ["PONG :" if chunks[-1] == b"\r\n" else "PONG red"], chunks)
+
+    def test_colour_codes_are_kept_when_colours_are_on(self):
+        client = self.receive([b"PING :\x0304red\r\n"])
+        self.assertEqual(client.sent, ["PONG \x0304red"])
 
     def test_crlf_lines_are_processed(self):
         client = self.receive([b"PING :one\r\nPING :two\r\n"])

@@ -480,8 +480,6 @@ class ChannelMixin:
             # Add data to the channel history
             self.history_for(whois_channel).append(f"{whois_response}\n")
 
-            self.whois_user_request = False
-
         except Exception as e:
             logging.error(f"Exception in whois_display: {e}")
 

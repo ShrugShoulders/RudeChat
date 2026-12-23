@@ -160,11 +160,11 @@ class UserDataAccount(unittest.TestCase):
         client = self.client()
         client.is_displayed = lambda: False
         for name in ("motd_dict", "joined_channels", "motd_lines", "channel_users", "user_modes", "names_pending",
-                     "pending_join_keys", "mode_to_symbol", "whois_data", "whois_executed", "cap_who_for_chan",
+                     "pending_join_keys", "mode_to_symbol", "whois_data", "whois_executed", "whois_requested", "cap_who_for_chan",
                      "away_users_dict", "switch_on_join"):
             setattr(client, name, {} if name in ("motd_dict", "channel_users", "user_modes", "pending_join_keys",
                                                  "mode_to_symbol", "whois_data", "away_users_dict") else
-                    (set() if name in ("names_pending", "whois_executed", "switch_on_join") else []))
+                    (set() if name in ("names_pending", "whois_executed", "whois_requested", "switch_on_join") else []))
         client.chantypes = ["#"]
         client.current_channel = ""
         client.reselect_after_reconnect = None

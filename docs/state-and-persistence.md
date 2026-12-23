@@ -51,7 +51,8 @@ Attributes below are created in `RudeChatClient.__init__` ([`rude_client.py`](..
 | `away_notify`, `extended_join`, `account_notify` | Capability acknowledged by the server | `prtcl_CAP`, `handle_znc_status_message` (clears all three when a `*status` message contains "disconnected") | `prtcl_JOIN`, `send_who`, `prtcl_CAP` |
 | `who_for_chan_complete` | Every joined channel has had its WHO (set again after each reconnect) | `request_who_for_all_channels` | `the_worker` |
 | `whois_gathering_complete` | The one-time WHOIS pass finished | `the_worker` | `away_updater` |
-| `who_user_request`, `whois_user_request` | The user typed `/who` or `/whois`, so show the reply | `command_parser`, `get_direct_message_target`, GUI user list menu | `bprtcl_who_replies`, `bprtcl_whois_replies`, `whois_display` |
+| `who_user_request` | The user typed `/who`, so show the reply | `command_parser`, `get_direct_message_target`, GUI user list menu | `bprtcl_who_replies`, `bprtcl_whois_replies`, `whois_display` |
+| `whois_requested` | A set of folded nicknames whose `/whois` the user asked for, so only their reply is shown and a background WHOIS can't use it up | `command_parser`, `get_direct_message_target`, GUI user list menu | `bprtcl_whois_replies`, `prtcl_401` |
 | `ping_start_time` | `time.monotonic()` when a ping went out, or `None` | `ping_server` | `prtcl_PONG` |
 | `ping_token` | The token of that ping | `ping_server` | `prtcl_PONG` |
 | `ping_reply_shown` | True while the ping in flight was typed (`/ping` with no argument), so its `PONG` is printed once. The keep-alive's `PONG` (token `rc` and digits) is never printed. | `ping_server` | `prtcl_PONG` |

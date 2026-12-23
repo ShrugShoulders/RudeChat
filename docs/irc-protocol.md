@@ -403,8 +403,8 @@ Results are merged into `who_user_data[nick]`. A user seen in several channels g
 
 | Trigger | Where |
 | --- | --- |
-| `/whois nick` | `command_parser` sets `whois_user_request` and calls `cmd_whois`, which sends `WHOIS <nick>`. |
-| First DM from a nick, `auto_whois` on | `get_direct_message_target` sends `WHOIS` once per nick (tracked in `whois_executed`) and also sets `whois_user_request`. |
+| `/whois nick` | `command_parser` adds the nick to `whois_requested` and calls `cmd_whois`, which sends `WHOIS <nick>`. |
+| First DM from a nick, `auto_whois` on | `get_direct_message_target` sends `WHOIS` once per nick (tracked in `whois_executed`) and also adds the nick to `whois_requested`. |
 | Background pass | `the_worker` waits until `who_for_chan_complete`, then `whois_worker` sends `WHOIS` for each entry in `away_users_dict` with an empty message, 5 s apart. It runs once, then clears `whois_data` and sets `whois_gathering_complete`. Needs `auto_whois`. |
 | Away DM | `_away_user_helper` calls `get_away_user_whois` when you message someone marked away with no text yet. |
 
@@ -425,14 +425,14 @@ Results are merged into `who_user_data[nick]`. A user seen in several channels g
 | `310` | `Helper` |
 | `320` | `Note` |
 | `335` | `Bot` |
-| `318` | End. Always clears `whois_user_request`. If it was set and a `311` record exists, `whois_display` shows the result. Otherwise nothing is shown. |
+| `318` | End. Removes the nick from `whois_requested`. If it was in the set and a `311` record exists, `whois_display` shows the result. Otherwise nothing is shown. |
 
-`whois_display` puts the text into a `!WHOIS!` pseudo-channel tab and clears `whois_user_request`. `save_whois_to_file` also writes it (the file name uses the sanitised nick, the lookup uses the real one) to `whois/whois_<nick>.txt` in the config folder. Both append a suggested ignore mask, `*!<user>@<host>`.
+`whois_display` puts the text into a `!WHOIS!` pseudo-channel tab. `save_whois_to_file` also writes it (the file name uses the sanitised nick, the lookup uses the real one) to `whois/whois_<nick>.txt` in the config folder. Both append a suggested ignore mask, `*!<user>@<host>`.
 
 Gaps and oddities:
 
-- Because `get_direct_message_target` sets `whois_user_request`, the first DM from a new nick (with `auto_whois` on) also opens a `!WHOIS!` tab with the result.
-- Replies other than `311`, `301` and `330` are ignored when no record exists yet. `301` and `330` start one. `401` drops the record and clears `whois_user_request`.
+- Because `get_direct_message_target` adds the nick to `whois_requested`, the first DM from a new nick (with `auto_whois` on) also opens a `!WHOIS!` tab with the result.
+- Replies other than `311`, `301` and `330` are ignored when no record exists yet. `301` and `330` start one. `401` drops the record and removes the nick from `whois_requested`.
 - `311` replaces the whole dict, so a `301` that arrives before `311` loses its `Away` entry.
 - Numerics for unknown servers (`402`) and WHOWAS (`406`, `369`) have no case and fall to the default branch.
 - `whois_data` is never saved across a reconnect. `reset_state` clears it.

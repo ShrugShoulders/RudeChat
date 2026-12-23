@@ -309,6 +309,7 @@ class ConnectionMixin:
         if getattr(self.gui, "channel_list_client", None) is self:
             self.gui.download_channel_list.clear()  # The /list results are this server's
         self.whois_executed.clear()
+        self.whois_requested.clear()
 
         # Start the WHO and WHOIS passes over for the next connection. Keep the entries that are not
         # channels (direct messages and the !HELP! style tabs), which are listed to be skipped.

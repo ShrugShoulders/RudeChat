@@ -244,27 +244,28 @@ class ModeCommand(CommandTest):
 class WhoisCommand(CommandTest):
     def client(self, **settings):
         client = super().client(**settings)
-        client.whois_user_request = False
+        client.whois_requested = set()
+        client.casefold = lambda text: text.lower()
         return client
 
     def test_whois_sends_the_query_and_marks_it_as_asked_for(self):
         client = self.client()
         self.run_command(client, "/whois bob")
         self.assertEqual(client.sent, ["WHOIS bob"])
-        self.assertTrue(client.whois_user_request)
+        self.assertEqual(client.whois_requested, {"bob"})
 
     def test_a_bare_whois_shows_usage_and_changes_nothing(self):
         client = self.client()
         self.run_command(client, "/whois")
         self.assertEqual(client.sent, [])
-        self.assertFalse(client.whois_user_request)
+        self.assertEqual(client.whois_requested, set())
         self.assertEqual(client.shown, ["Usage: /whois <nickname>\n"])
 
     def test_extra_words_show_usage_and_do_not_query(self):
         client = self.client()
         self.run_command(client, "/whois a b")
         self.assertEqual(client.sent, [])
-        self.assertFalse(client.whois_user_request)
+        self.assertEqual(client.whois_requested, set())
         self.assertEqual(client.shown, ["Usage: /whois <nickname>\n"])
 
 
@@ -403,7 +404,8 @@ class WhoisReplies(CommandTest):
     def client(self, **settings):
         client = super().client(**settings)
         client.whois_data = {}
-        client.whois_user_request = False
+        client.whois_requested = set()
+        client.casefold = lambda text: text.lower()
         client.away_users_dict = {}
         return client
 
@@ -420,25 +422,41 @@ class WhoisReplies(CommandTest):
 
     def test_missing_nick_resets_the_request_flag(self):
         client = self.client()
-        client.whois_user_request = True
+        client.whois_requested = {"ghost"}
         client.prtcl_401(irctokens.tokenise(":s 401 me ghost :No such nick"))
-        self.assertFalse(client.whois_user_request)
+        self.assertEqual(client.whois_requested, set())
         self.whois(client, ":s 318 me ghost :End of /WHOIS list")
         self.assertEqual(client.whois_displayed, [])
 
     def test_318_alone_resets_the_flag_and_shows_nothing(self):
         client = self.client()
-        client.whois_user_request = True
+        client.whois_requested = {"ghost"}
         self.whois(client, ":s 318 me ghost :End of /WHOIS list")
-        self.assertFalse(client.whois_user_request)
+        self.assertEqual(client.whois_requested, set())
         self.assertEqual(client.whois_displayed, [])
 
     def test_away_reply_alone_does_not_break_the_end_of_whois(self):
         client = self.client()
-        client.whois_user_request = True
+        client.whois_requested = {"bob"}
         self.whois(client, ":s 301 me bob :gone fishing", ":s 318 me bob :End of /WHOIS list")
-        self.assertFalse(client.whois_user_request)
+        self.assertEqual(client.whois_requested, set())
         self.assertEqual(client.whois_displayed, [])
+
+    def test_a_background_reply_does_not_use_up_a_typed_whois(self):
+        client = self.client()
+        client.whois_requested = {"bob"}   # /whois bob was typed
+        self.whois(client,
+                   ":s 311 me amy u h * :Amy", ":s 318 me amy :End",   # an away check for amy ends first
+                   ":s 311 me bob u h * :Bob", ":s 318 me bob :End")
+        self.assertEqual(len(client.whois_displayed), 1)
+        self.assertTrue(client.whois_displayed[0].startswith("WHOIS for bob"))
+        self.assertEqual(client.whois_requested, set())
+
+    def test_the_request_is_matched_whatever_the_capitals(self):
+        client = self.client()
+        client.whois_requested = {"bob"}
+        self.whois(client, ":s 311 me Bob u h * :Bob", ":s 318 me Bob :End")
+        self.assertEqual(len(client.whois_displayed), 1)
 
     def test_fields_before_311_are_ignored(self):
         client = self.client()
@@ -447,7 +465,7 @@ class WhoisReplies(CommandTest):
 
     def test_full_reply_is_shown_and_saved_under_the_real_nick(self):
         client = self.client()
-        client.whois_user_request = True
+        client.whois_requested = {"b\\ob"}
         self.whois(client, ":s 311 me b\\ob user host * :Real", ":s 319 me b\\ob :#a", ":s 318 me b\\ob :End")
         self.assertEqual(len(client.whois_displayed), 1)
         self.assertIn("Channels: #a", client.whois_displayed[0])

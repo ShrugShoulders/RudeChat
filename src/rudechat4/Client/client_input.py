@@ -200,8 +200,8 @@ class InputMixin:
                 if len(parts) != 2:
                     self.show_text("Usage: /whois <nickname>\n")
                     return
-                self.whois_user_request = True
                 target = parts[1]
+                self.whois_requested.add(self.casefold(target))
                 await self.cmd_whois(target)
             case "part":
                 if len(args) < 2:

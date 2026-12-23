@@ -117,7 +117,7 @@ class RudeChatClient(
         self.ping_token = None
         self.ping_reply_shown = False  # True while the PING in flight was typed by the user
         self.who_user_request = False
-        self.whois_user_request = False
+        self.whois_requested = set()  # Folded nicks whose WHOIS the user asked for, so only their reply is shown
         self.isupport_flag = False
         self.loop_running = True
         self.away_notify = False

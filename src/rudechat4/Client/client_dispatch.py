@@ -95,11 +95,6 @@ class DispatchMixin:
                 if self.log_on:
                     logging.debug(f"Cleaned data (post ASCII-6 removal): {self.hide_received(cleaned_data)}...")
 
-                if not self.use_colors:
-                    cleaned_data = re.sub(r'\x03(?:\d{1,2}(?:,\d{1,2})?)?', '', cleaned_data)
-                    if self.log_on:
-                        logging.debug(f"Cleaned data (post color removal): {self.hide_received(cleaned_data)}...")
-
                 buffer += cleaned_data  # Append new data to the buffer
                 if self.log_on:
                     logging.debug(f"Buffer updated: {self.hide_received(buffer)}...")
@@ -115,6 +110,9 @@ class DispatchMixin:
 
             while "\n" in buffer:
                 line, buffer = rude_ircutil.split_line(buffer)
+                if not self.use_colors:
+                    # Per line, not per read: a code cut by a read boundary is whole again by now.
+                    line = re.sub(r'\x03(?:\d{1,2}(?:,\d{1,2})?)?', '', line)
 
                 try:
                     if len(line.strip()) == 0:

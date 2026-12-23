@@ -62,6 +62,13 @@ class ShortLines(unittest.TestCase):
         self.handle(client, "PING :abc123")
         self.assertEqual(client.sent, ["PONG abc123"])
 
+    def test_a_ping_token_with_a_space_or_a_leading_colon_is_sent_back_whole(self):
+        for line, reply in (("PING :a b", "PONG :a b"), ("PING ::odd", "PONG ::odd"), ("PING :", "PONG :"),
+                            ("PING plain", "PONG plain")):
+            client = self.client()
+            self.handle(client, line)
+            self.assertEqual(client.sent, [reply], line)
+
     def test_a_topic_change_names_the_channel_first(self):
         client = self.client()
         self.handle(client, ":bob!u@h TOPIC #a :New topic")

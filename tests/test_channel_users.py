@@ -118,3 +118,76 @@ class LeavingForgetsTheChannel(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipIf(RudeChatClient is None, "PyQt6 is not available")
+class LargeNames(unittest.TestCase):
+    def test_a_huge_names_reply_is_fast_and_keeps_order_without_duplicates(self):
+        import time
+        client = make_client()
+        names = [f"user{n}" for n in range(30000)]
+        started = time.perf_counter()
+        for start in range(0, len(names), 300):
+            line = ":irc 353 me = #big :" + " ".join(["@" + names[start]] + names[start + 1:start + 300] + [names[start]])
+            client.prtcl_353(irctokens.tokenise(line))
+        self.assertLess(time.perf_counter() - started, 1.5)
+        users = client.channel_users["#big"]
+        self.assertEqual(len(users), 30000 + 100)  # "@user" and "user" are two entries, as before
+        self.assertEqual(len(set(users)), len(users))
+
+
+@unittest.skipIf(RudeChatClient is None, "PyQt6 is not available")
+class WhoForMissingUsers(unittest.TestCase):
+    def run_round(self, on_pause):
+        client = make_client()
+        client.loop_running = True
+        client.who_user_data = {}
+        client.joined_channels = ["#a", "#b"]
+        client.channel_users = {"#a": ["@amy", "bob", "cat"], "#b": ["dan"]}
+        who = []
+
+        async def send_who(nick):
+            who.append(nick)
+            client.who_user_data[nick] = True
+        client.send_who = send_who
+        pauses = []
+        real_sleep = asyncio.sleep
+
+        async def sleep(seconds):
+            pauses.append(seconds)
+            if seconds == 600 and len(pauses) > 1:
+                client.loop_running = False  # The second round never starts
+                return
+            if seconds == 10:
+                on_pause(client, len([p for p in pauses if p == 10]))
+            await real_sleep(0)
+
+        asyncio.sleep = sleep
+        try:
+            asyncio.run(client.request_who_for_missing_users())
+        finally:
+            asyncio.sleep = real_sleep
+        return who
+
+    def test_everyone_is_asked_once(self):
+        self.assertEqual(self.run_round(lambda client, n: None), ["amy", "bob", "cat", "dan"])
+
+    def test_a_part_during_a_pause_does_not_skip_the_next_user(self):
+        def parts(client, n):
+            if n == 1:   # amy is waiting and leaves: the entries after hers move up one place
+                client.channel_users["#a"].remove("@amy")
+        # amy is not asked, and bob, who moved into her place in the list, is not skipped
+        self.assertEqual(self.run_round(parts), ["bob", "cat", "dan"])
+
+    def test_a_user_who_left_is_not_asked(self):
+        def leaves(client, n):
+            if n == 2:   # bob is waiting and leaves the channel
+                client.channel_users["#a"].remove("bob")
+        self.assertEqual(self.run_round(leaves), ["amy", "cat", "dan"])
+
+    def test_leaving_a_channel_does_not_skip_the_next_one(self):
+        def leaves(client, n):
+            if n == 1:
+                client.joined_channels.remove("#a")
+                client.channel_users.pop("#a")
+        self.assertEqual(self.run_round(leaves), ["dan"])

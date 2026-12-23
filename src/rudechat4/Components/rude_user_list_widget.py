@@ -135,7 +135,7 @@ class RudeUserListWidget(QListWidget):
         """Runs a whois command on the selected user."""
         user = self.selected_nickname()
         if user:
-            self.irc_client.whois_user_request = True
+            self.irc_client.whois_requested.add(self.irc_client.casefold(user))
             spawn(self.irc_client.cmd_whois(user), loop=self.irc_client.loop)
 
     def ignore_user(self):

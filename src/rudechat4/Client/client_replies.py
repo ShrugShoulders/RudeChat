@@ -329,8 +329,11 @@ class RepliesMixin:
                     self.whois_data[nickname] = {"Username": info, "Hostname": tokens.params[3], "Realname": tokens.params[5]}
                 case "318":
                     record = self.whois_data.get(nickname)
-                    wanted = self.whois_user_request
-                    self.whois_user_request = False
+                    # Only a WHOIS that was asked for is shown. A background one (away check) is not, and it can't
+                    # use up the request of another nickname.
+                    folded = self.casefold(nickname)
+                    wanted = folded in self.whois_requested
+                    self.whois_requested.discard(folded)
                     # A 401 comes first for a missing nick, and a 301 alone can leave a partial record.
                     if wanted and record and "Username" in record:
                         whois_response = f"WHOIS for {nickname}:\n"

@@ -817,7 +817,10 @@ class EventsMixin:
         """Ping!"""
         if not rude_ircutil.has_params(tokens, 1):
             return
-        await self.send_message(f'PONG {tokens.params[0]}')
+        token = tokens.params[0]
+        # A token with a space, or one that is empty or starts with ':', must go as the trailing parameter.
+        trailing = ':' if (not token or ' ' in token or token.startswith(':')) else ''
+        await self.send_message(f'PONG {trailing}{token}')
 
     def prtcl_PONG(self, tokens):
         """Pong!"""
@@ -1130,6 +1133,10 @@ class EventsMixin:
                 self.channel_users[current_channel] = []
                 self.user_modes.pop(current_channel, None)
 
+            # A set beside the list, so the "is this name new" test doesn't scan the list for every name
+            listed = self.channel_users[current_channel]
+            known = set(listed)
+
             # Process each user token
             for raw_user in raw_users:
                 # With multi-prefix an entry has every status symbol, highest first, and with
@@ -1142,8 +1149,9 @@ class EventsMixin:
                 raw_user = symbols[:1] + user
 
                 # Add user to the channel list if they are new
-                if raw_user not in self.channel_users[current_channel]:
-                    self.channel_users[current_channel].append(raw_user)
+                if raw_user not in known:
+                    known.add(raw_user)
+                    listed.append(raw_user)
 
                 # Generate and Save Color to self.gui.nickname_colors
                 # Check if the user already has a color assigned
@@ -1227,7 +1235,7 @@ class EventsMixin:
                 if nickname in self.away_users_dict:
                     del self.away_users_dict[nickname]
                 self.whois_data.pop(nickname, None)
-                self.whois_user_request = False
+                self.whois_requested.discard(self.casefold(nickname))
 
                 self.show_text(f"The nickname '{nickname}' doesn't exist on the server.\n")
             else:

@@ -21,7 +21,7 @@ class Reselect(unittest.TestCase):
             setattr(client, name, {})
         for name in ("joined_channels", "motd_lines", "pending_parts", "cap_who_for_chan"):
             setattr(client, name, [])
-        for name in ("names_pending", "switch_on_join", "whois_executed"):
+        for name in ("names_pending", "switch_on_join", "whois_executed", "whois_requested"):
             setattr(client, name, set())
         client.chantypes = ["#"]
         client.dm_list = ["NickServ"]

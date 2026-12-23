@@ -220,14 +220,20 @@ class TasksMixin:
         while self.loop_running:
             try:
                 await asyncio.sleep(600)
-                for channel in self.joined_channels:
-                    users = self.channel_users.get(channel, [])
-                    if users:
-                        for user in users:
-                            cleaned_user = user.lstrip(modes_to_strip)
-                            if cleaned_user not in self.who_user_data:
-                                await asyncio.sleep(10)
-                                await self.send_who(cleaned_user)
+                # Copies: joins, parts and NAMES replies change the live lists during each 10 s pause, and
+                # walking a list that changes skips entries.
+                for channel in list(self.joined_channels):
+                    for user in list(self.channel_users.get(channel, [])):
+                        cleaned_user = user.lstrip(modes_to_strip)
+                        if cleaned_user in self.who_user_data:
+                            continue
+                        await asyncio.sleep(10)
+                        # They may have left, or been answered by another WHO, while this one waited.
+                        if (not self.loop_running or channel not in self.joined_channels
+                                or user not in self.channel_users.get(channel, [])
+                                or cleaned_user in self.who_user_data):
+                            continue
+                        await self.send_who(cleaned_user)
             except asyncio.CancelledError:
                 # Only this task ends. The others go on, so loop_running is left alone.
                 logging.info("Exiting request_who_for_missing_users loop.")

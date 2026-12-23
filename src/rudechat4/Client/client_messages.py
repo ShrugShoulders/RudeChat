@@ -122,7 +122,7 @@ class MessagesMixin:
     async def get_direct_message_target(self, sender, target):
         if self.auto_whois == True:
             if sender not in self.whois_executed:
-                self.whois_user_request = True
+                self.whois_requested.add(self.casefold(sender))
                 await self.send_message(f'WHOIS {sender}')
                 self.whois_executed.add(sender)
             return target
