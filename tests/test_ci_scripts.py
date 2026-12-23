@@ -86,6 +86,15 @@ class CheckLibs(Bundle):
         self.assertIn("libqxcb.so", text)
         self.assertNotIn("libc.so.6", text)
 
+    def test_an_optional_plugin_may_miss_libraries(self):
+        self.elf("plugins/libqgtk3.so", b"")
+        self.elf("app", b"")
+        with self.ldd({"libqgtk3.so": "\tlibgtk-3.so.0 => not found\n"}):
+            code, text = self.run_script(check_libs, self.folder, "--optional", "libqgtk3.so")
+            self.assertEqual(code, 0)
+            self.assertIn("(optional) libgtk-3.so.0", text)
+            self.assertEqual(self.run_script(check_libs, self.folder)[0], 1)  # Without the option it still fails
+
     def test_a_bundle_with_everything_passes(self):
         self.elf("app", b"")
         with self.ldd({"app": "\tlibc.so.6 => /lib/libc.so.6 (0x1)\n"}):
@@ -102,3 +111,19 @@ class CheckLibs(Bundle):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PackageRequirements(unittest.TestCase):
+    """The .deb and the .rpm must name the system libraries the bundle links to."""
+    WORKFLOW = (Path(__file__).resolve().parent.parent / ".github" / "workflows" / "build-installers.yml").read_text(encoding="utf-8")
+
+    def test_the_deb_depends_on_the_libraries_the_build_installs(self):
+        control = next(line for line in self.WORKFLOW.splitlines() if line.strip().startswith("Depends: libegl1"))
+        for package in ("libegl1", "libgl1", "libxkbcommon-x11-0", "libxcb-cursor0", "libdbus-1-3", "libfontconfig1",
+                        "libfreetype6", "libglib2.0-0", "libwayland-cursor0", "libwayland-egl1"):
+            self.assertIn(package, control)
+
+    def test_the_rpm_requires_the_wayland_libraries(self):
+        requires = next(line for line in self.WORKFLOW.splitlines() if line.strip().startswith("Requires:       mesa-libGL"))
+        self.assertIn("libwayland-cursor", requires)
+        self.assertIn("libwayland-egl", requires)

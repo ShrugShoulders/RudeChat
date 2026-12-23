@@ -173,6 +173,8 @@ jobs:
           Section: utils
           Priority: optional
           Architecture: amd64
+          Depends: libegl1, libgl1, libxkbcommon-x11-0, libxcb-cursor0, libdbus-1-3, libfontconfig1, libfreetype6, libglib2.0-0, libx11-xcb1, libxcb-icccm4, libxcb-image0, libxcb-keysyms1, libxcb-randr0, libxcb-render-util0, libxcb-shape0, libxcb-xinerama0, libxcb-xkb1, libwayland-cursor0, libwayland-egl1
+          Recommends: libgtk-3-0
           Maintainer: Your Name <you@example.com>
           Description: rudechat PyQt6 Application
           EOF
@@ -198,7 +200,7 @@ jobs:
         run: |
           # Only the libraries the .rpm declares in Requires: below. Anything else the bundle needs shows up in the
           # library check, not here by luck.
-          dnf install -y python3 rpm-build binutils tar gzip file findutils git glibc-common mesa-libEGL mesa-libGL libxkbcommon-x11 xcb-util-cursor dbus-libs freetype fontconfig glib2
+          dnf install -y python3 rpm-build binutils tar gzip file findutils git glibc-common mesa-libEGL mesa-libGL libxkbcommon-x11 xcb-util-cursor dbus-libs freetype fontconfig glib2 libwayland-cursor libwayland-egl
 
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -223,7 +225,7 @@ jobs:
       # The offscreen test never loads the X11 plugin. This lists every library the bundle links to and this
       # machine, which has only the declared Requires: installed, does not have.
       - name: Check the libraries the .rpm must require
-        run: python3 .github/scripts/check_libs.py dist/rudechat
+        run: python3 .github/scripts/check_libs.py dist/rudechat --optional libqgtk3.so
 
       # The same app with the real X11 plugin, on a virtual display. The display server is installed after the
       # library check, so its own libraries can't hide a missing Requires:.
@@ -253,7 +255,9 @@ jobs:
           License:        GPLv3
           Source0:        rudechat-${VERSION_BASE}.tar.gz
           Source1:        rudechat.png
-          Requires:       mesa-libGL, mesa-libEGL, freetype, fontconfig, glib2, libxkbcommon-x11, xcb-util-cursor, dbus-libs
+          Requires:       mesa-libGL, mesa-libEGL, freetype, fontconfig, glib2, libxkbcommon-x11, xcb-util-cursor, dbus-libs, libwayland-cursor, libwayland-egl
+          # Qt's GTK theme plugin only styles dialogs like the desktop. Without it Qt uses its own look.
+          Recommends:     gtk3
 
           %description
           rudechat PyQt6 Application
