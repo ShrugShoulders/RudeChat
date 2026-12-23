@@ -31,11 +31,24 @@
 - [x] `sts`, to upgrade a plain connection to TLS
 - [x] `invite-notify` and `account-tag`
 - [x] `labeled-response`
+- [ ] `draft/read-marker`, so your read position follows you between devices
+- [ ] `draft/message-redaction`, with a `/delete` command that removes a message for everyone
+- [ ] `standard-replies` (`FAIL`, `WARN` and `NOTE`), shown as readable messages in place of raw codes
+- [ ] `cap-notify`, to react when a server adds or drops a capability mid-session (check first whether `CAP NEW` and `CAP DEL` are already handled)
 
 ## Connection
 - [x] SOCKS5 and HTTP CONNECT proxy support, for Tor, `.onion` servers and locked-down networks
 - [x] SASL `ECDSA-NIST256P-CHALLENGE`
 - [ ] `STARTTLS` and `WEBIRC`
+- [ ] Pin a server's certificate fingerprint on first connect, as a safer choice than Ignore Cert for self-signed servers
+
+## ZNC
+- [x] ZNC Network field, `/znc`, `/znc import` and `/attach`
+- [ ] Replay only the lines you missed with `znc.in/playback`, so a reconnect shows no overlap
+- [ ] ZNC Client ID field (`user@client/network:password`), so each client gets its own backlog
+- [ ] Show each network's state in the server tree (not connected to IRC), and dim detached channels
+- [ ] Connect to every network on a ZNC after `/znc import`
+- [ ] Notice a ZNC when ZNC Connection isn't ticked, and offer to switch it on
 
 ## File transfer
 - [x] DCC send, receive and chat (`/dcc`, plain TCP, active and passive, resume). See [docs/dcc.md](docs/dcc.md)
@@ -49,3 +62,7 @@
 - [x] Saved layouts: name a whole arrangement and switch between them, like themes
 - [x] One server and channel tree, in place of the server drop-down and the channel list
 - [ ] Split chat: two or more channels side by side in one window
+- [ ] Tab completion offers recent speakers first
+- [ ] A separate sound for each event: mention, private message and highlight
+- [ ] `/part` removes the channel from the auto-join list
+- [ ] Cap the number of lines kept in the chat view (tabled)

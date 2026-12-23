@@ -84,7 +84,7 @@ Event filters are `QObject`s installed on the input box with `installEventFilter
 
 | Filter | Purpose |
 | --- | --- |
-| `TabEventFilter` | Tab completes `/commands` (if the cursor is in the first word) and nicknames from the user list. Uses `gui.tab_complete_terminator` after a nickname at the start of a line. |
+| `TabEventFilter` | Tab completes `/commands` (if the cursor is in the first word) and nicknames from the user list. Uses `gui.tab_complete_terminator` after a nickname at the start of a line. With several matches each further Tab shows the next one (wrapping round) and Shift+Tab the one before, until the text or cursor changes. `handle_tab_complete` keeps the matches in `last`. |
 | `ArrowKeyEventFilter` | Up and Down walk through `entry_history` |
 | `EnterFilter` (pop-out only) | Handles Enter in a pop-out input box |
 

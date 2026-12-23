@@ -130,6 +130,7 @@ Run it after a change that touches the area. Each item names the code that handl
 **Input box**
 
 - [ ] Tab completes a nickname from the user list, with the `tab_complete_terminator` after it at the start of a line.
+- [ ] With several matches (`al` with alice, alan, Albert), each Tab shows the next one and Shift+Tab the previous. Typing or moving the cursor starts over.
 - [ ] Tab on `/jo` should complete to `/join `. (`COMMAND_LIST` in `Components/rude_input_filters.py`)
 - [ ] Up and Down arrows walk the last ten entries. (`ArrowKeyEventFilter`)
 - [ ] The formatting shortcuts (Ctrl+B, Ctrl+I, Ctrl+S, Ctrl+/ and Ctrl+N or Ctrl+U) wrap selected text, and a coloured message renders in the chat view.
