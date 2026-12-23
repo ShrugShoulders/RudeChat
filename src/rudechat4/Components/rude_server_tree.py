@@ -169,14 +169,17 @@ class RudeServerTree(QTreeWidget):
         else:
             remove = menu.addAction("Close Info" if channel.startswith("!") else "Close DM")
         pop_out = menu.addAction("Pop Out")
+        split = menu.addAction("Open Beside")
         chosen = menu.exec(self.viewport().mapToGlobal(position))
-        if chosen not in (remove, pop_out):
+        if chosen not in (remove, pop_out, split):
             return
         # Both act on the server on screen, so show this one first. The item may be gone once that is done.
         if server != self.gui.irc_client.server_name:
             self.gui.find_and_select_server(server)
         if chosen == pop_out:
             self.gui.open_pop_out_window(channel)
+        elif chosen == split:
+            self.gui.open_split_pane(channel)
         elif remove.text() == "Leave Channel":
             spawn(client.leave_channel(channel, "Bye!"), loop=client.loop)
         else:

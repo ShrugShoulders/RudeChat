@@ -136,18 +136,19 @@ class AlertsMixin:
         """
         try:
             thread = None
+            private = bool(channel_name) and not channel_name.startswith(tuple(self.chantypes))
             if self.is_reading_private_chat(channel_name):
                 pass
             elif sys.platform.startswith("linux"):
-                thread = threading.Thread(target=self.linux_trigger_sound, daemon=True)  # A stuck player must not keep RudeChat running
+                thread = threading.Thread(target=self.linux_trigger_sound, args=(private,), daemon=True)  # A stuck player must not keep RudeChat running
 
             elif sys.platform == "darwin":
                 # macOS-specific notification sound using afplay
-                thread = threading.Thread(target=self.mac_trigger_sound, daemon=True)
+                thread = threading.Thread(target=self.mac_trigger_sound, args=(private,), daemon=True)
 
             elif sys.platform == "win32":
                 # Windows-specific notification using winsound
-                thread = threading.Thread(target=self.win_trigger_sound, daemon=True)
+                thread = threading.Thread(target=self.win_trigger_sound, args=(private,), daemon=True)
 
             if thread:
                 thread.start()
@@ -171,42 +172,43 @@ class AlertsMixin:
         else:
             return
 
-    def custom_sound_path(self):
-        """The file played for a ping when ``custom_sounds`` is on: the one chosen in the settings, or the built-in
-        one when none is chosen or the chosen one can't be played (that is logged once)."""
+    def custom_sound_path(self, private=False):
+        """The file played for a ping when ``custom_sounds`` is on. A private message tries the Private Message
+        Sound File first, then the Mention Sound File, then the built-in sound. A chosen file that can't be played
+        is skipped, and that is logged once."""
         built_in = os.path.join(G_SOURCE_DIR, "Resources", "Sounds", "Notification4.wav")
-        chosen = (getattr(self, 'custom_sound_file', '') or '').strip()
-        if not chosen:
-            return built_in
-        problem = sound.check_sound_file(chosen)
-        if problem is None:
-            return chosen
-        if getattr(self, 'sound_problem_logged', None) != chosen:
-            self.sound_problem_logged = chosen
-            logging.warning(f"{problem} Playing the built-in sound instead.")
+        chosen = [getattr(self, 'private_sound_file', '')] if private else []
+        chosen.append(getattr(self, 'custom_sound_file', ''))
+        for path in (path.strip() for path in chosen if path and path.strip()):
+            problem = sound.check_sound_file(path)
+            if problem is None:
+                return path
+            if getattr(self, 'sound_problem_logged', None) != path:
+                self.sound_problem_logged = path
+                logging.warning(f"{problem} Using another sound instead.")
         return built_in
 
-    def play_custom_sound(self):
-        problem = sound.play_sound_file(self.custom_sound_path())
+    def play_custom_sound(self, private=False):
+        problem = sound.play_sound_file(self.custom_sound_path(private))
         if problem:
             logging.error(f"Could not play the notification sound: {problem}")
 
-    def mac_trigger_sound(self):
+    def mac_trigger_sound(self, private=False):
         if self.custom_sounds:
-            self.play_custom_sound()
+            self.play_custom_sound(private)
         elif shutil.which("afplay"):
             subprocess.run(["afplay", "/System/Library/Sounds/Ping.aiff"], check=False)
 
-    def linux_trigger_sound(self):
+    def linux_trigger_sound(self, private=False):
         if self.custom_sounds:
-            self.play_custom_sound()
+            self.play_custom_sound(private)
         else:
             os.system("echo -e '\a'")
 
-    def win_trigger_sound(self):
+    def win_trigger_sound(self, private=False):
         try:
             if self.custom_sounds:
-                self.play_custom_sound()
+                self.play_custom_sound(private)
                 return
             import winsound
             duration = 75  # milliseconds

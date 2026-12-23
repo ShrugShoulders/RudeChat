@@ -228,6 +228,7 @@ class CommandsMixin:
                 "/macros - Shows the macros folder",
                 "/fortunes - Shows the fortunes folder",
                 "/sounds - Shows custom ping sound folder",
+                "/split <channel> - Shows a channel or chat in a pane beside the main chat. /unsplit [channel] closes it, or every pane",
                 "/mock <string> - uses mocking such as: tHiS Is a StRiNg.",
                 "Macros: To add a macro, save a .txt file with your chosen macro and add it to the Art folder within your installation directory.",
                 "Fortune Lists: dadjoke(jokes your dad makes), yomama(YO MAMA SO FAT), therules(Ferengi Rules of Acquisition)",

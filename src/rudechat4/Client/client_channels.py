@@ -34,13 +34,49 @@ class ChannelMixin:
             self.gui.highlight_who_channels()
             self.gui.update_channel_label()
 
-    def remember_channel(self, channel, key=None):
-        """Add a channel you joined by hand to this server's ``auto_join_channels`` in the settings.
+    def cmd_split(self, args):
+        """/split <channel or nick>: show a joined channel or an open chat in a pane beside the main chat."""
+        if len(args) != 2:
+            self.show_text("Usage: /split <channel>\n")
+            return
+        name = next((name for name in self.joined_channels if self.casefold(name) == self.casefold(args[1])), None)
+        if name is None:
+            self.show_text(f"You are not in {args[1]}, so it can't be shown in a pane.\n")
+            return
+        if self.gui.irc_client is not self:
+            self.show_text("Select this server first, then use /split.\n")
+            return
+        if (self.server_name, name) in self.gui.pop_out_windows:
+            self.show_text(f"{name} is already in its own window or pane.\n")
+            return
+        self.gui.open_split_pane(name)
 
-        A channel already listed (any spelling) is left alone. A ZNC connection keeps its own channels, so
-        nothing is saved for it. A failed save is logged and does not stop the join.
+    def cmd_unsplit(self, args):
+        """/unsplit [channel]: close one pane, or every pane of this server, and show the chat in the main view again."""
+        if self.gui.irc_client is not self:
+            self.show_text("Select this server first, then use /unsplit.\n")
+            return
+        if self.gui.close_split_panes(args[1] if len(args) > 1 else None) == 0:
+            self.show_text("There is no pane to close.\n")
+
+    RECENT_SPEAKERS = 50
+
+    def note_speaker(self, channel, nickname):
+        """Remember who spoke last in a channel, so Tab offers them first."""
+        if getattr(self, "recent_speakers", None) is None:
+            self.recent_speakers = {}
+        names = self.recent_speakers.setdefault(self.casefold(channel), [])
+        folded = self.casefold(nickname)
+        names[:] = [nickname] + [name for name in names if self.casefold(name) != folded]
+        del names[self.RECENT_SPEAKERS:]
+
+    def change_auto_join(self, channel, add, key=None):
+        """Add ``channel`` to this server's ``auto_join_channels`` in the settings, or take it out (``add`` False).
+
+        A channel is matched in any spelling and a key is kept with it. A ZNC connection keeps its own channels,
+        so nothing is saved for it. A failed save is logged and does not stop the join or the part.
         """
-        if self.znc_connection or channel not in self.joined_channels:
+        if self.znc_connection:
             return
         try:
             settings = config_store.read_file(self.config)
@@ -48,14 +84,30 @@ class ChannelMixin:
                 return
             entries = self._parse_channel_list(settings.get('IRC', 'auto_join_channels', fallback=''))
             folded = self.casefold(channel)
-            if any(self.casefold(rude_ircutil.split_channel_key(entry)[0]) == folded for entry in entries):
-                return
-            entries.append(f"{channel} {key}" if key else channel)
+            listed = [entry for entry in entries if self.casefold(rude_ircutil.split_channel_key(entry)[0]) == folded]
+            if add:
+                if listed:
+                    return
+                entries.append(f"{channel} {key}" if key else channel)
+            else:
+                if not listed:
+                    return
+                entries = [entry for entry in entries if entry not in listed]
             settings.set('IRC', 'auto_join_channels', ','.join(entries))
             config_store.write_file(self.config, settings)
             self.auto_join_channels = entries
         except Exception as e:
-            logging.error(f"Could not save {channel} to the auto join list: {e}")
+            logging.error(f"Could not update the auto join list for {channel}: {e}")
+
+    def remember_channel(self, channel, key=None):
+        """Add a channel you joined by hand to the auto join list, once the join was sent."""
+        if channel in self.joined_channels:
+            self.change_auto_join(channel, True, key)
+
+    def forget_saved_channel(self, channel):
+        """Take a channel you left out of the auto join list, so it isn't joined again on the next connect."""
+        if channel.startswith(tuple(self.chantypes)):
+            self.change_auto_join(channel, False)
 
     @staticmethod
     def unsafe_word(text):
@@ -623,6 +675,8 @@ class ChannelMixin:
             else:
                 await self.send_message(f'PART {channel}')
             self.pending_parts.append(self.casefold(channel))
+
+        self.forget_saved_channel(channel)
 
         # The user list and the status flags are only valid while we are in the channel.
         self.forget_channel_users(channel)

@@ -99,10 +99,31 @@ class WindowsMixin:
         widget, ui = window
         ui.channel = new
         widget.setWindowTitle(str(new))
+        if getattr(ui, 'docked', False):
+            ui.dock_title.setText(str(new))
         names = self.popped_out_channels.get(server_name, [])
         names[:] = [new if name == old else name for name in names]
 
-    def open_pop_out_window(self, usrchannel):
+    def split_panes(self, server_name=None):
+        """The ``(channel, widget, ui)`` of every split pane, for one server or all of them."""
+        return [(key[1], window, ui) for key, (window, ui) in list(self.pop_out_windows.items())
+                if getattr(ui, 'docked', False) and (server_name is None or key[0] == server_name)]
+
+    def open_split_pane(self, usrchannel):
+        """Show a channel or private chat in a pane beside the main chat, with its own entry box."""
+        self.open_pop_out_window(usrchannel, docked=True)
+
+    def close_split_panes(self, usrchannel=None):
+        """Close the panes of the server on screen, or only the one for ``usrchannel``. Returns how many closed."""
+        folded = self.irc_client.casefold(usrchannel) if usrchannel else None
+        closed = 0
+        for channel, _window, ui in self.split_panes(self.irc_client.server_name):
+            if folded is None or self.irc_client.casefold(channel) == folded:
+                ui.pop_in_window()
+                closed += 1
+        return closed
+
+    def open_pop_out_window(self, usrchannel, docked=False):
         # pop_out_windows is keyed by (server_name, channel_or_nick) so two servers can both have #general.
         server_name = self.irc_client.server_name
         key = (server_name, usrchannel)
@@ -123,17 +144,23 @@ class WindowsMixin:
         ui.parentGui = self
         ui.channel = usrchannel
         ui.server_name = server_name
+        ui.docked = docked
         ui.irc_client = self.irc_client  # Set before setupUi, which loads messages and users from it
         ui.setupUi(window)
         window.setWindowTitle(str(usrchannel))
-        window.resize(self.app_size[0], self.app_size[1])
+        if docked:
+            self.chat_columns.addWidget(window)  # Beside the chat. The splitter shares the room out.
+        else:
+            window.resize(self.app_size[0], self.app_size[1])
         window.show()
 
         # Save reference to keep it alive
         self.pop_out_windows[key] = [window, ui]
         self.append_to_pop_out_dict(usrchannel)
         self.irc_client.update_gui_channel_list()
-        self.force_click()
+        # A pane leaves the main view alone, unless it took the channel that was on screen
+        if not docked or self.irc_client.casefold(self.irc_client.current_channel or '') == self.irc_client.casefold(usrchannel):
+            self.force_click()
         if self.log_on:
             logging.info(f"Listed Pop Out Windows: {self.pop_out_windows}")
 

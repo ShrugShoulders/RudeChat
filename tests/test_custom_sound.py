@@ -100,6 +100,28 @@ class Choice(unittest.TestCase):
                 getattr(client, name)()
             play.assert_called_once_with(self.chosen)
 
+    def test_private_messages_use_their_own_file_and_fall_back_to_the_mention_file(self):
+        other = self.chosen + ".other.wav"
+        open(other, "wb").close()
+        self.addCleanup(os.remove, other)
+        client = self.client(self.chosen)
+        client.private_sound_file = other
+        self.assertEqual(client.custom_sound_path(private=True), other)
+        self.assertEqual(client.custom_sound_path(private=False), self.chosen)
+        client.private_sound_file = ""
+        self.assertEqual(client.custom_sound_path(private=True), self.chosen)
+        client.private_sound_file = other + ".gone"
+        self.assertEqual(client.custom_sound_path(private=True), self.chosen)
+
+    def test_a_private_ping_asks_for_the_private_sound(self):
+        client = self.client(self.chosen)
+        client.custom_sounds = True
+        with mock.patch.object(sound, "play_sound_file", return_value=None), \
+                mock.patch.object(type(client), "custom_sound_path", return_value=self.chosen) as path:
+            client.linux_trigger_sound(True)
+            client.linux_trigger_sound()
+        self.assertEqual([call.args for call in path.call_args_list], [(True,), (False,)])
+
     def test_the_setting_is_read_and_defaults_to_blank(self):
         temporary_settings(self)
         base = "[IRC]\nserver_name = A\nserver = s\nport = 6697\nnickname = n\nssl_enabled = True\n"

@@ -84,7 +84,7 @@ Event filters are `QObject`s installed on the input box with `installEventFilter
 
 | Filter | Purpose |
 | --- | --- |
-| `TabEventFilter` | Tab completes `/commands` (if the cursor is in the first word) and nicknames from the user list. Uses `gui.tab_complete_terminator` after a nickname at the start of a line. With several matches each further Tab shows the next one (wrapping round) and Shift+Tab the one before, until the text or cursor changes. `handle_tab_complete` keeps the matches in `last`. |
+| `TabEventFilter` | Tab completes `/commands` (if the cursor is in the first word) and nicknames from the user list. Uses `gui.tab_complete_terminator` after a nickname at the start of a line. With several matches each further Tab shows the next one (wrapping round) and Shift+Tab the one before, until the text or cursor changes. `handle_tab_complete` keeps the matches in `last`. Nicknames come in the order of who spoke last in the channel on screen (`client.recent_speakers`, filled by `note_speaker`), then the user list order. |
 | `ArrowKeyEventFilter` | Up and Down walk through `entry_history` |
 | `EnterFilter` (pop-out only) | Handles Enter in a pop-out input box |
 
@@ -119,6 +119,8 @@ Theme values come from the app settings, which `RudeGui.read_config` reads. `Rud
 - The selected-channel colour is appended to the channel list style sheet as `selection-background-color`.
 
 `IRC_COLORS` in `Util/rude_formatter.py` maps IRC colour codes `00` to `98` to hex values. The decoder uses it when it builds `QTextCharFormat` objects.
+
+**Split panes** are pop-outs that sit inside the main window. `open_split_pane` calls `open_pop_out_window(docked=True)`, which adds the pop-out's widget to `RudeGui.chat_columns`, a `QSplitter` that holds the chat and every pane. A docked `RudePopout` has a title row with a Close button, hides its user list, and leaves the splitter through `pop_in_window` (which `setParent(None)`s the widget instead of closing a window). Messages reach it the same way as a floating pop-out, through `gui.pop_out_windows`. `split_panes` lists them and `close_split_panes` closes them.
 
 **Pop-out windows** are themed by `RudePopout.set_theme`, piece for piece as the main window is: `window_*` for the window, topic and user labels, `chat_*` for the chat, `entry_*` (with `entry_selected_bg` and the entry font) for the message box, the format preview and the Pop In button, `list_*` for the user list, `scrollbar_bg` and `url_color` for scroll bars and topic links. `apply_font_change` runs it again for every open pop-out whenever the settings are applied, so a changed theme shows at once.
 

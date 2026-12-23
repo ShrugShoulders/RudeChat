@@ -931,6 +931,7 @@ class EventsMixin:
                 target = await self.get_direct_message_target(sender, target)
                 await self.prepare_direct_message(sender, target, gmessage, timestamp, mode_symbol, znc_privmsg, when=when)
             else:
+                self.note_speaker(target, sender)
                 await self.handle_channel_message(sender, target, gmessage, timestamp, mode_symbol, znc_privmsg, when=when)
 
             await self.notify_user_if_mentioned(gmessage, target, sender, timestamp, private=private)

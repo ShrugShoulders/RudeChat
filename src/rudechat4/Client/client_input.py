@@ -112,6 +112,8 @@ class InputMixin:
                 await self.join_and_who(args[1], key)
                 self.remember_channel(args[1], key)
             case "query": await self.cmd_query(args, timestamp)
+            case "split": self.cmd_split(args)
+            case "unsplit": self.cmd_unsplit(args)
             case "dcc": await self.cmd_dcc(args)
             case "cq": self.cmd_cq(args)
             case "op" | "deop" | "voice" | "devoice": await self.cmd_status_mode(primary_command, args)

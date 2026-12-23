@@ -5,7 +5,7 @@ import logging
 from PyQt6.QtCore import QTimer, Qt
 from PyQt6.QtGui import QGuiApplication, QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
-    QApplication, QComboBox, QGridLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget,
+    QApplication, QComboBox, QGridLayout, QLabel, QSizePolicy, QSplitter, QVBoxLayout, QWidget,
 )
 
 from rudechat4.Components.rude_channel_list_widget import RudeChannelListWidget
@@ -148,7 +148,11 @@ class LayoutMixin:
 
         self.side_splitter = RudeSplitter(Qt.Orientation.Horizontal,
                                           pixels=self.side_width or self.user_selector_list.list_width())
-        self.side_splitter.addWidget(chat_pane)
+        # The chat and any split panes (see ``open_split_pane``), side by side
+        self.chat_columns = QSplitter(Qt.Orientation.Horizontal)
+        self.chat_columns.setChildrenCollapsible(False)
+        self.chat_columns.addWidget(chat_pane)
+        self.side_splitter.addWidget(self.chat_columns)
         self.side_splitter.addWidget(side_pane)
 
         # Split, the channels and server drop-down have a pane of their own on the left

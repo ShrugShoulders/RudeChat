@@ -131,6 +131,10 @@ Run it after a change that touches the area. Each item names the code that handl
 
 - [ ] Tab completes a nickname from the user list, with the `tab_complete_terminator` after it at the start of a line.
 - [ ] With several matches (`al` with alice, alan, Albert), each Tab shows the next one and Shift+Tab the previous. Typing or moving the cursor starts over.
+- [ ] Tab completes people who spoke last in the channel first.
+- [ ] `/split #channel` shows it in a pane beside the main chat with its own entry box. Typing in the pane sends to that channel. Close, or `/unsplit`, puts it back in the list.
+- [ ] A private message plays the Private Message Sound File, and a mention the Mention Sound File.
+- [ ] `/part #channel` removes it from Auto-Join Channels. `/join #channel` adds it.
 - [ ] Tab on `/jo` should complete to `/join `. (`COMMAND_LIST` in `Components/rude_input_filters.py`)
 - [ ] Up and Down arrows walk the last ten entries. (`ArrowKeyEventFilter`)
 - [ ] The formatting shortcuts (Ctrl+B, Ctrl+I, Ctrl+S, Ctrl+/ and Ctrl+N or Ctrl+U) wrap selected text, and a coloured message renders in the chat view.

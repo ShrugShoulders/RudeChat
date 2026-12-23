@@ -61,8 +61,8 @@
 - [x] Channel tabs above or below the chat, in place of the channel list
 - [x] Saved layouts: name a whole arrangement and switch between them, like themes
 - [x] One server and channel tree, in place of the server drop-down and the channel list
-- [ ] Split chat: two or more channels side by side in one window
-- [ ] Tab completion offers recent speakers first
-- [ ] A separate sound for each event: mention, private message and highlight
-- [ ] `/part` removes the channel from the auto-join list
+- [x] Split chat: two or more channels side by side in one window (`/split`, `/unsplit`)
+- [x] Tab completion offers recent speakers first
+- [x] A separate sound for a mention and for a private message (there are no highlight words yet)
+- [x] `/part` removes the channel from the auto-join list, and `/join` adds it
 - [ ] Cap the number of lines kept in the chat view (tabled)

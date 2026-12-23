@@ -11,7 +11,7 @@ COMMAND_LIST = [
     'unignore', 'kick', 'invite', 'clear', 'mac', 'notice', 'connect', 'disconnect', 'reconnect', 'detach', 'attach', 'znc', 'watch', 'broadcast',
     'logs', 'fortunes', 'macros', 'swhois', 'mock', 'dcc', 'saslkey', 'caps', 'cancel', 'op', 'deop', 'voice', 'devoice',
     'ban', 'unban', 'kickban', 'knock', 'scrollback', 'chathistory', 'reply', 'react', 'unreact', 'motd', 'lusers', 'admin', 'info', 'version', 'stats', 'search', 'oper',
-    'invitelist', 'exceptlist', 'quietlist', 'sounds'
+    'invitelist', 'exceptlist', 'quietlist', 'sounds', 'split', 'unsplit'
 ]
 
 
@@ -78,7 +78,7 @@ class TabEventFilter(QObject):
                 kind = 'command'
             else:
                 user_list = [self.user_list.item(i).text() for i in range(self.user_list.count())]
-                matches = self.all_matches(last_word, user_list)
+                matches = self.all_matches(last_word, self.recent_first(user_list))
                 kind = 'nick'
             if not matches:
                 return
@@ -109,6 +109,19 @@ class TabEventFilter(QObject):
         self.field.setText(text + last['suffix'])
         self.field.setCursorPosition(cursor)
         last['text'], last['cursor'] = self.field.text(), self.field.cursorPosition()
+
+    def recent_first(self, names):
+        """``names`` with the people who spoke last in the channel on screen first, the rest in list order."""
+        client = self.get_client()
+        speakers = getattr(client, 'recent_speakers', None) or {}
+        channel = getattr(client, 'current_channel', None)
+        casefold = getattr(client, 'casefold', str.lower)
+        recent = speakers.get(casefold(channel), []) if channel else []
+        if not recent:
+            return names
+        modes = ''.join(client.mode_values)
+        rank = {casefold(name): place for place, name in enumerate(recent)}
+        return sorted(names, key=lambda name: rank.get(casefold(name.lstrip(modes)), len(rank)))  # Stable: the rest keep their order
 
     def all_matches(self, input_text, candidates):
         """Every entry that starts with ``input_text`` (case insensitive), without mode prefixes, once each."""

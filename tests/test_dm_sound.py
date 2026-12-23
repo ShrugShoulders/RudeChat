@@ -17,7 +17,7 @@ class DmSound(unittest.TestCase):
         client.sounds, client.popups = [], []
         client.gui = SimpleNamespace(irc_client=None, trigger_desktop_notification=lambda *a, **k: client.popups.append(a))
         client.gui.irc_client = client if displayed else object()
-        sound = lambda: client.sounds.append(True)
+        sound = lambda *args: client.sounds.append(True)
         client.linux_trigger_sound = client.mac_trigger_sound = client.win_trigger_sound = sound
         return client
 

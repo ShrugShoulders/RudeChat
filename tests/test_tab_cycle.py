@@ -10,6 +10,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PyQt6.QtWidgets import QApplication, QLineEdit, QListWidget
 
 from rudechat4.Components.rude_input_filters import TabEventFilter
+from test_capabilities import RudeChatClient
 
 app = QApplication.instance() or QApplication([])
 
@@ -78,9 +79,45 @@ class TabCycle(unittest.TestCase):
         self.type("/ba")
         self.assertEqual([self.press() for _ in range(4)], ["/back ", "/banlist ", "/ban ", "/back "])
 
+    def test_recent_speakers_come_first(self):
+        client = SimpleNamespace(mode_values=["@", "+"], current_channel="#Chat", recent_speakers={"#chat": ["Albert", "alan"]},
+                                 casefold=str.lower)
+        self.tab.get_client = lambda: client
+        self.type("al")
+        self.assertEqual([self.press() for _ in range(4)], ["Albert: ", "alan: ", "alice: ", "Albert: "])
+
+    def test_other_channels_speakers_do_not_count(self):
+        client = SimpleNamespace(mode_values=["@", "+"], current_channel="#other", recent_speakers={"#chat": ["Albert"]},
+                                 casefold=str.lower)
+        self.tab.get_client = lambda: client
+        self.type("al")
+        self.assertEqual(self.press(), "alice: ")
+
     def test_no_match_changes_nothing(self):
         self.type("zz")
         self.assertEqual(self.press(), "zz")
+
+
+@unittest.skipIf(RudeChatClient is None, "GUI dependencies are missing")
+class Speakers(unittest.TestCase):
+    def client(self):
+        client = RudeChatClient.__new__(RudeChatClient)
+        client.casemapping = "rfc1459"
+        client.recent_speakers = {}
+        return client
+
+    def test_the_latest_speaker_is_first_and_listed_once(self):
+        client = self.client()
+        for nick in ("alice", "bob", "Alice"):
+            client.note_speaker("#Chat", nick)
+        self.assertEqual(client.recent_speakers, {"#chat": ["Alice", "bob"]})
+
+    def test_the_list_is_capped(self):
+        client = self.client()
+        for number in range(80):
+            client.note_speaker("#chat", f"user{number}")
+        self.assertEqual(len(client.recent_speakers["#chat"]), client.RECENT_SPEAKERS)
+        self.assertEqual(client.recent_speakers["#chat"][0], "user79")
 
 
 if __name__ == "__main__":

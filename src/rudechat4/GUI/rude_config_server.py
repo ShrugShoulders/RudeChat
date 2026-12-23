@@ -9,7 +9,7 @@ from rudechat4.Util.rude_logger import configure_logging
 
 class RudeConfigServer(RudeConfigGui):
     # Fields that start empty when a file has no value, instead of the template's placeholder.
-    BLANK_BY_DEFAULT = ('nickserv_password', 'sasl_username', 'sasl_password', 'sasl_cert', 'sasl_key', 'sasl_ecdsa_key', 'znc_password', 'znc_user', 'znc_network', 'server_password', 'proxy_host', 'proxy_username', 'proxy_password', 'custom_sound_file', 'auto_join_channels', 'pronoun_channels', 'request_capabilities', 'disabled_capabilities', 'fallback_nicknames')
+    BLANK_BY_DEFAULT = ('nickserv_password', 'sasl_username', 'sasl_password', 'sasl_cert', 'sasl_key', 'sasl_ecdsa_key', 'znc_password', 'znc_user', 'znc_network', 'server_password', 'proxy_host', 'proxy_username', 'proxy_password', 'custom_sound_file', 'private_sound_file', 'auto_join_channels', 'pronoun_channels', 'request_capabilities', 'disabled_capabilities', 'fallback_nicknames')
 
     # A server can't be saved without these. The text is what an empty field shows.
     REQUIRED = {
@@ -34,7 +34,7 @@ class RudeConfigServer(RudeConfigGui):
         ('Display', ['use_time_stamp', 'show_hostmask', 'show_join_part_quit_nick', 'display_user_modes',
                      'use_irc_colors', 'green_text', 'replace_pronouns', 'pronoun_channels', 'use_emojis',
                      'emoji_smileys', 'emoji_outgoing', 'emoji_incoming']),
-        ('Notifications', ['use_beep_noise', 'notify_private_messages', 'custom_sounds', 'custom_sound_file', 'mention_note_color', 'activity_note_color']),
+        ('Notifications', ['use_beep_noise', 'notify_private_messages', 'custom_sounds', 'custom_sound_file', 'private_sound_file', 'mention_note_color', 'activity_note_color']),
         ('Behaviour', ['auto_whois', 'send_ctcp_response', 'use_auto_away', 'auto_away_minutes', 'send_burst', 'send_interval_ms']),
         ('IRCv3', ['chathistory_limit', 'send_typing', 'show_typing']),
         ('Logging', ['use_logging', 'log_on']),
@@ -57,6 +57,7 @@ class RudeConfigServer(RudeConfigGui):
         'znc_network': 'znc_connection',
         'auto_join_channels': 'use_auto_join',
         'custom_sound_file': 'custom_sounds',
+        'private_sound_file': 'custom_sounds',
         'pronoun_channels': 'replace_pronouns',
         'ignore_cert': 'ssl_enabled',
         'auto_away_minutes': 'use_auto_away',
@@ -112,7 +113,8 @@ class RudeConfigServer(RudeConfigGui):
             'notify_private_messages': ['Notify on Private Messages?', 'bool'],
             'auto_whois': ['Auto WHOIS Users?', 'bool'],
             'custom_sounds': ['Custom Sounds', 'bool'],
-            'custom_sound_file': ['Custom Sound File', 'sound'],
+            'custom_sound_file': ['Mention Sound File', 'sound'],
+            'private_sound_file': ['Private Message Sound File', 'sound'],
             'mention_note_color': ['Mention Channel Highlight', 'color'],
             'activity_note_color': ['Activity Channel Highlight', 'color'],
             'use_logging': ['Save Chat Logs to Files', 'bool'],

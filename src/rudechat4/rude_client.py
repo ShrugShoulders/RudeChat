@@ -103,6 +103,7 @@ class RudeChatClient(
         self.user_hostmasks = {}  # nickname -> (username, host), from names, JOIN, messages and NICK
         self.highlighted_channels = {}
         self.mentions = {}
+        self.recent_speakers = {}  # folded channel -> nicknames, the latest speaker first
         self.ASCII_ART_MACROS = {}
         self.tasks = {}
         self.account_cache = {}

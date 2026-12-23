@@ -57,5 +57,39 @@ class RememberChannel(unittest.TestCase):
         self.assertEqual(self.saved(), "#a")
 
 
+class ForgetChannel(unittest.TestCase):
+    def setUp(self):
+        temporary_settings(self)
+
+    def saved(self):
+        return config_store.read_server_settings("Home").get("IRC", "auto_join_channels")
+
+    def part(self, listed, channel, znc=False):
+        save("Home", ENTRY.format(listed))
+        client = make_client()
+        client.config, client.znc_connection = "Home", znc
+        client.auto_join_channels = listed.split(",")
+        client.joined_channels = [channel]
+        client.forget_saved_channel(channel)
+        return client
+
+    def test_parting_takes_the_channel_off_the_list(self):
+        client = self.part("#a,#b hunter2,#c", "#B")
+        self.assertEqual(self.saved(), "#a,#c")
+        self.assertEqual(client.auto_join_channels, ["#a", "#c"])
+
+    def test_a_channel_not_listed_changes_nothing(self):
+        self.part("#a", "#b")
+        self.assertEqual(self.saved(), "#a")
+
+    def test_zNC_keeps_its_own_channels_on_part(self):
+        self.part("#a", "#a", znc=True)
+        self.assertEqual(self.saved(), "#a")
+
+    def test_a_private_chat_is_not_a_channel(self):
+        self.part("#a", "alice")
+        self.assertEqual(self.saved(), "#a")
+
+
 if __name__ == "__main__":
     unittest.main()

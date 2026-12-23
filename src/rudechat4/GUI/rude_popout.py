@@ -5,7 +5,7 @@ from PyQt6.QtCore import QCoreApplication, QEvent, QMetaObject, QObject, Qt
 from PyQt6.QtGui import QColor, QIcon, QKeySequence, QShortcut, QTextCursor
 from PyQt6.QtWidgets import (QWidget, 
     QAbstractItemView, QAbstractScrollArea, QHBoxLayout, QLabel, QListView, QPushButton,
-    QSizePolicy, QVBoxLayout,
+    QSizePolicy, QToolButton, QVBoxLayout,
 )
 
 from rudechat4.GUI.gui_theme import entry_style
@@ -48,6 +48,7 @@ class RudePopout(QObject):
         self.history_index = 0
         self.entry_history = []
         self._formatter = None
+        self.docked = False  # True for a pane inside the main window (a split), False for a window of its own
 
     def setupUi(self, Form):
         Form.setWindowIcon(QIcon(ICON_FILE))
@@ -103,7 +104,7 @@ class RudePopout(QObject):
         self.input = RudeMessageEntry(
             Form, spell_enabled=self.parentGui.spellcheck_enabled, spell_language=self.parentGui.spellcheck_language,
             nick_provider=self.spellcheck_nicknames, format_shortcuts=self.parentGui.shortcut_keys)
-        self.input.setFrame(True)
+        self.input.setFrame(not self.docked)  # A pane's entry is framed like the main window's, which has no frame
         sizePolicy = QSizePolicy(
             QSizePolicy.Policy.Expanding,
             QSizePolicy.Policy.Preferred
@@ -131,6 +132,25 @@ class RudePopout(QObject):
         self.chat_pane = QWidget(Form)
         self.content.setContentsMargins(0, 0, 0, 0)
         self.chat_pane.setLayout(self.content)
+
+        if self.docked:
+            # A pane has no title bar of its own. Its name and a Close button share the topic's row, so the
+            # chat and entry box line up with the main window's, which has no extra row above them.
+            self.horizontalLayout.setContentsMargins(0, 0, 0, 0)  # The main window's chat pane has none either
+            self.dock_title = QLabel(str(self.channel), Form)
+            self.dock_title.setTextFormat(Qt.TextFormat.PlainText)  # A nickname comes from the network
+            self.dock_close = QToolButton(Form)
+            self.dock_close.setText("\u2715")
+            self.dock_close.setAutoRaise(True)
+            self.dock_close.setToolTip("Close this pane and show the channel in the main chat again")
+            self.dock_close.clicked.connect(self.pop_in_window)
+            self.chat_area.removeWidget(self.topic_label)
+            row = QHBoxLayout()
+            row.setSpacing(5)
+            row.addWidget(self.dock_title)
+            row.addWidget(self.topic_label, 1)
+            row.addWidget(self.dock_close)
+            self.chat_area.insertLayout(0, row)
 
         # ===============================
         #       RIGHT: SIDEBAR
@@ -229,7 +249,7 @@ class RudePopout(QObject):
         if self.splitter.indexOf(self.side_pane) != side:
             self.splitter.insertWidget(side, self.side_pane)
         self.splitter.held = side
-        self.side_pane.setVisible(place != 'hidden')  # Closing the window still pops the channel back in
+        self.side_pane.setVisible(place != 'hidden' and not self.docked)  # A pane gives its room to the chat
         self.splitter.apply()
         self.topic_label.setVisible(self.parentGui.show_topic)
 
@@ -259,6 +279,8 @@ class RudePopout(QObject):
         self.topic_label.setStyleSheet(label_style)
         self.topic_label.set_link_color(g.url_color)
         self.user_label.setStyleSheet(label_style)
+        if getattr(self, 'docked', False):
+            self.dock_title.setStyleSheet(label_style)
         self.display_text.setStyleSheet(f"""
             color: {g.chat_fg};
             background-color: {g.chat_bg};
@@ -343,9 +365,17 @@ class RudePopout(QObject):
 
         """)
 
+    def fit_dock_row(self):
+        """Make the Close button as tall as a line of the topic, so the pane's chat starts where the main chat does."""
+        if self.docked:
+            height = self.topic_label.fontMetrics().height()
+            self.dock_close.setFixedSize(height + 6, height)
+
     def apply_font_change(self):
         """The font or colour settings changed. Restyle this window, and the text already in it."""
         self.set_theme(self.form)
+        if getattr(self, 'docked', False):
+            self.fit_dock_row()
         restyle_font(self.display_text, self.parentGui.chat_font_family, self.parentGui.chat_font_size,
                      getattr(self.parentGui, 'chat_font_style', ''))
 
@@ -370,6 +400,7 @@ class RudePopout(QObject):
         self.pushButton.clicked.connect(self.pop_in_window)
         self.input.setFocus()
         self.set_theme(Form)
+        self.fit_dock_row()
         self.load_channel_messages()
         self.load_user_list()
         self.set_topic()
@@ -382,12 +413,18 @@ class RudePopout(QObject):
         event.accept()
 
     def pop_in_window(self):
-        self.form.close()
+        if self.docked:
+            self.form.hide()
+            self.form.setParent(None)  # Out of the main window's splitter
+            self.form.deleteLater()
+        else:
+            self.form.close()
         self.parentGui.remove_from_pop_out_dict(self.channel, self.server_name)
         # Only touch the visible lists when this pop-out's server is the one on screen.
         if self.parentGui.irc_client is self.irc_client:
             self.irc_client.update_gui_channel_list()
-            self.parentGui.pop_out_return(self.channel)
+            if not self.docked:  # Closing a pane leaves the main view where it is
+                self.parentGui.pop_out_return(self.channel)
 
     def insert_and_scroll(self):
         self.display_text.moveCursor(QTextCursor.MoveOperation.End)
@@ -443,7 +480,8 @@ class RudePopout(QObject):
                 self.topic_label.setText(str(topic))
         except Exception as e:
             logging.error(f"Error setting topic: {e}")
-            self.topic_label.setText(str(self.channel), link_channels=False)
+            # A pane shows the name beside the topic already, so it only says there is no topic
+            self.topic_label.setText("Topic: N/A" if getattr(self, "docked", False) else str(self.channel), link_channels=False)
             return
 
     def insert_and_send_message(self):

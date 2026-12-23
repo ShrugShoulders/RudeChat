@@ -9,7 +9,7 @@ Anything that doesn't start with `/` is sent as a message to the current channel
 | Command | Purpose |
 | --- | --- |
 | `/join <channel> [key]` | Join a channel and request its user list. When the server lets you in, the channel is shown, unless you have moved to another server by then. A join that an invite triggers, or a start-up auto-join, doesn't take the view. The key is remembered for a rejoin after a kick, and forgotten if the server refuses it (`475`). |
-| `/part <channel> [reason]` | Leave a channel. The name can be in any capitals. When you are not connected, the channel is only closed here and nothing is sent. Its topic, mentions and WHO mark are dropped, and the chat history stays. |
+| `/part <channel> [reason]` | Leave a channel. The name can be in any capitals. When you are not connected, the channel is only closed here and nothing is sent. Its topic, mentions and WHO mark are dropped, and the chat history stays. The channel is also taken out of `auto_join_channels` in the settings, so it isn't joined again at the next connect. A ZNC connection keeps its own list. |
 | `/detach <channel>` | Detach from a channel |
 | `/list` | Send `LIST` and open the channel list window |
 | `/sw <channel>` | Return a popped-out channel to the main window. It reports an error if you aren't in the channel or it isn't popped out |
@@ -93,6 +93,8 @@ Anything that doesn't start with `/` is sent as a message to the current channel
 | `/cowsay` | Send text in a cow speech bubble |
 | `/fortune [list]` | Send a random entry from a fortune list, or from a random list. The name must be one of the lists in the Fortunes folder. Anything else is reported with the names that exist |
 | `/mock` | Send text in alternating case |
+| `/split <channel>` | Show a channel or open chat you are in, on the server on screen, in a pane beside the main chat. It has its own entry box, topic and chat, and no user list. While it is in a pane the main view doesn't list it. The tree and channel list menus have the same thing as Open Beside. |
+| `/unsplit [channel]` | Close that pane, or every pane of this server, and put the channel back in the main list. A pane's Close button does the same. |
 | `/logs`, `/macros`, `/fortunes`, `/swhois`, `/sounds` | Open the matching folder in your file manager |
 | `/help` | Print the command list |
 

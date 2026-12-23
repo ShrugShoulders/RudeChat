@@ -77,9 +77,13 @@ class RudeChannelListWidget(QListWidget):
         pop_out_action = QAction("Pop Out", self)
         pop_out_action.triggered.connect(lambda _, item=selected_item.text(): self.gui.open_pop_out_window(item))
 
+        split_action = QAction("Open Beside", self)
+        split_action.triggered.connect(lambda _, item=selected_item.text(): self.gui.open_split_pane(item))
+
         # Add actions to menu
         menu.addAction(remove_action)
         menu.addAction(pop_out_action)
+        menu.addAction(split_action)
 
         # Show menu at cursor position
         menu.exec(self.mapToGlobal(pos))
