@@ -111,7 +111,10 @@ class ConnectionPassword(unittest.TestCase):
             asyncio.run(client.connect_to_server("unused.rudeserver"))
         finally:
             asyncio.open_connection = original
-        return client.sent
+        # Without TLS the password waits for the capability list, so nothing has left yet.
+        self.assertEqual(client.sent, [])
+        line, client.held_pass = client.held_pass, None
+        return [line] if line else []
 
     def test_server_password_is_sent(self):
         self.assertEqual(self.connect(server_password="s3cret"), ["PASS s3cret"])

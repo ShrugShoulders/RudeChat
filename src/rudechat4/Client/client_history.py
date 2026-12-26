@@ -149,15 +149,27 @@ class HistoryMixin:
             logging.error(f"Could not read the playback time: {e}")
         self.load_history_floors()
 
+    _saved_state = None   # What the last successful save wrote, so an unchanged history isn't written again
+
+    def _history_state(self, file_path):
+        """Everything a save writes. The lines are the same string objects from save to save, so taking and
+        comparing this costs little next to reading and rewriting the file."""
+        chats = tuple((host, tuple((name, tuple(lines)) for name, lines in table.items()))
+                      for host, table in self.channel_messages.items())
+        return file_path, chats, self.moved_hosts, self.playback_since, tuple(sorted(self.history_floor.items()))
+
     async def save_channel_messages(self):
         file_path = os.path.join(G_CONFIG_DIR, f'channel_messages_{self.server_name}.json')
-        temp_path = file_path + '.tmp'
 
         # One lock per server name, shared by every client, so saves of the same file never overlap.
         # It is released on any exit, including a cancelled wait_for at shutdown.
         async with self.gui.save_lock(self.server_name):
             since = self.playback_since  # Taken now: no newer than the lines about to be written
             try:
+                state = self._history_state(file_path)
+                if state == self._saved_state and os.path.exists(file_path):
+                    return
+
                 # Read existing data
                 existing_messages = {}
                 if os.path.exists(file_path):
@@ -182,16 +194,23 @@ class HistoryMixin:
                     for server, chats in existing_messages.items()
                 }
 
-                # Write to a temp file, then swap it in, so a failed or cancelled save leaves the old file intact
-                touch_private(temp_path)  # The history holds private messages. Only the owner may read the file.
-                async with aiofiles.open(temp_path, 'w') as file:
-                    await file.write(json.dumps(existing_messages, indent=2))
-                os.replace(temp_path, file_path)
+                # A temp file, flushed to disk and swapped in, so a crash or a failed save leaves the old file
+                # intact. Only the owner may read it: the history holds private messages. The flush can be slow,
+                # so it runs in a thread. A save that is cancelled still waits for it, or the next save could
+                # be overwritten by this older one.
+                writing = asyncio.ensure_future(asyncio.to_thread(
+                    write_text_atomically_sync, file_path, json.dumps(existing_messages, indent=2), private=True))
+                try:
+                    await asyncio.shield(writing)
+                except asyncio.CancelledError:
+                    await writing
+                    raise
                 if since:
                     touch_private(self.playback_path())
                     with open(self.playback_path(), 'w', encoding='utf-8') as file:
                         file.write(str(since))
                 self.save_history_floors()
+                self._saved_state = state
 
             except Exception as e:
                 logging.error(f"Error occurred while saving channel messages: {e}")
@@ -278,17 +297,4 @@ class HistoryMixin:
         # Initialize the server name
         server_name = self.server
 
-        # Determine if it's a channel or DM
-        is_channel = any(channel.startswith(prefix) for prefix in self.chantypes)
-        if is_channel:  # It's a channel
-            if server_name not in self.channel_messages:
-                self.channel_messages[server_name] = {}
-            if channel not in self.channel_messages[server_name]:
-                self.channel_messages[server_name][channel] = []
-            self.channel_messages[server_name][channel].append(formatted_message)
-        else:  # It's a DM
-            if server_name not in self.channel_messages:
-                self.channel_messages[server_name] = {}
-            if channel not in self.channel_messages[server_name]:
-                self.channel_messages[server_name][channel] = []
-            self.channel_messages[server_name][channel].append(formatted_message)
+        self.channel_messages.setdefault(server_name, {}).setdefault(channel, []).append(formatted_message)

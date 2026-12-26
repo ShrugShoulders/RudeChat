@@ -345,6 +345,7 @@ class RepliesMixin:
                         whois_response += f"\nSuggested /ignore mask: {ignore_suggestion}\n"
 
                         self.whois_display(whois_response)
+                        self.show_whois_to_asker(nickname, whois_response)
                         await self.save_whois_to_file(nickname)
                 case _:
                     field = self.WHOIS_FIELDS.get(tokens.command)

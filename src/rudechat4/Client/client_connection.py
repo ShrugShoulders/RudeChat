@@ -67,6 +67,7 @@ class ConnectionMixin:
         self.sts_undo()
         self.refresh_connection_settings(config_file)
         self.sts_apply()
+        self.held_pass, self.registration_held = None, False
 
         # Close this client's previous socket (if any) before opening a new one.
         await self.close_connection()
@@ -106,7 +107,12 @@ class ConnectionMixin:
             if password:
                 # A password with a space, or one that starts with ':', must go as the trailing parameter.
                 trailing = ':' if (not password or ' ' in password or password.startswith(':')) else ''
-                await self.send_message(f'PASS {trailing}{password}')
+                line = f'PASS {trailing}{password}'
+                # Without TLS, the server may still ask for it (sts). The password waits for the capability list.
+                if not self.ssl_enabled and self.sts_enabled():
+                    self.held_pass = line
+                else:
+                    await self.send_message(line)
 
         except (CertificateRejected, ZncLoginRefused) as e:
             self.show_text(f"{e}\n")
@@ -215,6 +221,9 @@ class ConnectionMixin:
         name = f"{user}@{client_id}" if client_id else user
         return f"{name}/{network}:{password}" if network else f"{name}:{password}"
 
+    held_pass = None            # A PASS line kept back until the server has said whether it wants TLS (sts)
+    registration_held = False   # True while PASS, NICK and USER wait for that answer
+
     async def send_initial_commands(self):
         self.show_text(f'Sent client registration commands.\n')
         self.cap_reset()
@@ -223,10 +232,27 @@ class ConnectionMixin:
         # Start capability negotiation
         await self.send_message('CAP LS 302')
 
+        if self.held_pass:
+            self.registration_held = True
+        else:
+            await self.send_registration()
+
+    async def release_registration(self):
+        """Send what was held back. Called once the server has not asked for TLS: after its capability list, when it
+        turns out to have none, or when it has said nothing for a while."""
+        if self.registration_held:
+            self.registration_held = False
+            await self.send_registration()
+
+    async def send_registration(self):
+        """``PASS`` if it was held back, then ``NICK`` and ``USER``."""
+        line, self.held_pass = self.held_pass, None
+        if line:
+            await self.send_message(line)
         if self.znc_connection:
             await self.send_message(f'NICK {self.znc_user}')
             await self.send_message(f'USER {self.znc_user} 0 * :{self.znc_user}')
-        elif not self.znc_connection:
+        else:
             self.restore_base_nickname()
             await self.send_message(f'NICK {self.nickname}')
             await self.send_message(f'USER {self.nickname} 0 * :{self.nickname}')
@@ -310,6 +336,7 @@ class ConnectionMixin:
             self.gui.download_channel_list.clear()  # The /list results are this server's
         self.whois_executed.clear()
         self.whois_requested.clear()
+        self.whois_askers = None
 
         # Start the WHO and WHOIS passes over for the next connection. Keep the entries that are not
         # channels (direct messages and the !HELP! style tabs), which are listed to be skipped.
@@ -394,15 +421,14 @@ class ConnectionMixin:
         self.update_gui_channel_list()
 
     async def reconnect(self, config_file):
-        """Try to reconnect after a lost connection, then give up.
+        """Reconnect after a lost connection, retrying until it works.
 
         Waits a growing delay between attempts (15 s, 30 s, 60 s... or 5 s, 10 s... for ZNC,
-        capped at 5 minutes). If every attempt fails it stops this client's loops and tells the
-        user to run /connect, instead of retrying forever. /disconnect and /connect can
-        interrupt it at any time, because ``reconnecting`` is true while it runs.
+        capped at 5 minutes, then every 5 minutes for as long as it takes). Only a refusal that
+        trying again won't change (a bad login, a ban, a certificate) stops it. /disconnect and
+        /connect can interrupt it at any time, because ``reconnecting`` is true while it runs.
         """
         disconnected_server = config_file  # The server's name, which may hold dots
-        MAX_RETRIES = 5
         MAX_DELAY = 300
         delay = 15 if not self.znc_connection else 5
         if self.disconnect_requested:
@@ -418,10 +444,12 @@ class ConnectionMixin:
                 self.show_text(notice, store=False)
             self.add_server_message(notice)
 
-            for attempt in range(1, MAX_RETRIES + 1):
+            attempt = 0
+            while not self.disconnect_requested:
+                attempt += 1
                 try:
                     self.add_server_message(f"****Server {disconnected_server} Disconnected\n")
-                    self.add_server_message(f"****Attempt {attempt} of {MAX_RETRIES} in {delay} seconds\n")
+                    self.add_server_message(f"****Attempt {attempt} in {delay} seconds\n")
                     await asyncio.sleep(delay)
 
                     await self.connect(config_file)
@@ -440,17 +468,9 @@ class ConnectionMixin:
                     return False
 
                 except Exception as e:
-                    logging.error(f"Failed to reconnect ({attempt}/{MAX_RETRIES}): {e}")
+                    logging.error(f"Failed to reconnect (attempt {attempt}): {e}")
                     delay = min(delay * 2, MAX_DELAY)
 
-            # Every attempt failed. Stop this client's loops and leave the retry to the user.
-            logging.error(f"Giving up reconnecting to {disconnected_server} after {MAX_RETRIES} attempts.")
-            message = f"Could not reconnect to {disconnected_server} after {MAX_RETRIES} attempts. Type /connect {disconnected_server} to try again.\n"
-            self.add_server_message(message)
-            if self.gui.irc_client is self:
-                self.show_text(message, store=False)
-            self.is_connected = False
-            await self.shutdown_connection()
             return False
         finally:
             self.reconnecting = False

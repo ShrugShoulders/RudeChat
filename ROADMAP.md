@@ -31,10 +31,10 @@
 - [x] `sts`, to upgrade a plain connection to TLS
 - [x] `invite-notify` and `account-tag`
 - [x] `labeled-response`
-- [ ] `draft/read-marker`, so your read position follows you between devices
-- [ ] `draft/message-redaction`, with a `/delete` command that removes a message for everyone
-- [ ] `standard-replies` (`FAIL`, `WARN` and `NOTE`), shown as readable messages in place of raw codes
-- [ ] `cap-notify`, to react when a server adds or drops a capability mid-session (check first whether `CAP NEW` and `CAP DEL` are already handled)
+- [x] `draft/read-marker`, so your read position follows you between devices
+- [x] `draft/message-redaction`, with a `/delete` command that removes a message for everyone
+- [x] `standard-replies` (`FAIL`, `WARN` and `NOTE`), shown as readable messages in place of raw codes
+- [x] `cap-notify`, to react when a server adds or drops a capability mid-session
 
 ## Connection
 - [x] SOCKS5 and HTTP CONNECT proxy support, for Tor, `.onion` servers and locked-down networks
@@ -63,6 +63,6 @@
 - [x] One server and channel tree, in place of the server drop-down and the channel list
 - [x] Split chat: two or more channels side by side in one window (`/split`, `/unsplit`)
 - [x] Tab completion offers recent speakers first
-- [x] A separate sound for a mention and for a private message (there are no highlight words yet)
+- [x] A separate sound for a mention and for a private message and highlight words of your own
 - [x] `/part` removes the channel from the auto-join list, and `/join` adds it
 - [ ] Cap the number of lines kept in the chat view (tabled)

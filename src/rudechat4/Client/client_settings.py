@@ -77,6 +77,7 @@ class SettingsMixin:
         ('custom_sounds', 'custom_sounds', 'bool', _MISSING),
         ('custom_sound_file', 'custom_sound_file', 'str', ''),
         ('private_sound_file', 'private_sound_file', 'str', ''),
+        ('highlight_words', 'highlight_words', 'str', ''),
         ('use_logging', 'use_logging', 'bool', _MISSING),
         ('replace_pronouns', 'replace_pronouns', 'bool', _MISSING),
         ('send_ctcp_response', 'send_ctcp_response', 'bool', _MISSING),

@@ -144,7 +144,7 @@ class PopOutRename(unittest.TestCase):
         self.assertNotIn(("Example", "bob"), gui.pop_out_windows)
         self.assertEqual(gui.popped_out_channels["Example"], ["robert", "#chan"])
         self.assertEqual(ui.channel, "robert")
-        self.assertEqual(titles, ["robert"])
+        self.assertEqual(titles, ["robert (Example)"])
 
     def test_another_server_with_the_same_nick_is_left_alone(self):
         gui, ui, titles = self.gui()

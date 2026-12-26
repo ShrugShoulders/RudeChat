@@ -33,7 +33,7 @@ class HistoryCase:
         client.chathistory_limit = 100
         client.update_gui_channel_list = lambda: None
         client.save_dm_list = self.noop
-        client.gui.force_click = lambda tab: client.shown.append(("click", tab))
+        client.gui.switch_channel = lambda tab: client.shown.append(("redraw", tab))
         client.enabled_caps.update({cap, "batch", "server-time"} if cap else set())
 
         async def send_message(message, tags=None):
@@ -220,7 +220,7 @@ class ChatHistory(HistoryCase, unittest.TestCase):
         self.run_feed(client, self.batch("h1", "#chat", [("bob", "older", "2026-12-19T09:00:00.000Z")]))
         stored = self.stored(client)
         self.assertEqual((stored[1], stored[2]), ("<bob> older\n", "<amy> newer\n"))
-        self.assertIn(("click", "#chat"), client.shown)
+        self.assertIn(("redraw", "#chat"), client.shown)
 
     def test_scrollback_with_nothing_more_says_so(self):
         client = self.client()

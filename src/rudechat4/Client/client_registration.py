@@ -27,6 +27,7 @@ class Registration:
     SYNC_TIMEOUT = 0.30  # seconds of quiet that end a ZNC sync
     MAX_WAIT_TIME = 60
     READ_TIMEOUT = 5  # seconds without data before the periodic checks run
+    CAP_WAIT = 10  # seconds to wait for the capability list before sending a held password anyway
     NICKSERV_WAIT = 5  # seconds to wait for NickServ to answer before joining anyway
     NICKSERV_DONE_WORDS = (
         "identified", "recognized", "recognised", "password accepted",
@@ -70,6 +71,10 @@ class Registration:
 
                 if data is not None and await self.process(data):
                     return
+
+                # A server that ignores CAP never answers it, and is waiting for NICK and USER.
+                if client.registration_held and asyncio.get_running_loop().time() - start_time >= self.CAP_WAIT:
+                    await client.release_registration()
 
                 # Runs after each read, and after a quiet READ_TIMEOUT. NickServ may have gone silent.
                 if await self.try_finish():
@@ -129,6 +134,8 @@ class Registration:
     async def handle(self, tokens, line):
         """Act on one server line. True means registration is over."""
         client = self.client
+        if tokens.command in ("421", "451"):   # The server has no CAP command
+            await client.release_registration()
         match tokens.command:
             case "WALLOPS": await client.bprtcl_to_server(tokens)
             case "ACCOUNT": client.prtcl_ACCOUNT(tokens)
@@ -288,6 +295,7 @@ class Registration:
             case "900":
                 self.logged_in = True
             case "396": pass
+            case "MARKREAD": client.prtcl_MARKREAD(tokens)   # Sent with each JOIN
             case "BATCH": client.prtcl_BATCH(tokens)  # ZNC wraps its playback in batches
             case _:
                 if client.log_on:

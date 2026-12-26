@@ -229,6 +229,9 @@ class SendAndReceive(Base):
             await until(lambda: not offer.live)
             server.close()
             self.assertEqual(offer.state, "done")
+            # The fake sender reads the acknowledgements in its own task, which may not have run yet when the
+            # download ends, so wait for the last one instead of reading the list at once.
+            await until(lambda: acks and acks[-1] == len(data))
             self.assertEqual(acks[-1], len(data))
             self.assertEqual(acks, sorted(acks))
         run(go())

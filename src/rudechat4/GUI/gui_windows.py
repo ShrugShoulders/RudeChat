@@ -10,7 +10,7 @@ from PyQt6.QtWidgets import (
 
 from rudechat4.GUI.dcc_window import DccWindow
 from rudechat4.GUI.list_window import ChannelListWindow
-from rudechat4.GUI.rude_popout import RudePopout
+from rudechat4.GUI.rude_popout import RudePopout, pop_out_title
 from rudechat4.GUI.settings_window import SettingsWindow
 from rudechat4.GUI.user_data_display import RudeUserData
 from rudechat4.GUI.window_theme import apply_window_theme
@@ -100,9 +100,9 @@ class WindowsMixin:
         self.pop_out_windows[(server_name, new)] = window
         widget, ui = window
         ui.channel = new
-        widget.setWindowTitle(str(new))
+        widget.setWindowTitle(pop_out_title(new, server_name))
         if getattr(ui, 'docked', False):
-            ui.dock_title.setText(str(new))
+            ui.dock_title.setText(pop_out_title(new, server_name))
         names = self.popped_out_channels.get(server_name, [])
         names[:] = [new if name == old else name for name in names]
 
@@ -168,7 +168,7 @@ class WindowsMixin:
         ui.docked = docked
         ui.irc_client = self.irc_client  # Set before setupUi, which loads messages and users from it
         ui.setupUi(window)
-        window.setWindowTitle(str(usrchannel))
+        window.setWindowTitle(pop_out_title(usrchannel, server_name))
         if docked:
             self.chat_columns.addWidget(window)  # Beside the chat. The splitter shares the room out.
         else:
@@ -185,7 +185,19 @@ class WindowsMixin:
         if self.log_on:
             logging.info(f"Listed Pop Out Windows: {self.pop_out_windows}")
 
-    def open_user_info(self, usr):
+    async def open_query_from_pane(self, client, nickname):
+        """Open a private chat picked in a pop-out's user list, and make sure it can be seen."""
+        await client.command_parser(f"/query {nickname}")
+        name = client.dm_name(nickname)
+        entry = self.pop_out_windows.get((client.server_name, name))
+        if entry:  # The chat has its own window or pane already
+            entry[0].window().raise_()
+            entry[0].window().activateWindow()
+        elif self.irc_client is not client:  # Its tab is on a server that isn't on screen
+            self.find_and_select_server(client.server_name)
+            self.force_click(name)
+
+    def open_user_info(self, usr, client=None):
         try:
             self.user_info_window = QWidget()
             self.user_info_ui = RudeUserData(parent=self)
@@ -196,7 +208,7 @@ class WindowsMixin:
             self.user_info_window.setWindowTitle(f"User Info - {usr}")
 
             # Retrieve WHO data if it exists
-            who_info = self.irc_client.user_details(usr)
+            who_info = (client or self.irc_client).user_details(usr)
             if who_info:
                 self.user_info_ui.set_user_data(who_info)
 

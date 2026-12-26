@@ -22,6 +22,10 @@ from rudechat4.Util.format_codes import shorthand_to_codes
 from rudechat4.Util.rude_formatter import RudeFormatter, restyle_font
 from rudechat4.global_variables import ICON_FILE
 
+def pop_out_title(channel, server_name):
+    """What a pop-out or pane is headed: two networks can both have a #chat."""
+    return f"{channel} ({server_name})"
+
 class EnterFilter(QObject):
     def __init__(self, gui):
         super().__init__()
@@ -137,7 +141,7 @@ class RudePopout(QObject):
             # A pane has no title bar of its own. Its name and a Close button share the topic's row, so the
             # chat and entry box line up with the main window's, which has no extra row above them.
             self.horizontalLayout.setContentsMargins(0, 0, 0, 0)  # The main window's chat pane has none either
-            self.dock_title = QLabel(str(self.channel), Form)
+            self.dock_title = QLabel(pop_out_title(self.channel, self.server_name), Form)
             self.dock_title.setTextFormat(Qt.TextFormat.PlainText)  # A nickname comes from the network
             self.dock_close = QToolButton(Form)
             self.dock_close.setText("\u2715")
@@ -179,7 +183,7 @@ class RudePopout(QObject):
 
         # * List of users (clickable items) *
         self.user_list = RudeUserListWidget(parent=Form, client=self.irc_client, channel=self.channel,
-                                            fixed_width=False)
+                                            fixed_width=False, gui=self.parentGui)
         sizePolicy = QSizePolicy(
             QSizePolicy.Policy.Preferred,
             QSizePolicy.Policy.Expanding
@@ -414,6 +418,8 @@ class RudePopout(QObject):
 
     def pop_in_window(self):
         if self.docked:
+            if self.parentGui.listed_pane is self:
+                self.parentGui.show_users_of(None)  # Takes the list back, so it goes with the pane
             self.form.hide()
             self.form.setParent(None)  # Out of the main window's splitter
             self.form.deleteLater()
@@ -454,15 +460,16 @@ class RudePopout(QObject):
     def tag_text(self, formatted_text):
         cursor = self.display_text.textCursor()
         cursor.movePosition(QTextCursor.MoveOperation.End)  # Always append, wherever the user last clicked
-        cursor.beginEditBlock()  # One layout pass for all the runs of a line
-        try:
-            for text, char_format in formatted_text:
-                try:
-                    cursor.insertText(text, char_format)
-                except Exception as e:
-                    logging.error(f"Error in tag_text: {e}")
-        finally:
-            cursor.endEditBlock()
+        with self.display_text.keeping_place():
+            cursor.beginEditBlock()  # One layout pass for all the runs of a line
+            try:
+                for text, char_format in formatted_text:
+                    try:
+                        cursor.insertText(text, char_format)
+                    except Exception as e:
+                        logging.error(f"Error in tag_text: {e}")
+            finally:
+                cursor.endEditBlock()
 
     def load_channel_messages(self):
         try:
@@ -580,6 +587,8 @@ class RudePopout(QObject):
             self.user_list.addItem(user)
 
         self.highlight_away_users()
+        if self.docked and self.parentGui.listed_pane is self:  # Its list is in the main window's side pane
+            self.parentGui.update_users_label()
 
     def highlight_away_users(self):
         try:

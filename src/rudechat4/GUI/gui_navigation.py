@@ -119,6 +119,8 @@ class NavigationMixin:
         clean_name = selected_server.split(" ")
         actual_server = clean_name[0]
 
+        self.show_users_of(None)  # A change in the main chat shows its users
+
         # Replace self.irc_client with the client instance associated with the selected server.
         self.irc_client = self.clients.get(actual_server, None)
 
@@ -200,6 +202,7 @@ class NavigationMixin:
                     return
                     
                 clicked_channel_name = clicked_channel_item.text()
+                self.show_users_of(None)  # A click in the channel list is about the main chat
                 current_selected_channel = self.irc_client.current_channel
 
                 # Ready to type, also when the channel clicked is the one already open
@@ -291,6 +294,8 @@ class NavigationMixin:
 
             # No topic for DMs
             self.topic_label.setText(f"{channel_name}", link_channels=False)
+
+        self.update_users_label()  # The count over the list is for the chat just switched to
 
     def the_force_click(self, index):
         # Set background of currently selected channel back to default

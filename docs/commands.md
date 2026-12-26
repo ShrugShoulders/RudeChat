@@ -29,6 +29,8 @@ Anything that doesn't start with `/` is sent as a message to the current channel
 | `/chathistory <latest\|before\|after\|around\|between\|targets> ...` | The server's `CHATHISTORY`, for this tab. A reference is `msgid=<id>`, `timestamp=<time>` or a time such as `2026-12-19T12:00:00Z`. `latest`, `before` and `after` are shown and saved. `around` and `between` are shown only. `targets <from> <to>` fetches the latest lines of every private chat active in that time. |
 | `/reply <text>` | Send text as a reply to the last message from someone else in this tab. With no text, drop a reply started from the right-click menu. |
 | `/react <emoji> [nick]` | React to the last message in this tab, or the last one from `nick`. `/unreact` takes it back. |
+| `/delete [reason]` | Delete your last message in this tab. Needs a server with `draft/message-redaction` and `echo-message`. |
+| `/deletefrom <nick> [reason]` | Delete the last message from `nick`, where the server lets you (channel operators). |
 | `/search [-a] <text>` | Search the saved history of the channel, or of every channel on the server with `-a`. It ignores case and formatting, and keeps the newest 50 matches. Results go to a `!SEARCH!` tab in the channel list, like `!HELP!`, and each new search is added below the last. The chat you typed in gets a one line summary. Close the tab with "Close Info" in its right-click menu. The tab is not saved when you quit. |
 | `/invite <user> <channel>` | Invite a user to a channel |
 | `/clear` | Clear the chat window and remove the saved messages for the current channel |
@@ -93,7 +95,7 @@ Anything that doesn't start with `/` is sent as a message to the current channel
 | `/cowsay` | Send text in a cow speech bubble |
 | `/fortune [list]` | Send a random entry from a fortune list, or from a random list. The name must be one of the lists in the Fortunes folder. Anything else is reported with the names that exist |
 | `/mock` | Send text in alternating case |
-| `/split <channel>` | Show a channel or open chat you are in, on the server on screen, in a pane beside the main chat. It has its own entry box, topic and chat, and no user list. While it is in a pane the main view doesn't list it. The tree and channel list menus have the same thing as Open Beside. |
+| `/split <channel>` | Show a channel or open chat you are in, on the server on screen, in a pane beside the main chat. It has its own entry box, topic and chat, and no user list. Panes and pop-outs are headed with the server name, as in `#chat (Libera)`. The user list beside the main chat shows the users of whichever of the two you are in: click a pane to list its users, and click the main chat or a channel to go back. While it is in a pane the main view doesn't list it. The tree and channel list menus have the same thing as Open Beside. |
 | `/unsplit [channel]` | Close that pane, or every pane of this server, and put the channel back in the main list. A pane's Close button does the same. |
 | `/logs`, `/macros`, `/fortunes`, `/swhois`, `/sounds` | Open the matching folder in your file manager |
 | `/help` | Print the command list |

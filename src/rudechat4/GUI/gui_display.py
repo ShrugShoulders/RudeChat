@@ -171,17 +171,18 @@ class DisplayMixin:
         cursor.movePosition(QTextCursor.MoveOperation.End)
 
         # One edit block means one layout pass for the whole group instead of one per run.
-        cursor.beginEditBlock()
-        try:
-            for text, char_format in formatted_text:
-                try:
-                    # Insertion happens at the end of the document,
-                    # leaving the user's view/selection undisturbed
-                    cursor.insertText(text, char_format)
-                except Exception as e:
-                    logging.error(f"Error in tag_text: {e}")
-        finally:
-            cursor.endEditBlock()
+        with self.chat_box.keeping_place():
+            cursor.beginEditBlock()
+            try:
+                for text, char_format in formatted_text:
+                    try:
+                        # Insertion happens at the end of the document,
+                        # leaving the user's view/selection undisturbed
+                        cursor.insertText(text, char_format)
+                    except Exception as e:
+                        logging.error(f"Error in tag_text: {e}")
+            finally:
+                cursor.endEditBlock()
         self.insert_and_scroll()
 
     def scroll_on_channel_click(self):

@@ -17,17 +17,56 @@ class UserListMixin:
         mode_symbol = self.get_mode_symbol(user_mode) if user_mode else ''
         self.id_label.setText( f"{mode_symbol}{nickname} | {channel}" + " ▷" )
 
+    listed_pane = None  # The split pane whose users are in the side pane, or None for the main chat's
+
+    def follow_focus(self, _old, new):
+        """Show the users of the chat you are in. Focus anywhere else, such as the user list, changes nothing."""
+        if new is None:
+            return
+        for _channel, _window, ui in self.split_panes():
+            if ui.form is new or ui.form.isAncestorOf(new):
+                self.show_users_of(ui)
+                return
+        main_chat = self.chat_columns.widget(0)
+        lists = (self.channel_selector_list, self.server_tree, self.server_selector_box)
+        if main_chat.isAncestorOf(new) or any(widget is new or widget.isAncestorOf(new) for widget in lists):
+            self.show_users_of(None)
+
+    def show_users_of(self, ui):
+        """Put a split pane's user list in the side pane, or the main chat's back with ``ui`` None.
+
+        The pane's own list is moved there, so it stays up to date and its menu acts on the pane's server.
+        """
+        shown = self.listed_pane
+        if ui is shown:
+            return
+        if shown is not None:
+            shown.users_selector.insertWidget(1, shown.user_list)  # Home again, under its label
+        self.listed_pane = ui
+        if ui is None:
+            self.user_selector_list.show()
+        else:
+            self.user_selector_list.hide()
+            layout = self.user_selector_list.parentWidget().layout()
+            layout.addWidget(ui.user_list)
+            ui.user_list.show()
+        self.update_users_label()
+
     def update_users_label(self):
         try:
-            if self.irc_client.is_away:
+            ui = self.listed_pane
+            client = ui.irc_client if ui else self.irc_client
+            channel = ui.channel if ui else client.current_channel
+            shown_list = ui.user_list if ui else self.user_selector_list
+            if client.is_away:
                 away_text = f"You're Away"
                 self.user_selector_label.setText(away_text)
                 self.user_selector_label.setStyleSheet(users_label_style(self, "red"))
             else:
-                user_num = len(self.irc_client.channel_users.get(self.irc_client.current_channel, []))
+                user_num = len(client.channel_users.get(channel, []))
 
                 if user_num == 0:
-                    user_num = self.user_selector_list.count()
+                    user_num = shown_list.count()
 
                 back_text = f"Users ({user_num})"
                 self.user_selector_label.setText(back_text)

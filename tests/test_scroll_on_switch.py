@@ -9,7 +9,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 try:
     from PyQt6.QtGui import QTextCharFormat
-    from PyQt6.QtWidgets import QApplication, QTextEdit
+    from PyQt6.QtWidgets import QApplication
+    from rudechat4.Components.rude_text_browser import RudeTextBrowser
     from rudechat4.rude_gui import RudeGui
 except ImportError:  # GUI dependencies are missing
     RudeGui = None
@@ -26,7 +27,7 @@ class ScrollOnSwitch(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def view(self):
-        box = QTextEdit()
+        box = RudeTextBrowser()
         box.resize(300, 100)
         box.show()
         self.app.processEvents()

@@ -10,7 +10,8 @@ from unittest import mock
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 try:
     from PyQt6.QtCore import Qt
-    from PyQt6.QtWidgets import QApplication, QFrame, QSplitter, QWidget
+    from PyQt6.QtWidgets import (QApplication, QComboBox, QFrame, QLabel, QLineEdit, QListWidget, QSplitter, QVBoxLayout, QWidget)
+    from rudechat4.GUI.gui_users import UserListMixin
     from rudechat4.GUI.gui_windows import WindowsMixin
     from rudechat4.GUI.rude_popout import RudePopout
     from test_capabilities import RudeChatClient
@@ -72,7 +73,7 @@ class Pane(unittest.TestCase):
         self.assertEqual(self.columns.count(), 2)
         self.assertIs(self.columns.widget(1), window)
         self.assertTrue(ui.docked)
-        self.assertEqual(ui.dock_title.text(), "#b")
+        self.assertEqual(ui.dock_title.text(), "#b (Net)")
         self.assertTrue(ui.side_pane.isHidden())  # No user list: the chat gets the room
 
     def test_a_pane_keeps_its_user_list_hidden_when_the_layout_changes(self):
@@ -148,7 +149,102 @@ class Pane(unittest.TestCase):
     def test_a_renamed_chat_renames_its_pane(self):
         window, ui = self.open("bob")
         self.gui.rename_pop_out("Net", "bob", "robert")
-        self.assertEqual(ui.dock_title.text(), "robert")
+        self.assertEqual(ui.dock_title.text(), "robert (Net)")
+        self.assertEqual(window.windowTitle(), "robert (Net)")
+
+    def test_a_panes_user_list_acts_through_the_main_window_for_its_own_server(self):
+        window, ui = self.open()
+        self.assertIs(ui.user_list.gui, self.gui)  # Not the pane's own widget, which can't open anything
+        self.assertIs(ui.user_list.irc_client, ui.irc_client)
+        ui.irc_client.mode_values = ["@"]
+        ui.user_list.addItem("@bob")
+        ui.user_list.setCurrentRow(ui.user_list.count() - 1)
+        self.gui.open_user_info = mock.Mock()
+        self.gui.irc_client = mock.MagicMock()  # Another server is on screen
+        ui.user_list.open_user_data_window()
+        self.gui.open_user_info.assert_called_once_with("bob", ui.irc_client)
+
+
+@unittest.skipIf(IMPORT_ERROR is not None, "GUI dependencies are missing")
+class SideUserList(unittest.TestCase):
+    """The side pane lists the users of whichever chat has the focus: the main one or a split pane."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        window = QWidget()
+        self.addCleanup(window.deleteLater)
+        layout = QVBoxLayout(window)
+        gui = self.gui = types.SimpleNamespace(listed_pane=None, user_selector_list=QListWidget(),
+                                               chat_columns=QSplitter(), channel_selector_list=QListWidget(),
+                                               server_tree=QListWidget(), server_selector_box=QComboBox(),
+                                               update_users_label=mock.Mock())
+        layout.addWidget(gui.user_selector_list)
+        self.entry = QLineEdit()
+        gui.chat_columns.addWidget(self.entry)  # The main chat
+        pane = QWidget()
+        gui.chat_columns.addWidget(pane)
+        self.ui = types.SimpleNamespace(form=pane, user_list=QListWidget(), users_selector=QVBoxLayout())
+        self.ui.users_selector.addWidget(QLabel())
+        self.ui.users_selector.addWidget(self.ui.user_list)
+        QWidget(pane).setLayout(self.ui.users_selector)
+        self.pane_entry = QLineEdit(pane)
+        gui.split_panes = lambda: [("#b", pane, self.ui)]
+        for name in ("follow_focus", "show_users_of"):
+            setattr(gui, name, types.MethodType(getattr(UserListMixin, name), gui))
+        self.side = layout
+
+    def shown(self):
+        return [self.side.itemAt(i).widget() for i in range(self.side.count())
+                if not self.side.itemAt(i).widget().isHidden()]
+
+    def test_focus_in_a_pane_lists_its_users(self):
+        self.gui.follow_focus(None, self.pane_entry)
+        self.assertEqual(self.shown(), [self.ui.user_list])
+        self.gui.update_users_label.assert_called_once()
+
+    def test_focus_back_in_the_main_chat_or_the_channel_list_restores_the_main_list(self):
+        for widget in (self.entry, self.gui.channel_selector_list):
+            self.gui.follow_focus(None, self.pane_entry)
+            self.gui.follow_focus(None, widget)
+            self.assertEqual(self.shown(), [self.gui.user_selector_list])
+            self.assertIs(self.ui.users_selector.itemAt(1).widget(), self.ui.user_list)  # Back in its pane
+
+    def test_focus_on_the_list_itself_or_nowhere_changes_nothing(self):
+        self.gui.follow_focus(None, self.pane_entry)
+        self.gui.follow_focus(self.pane_entry, self.ui.user_list)
+        self.gui.follow_focus(self.ui.user_list, None)
+        self.assertEqual(self.shown(), [self.ui.user_list])
+
+
+@unittest.skipIf(IMPORT_ERROR is not None or RudeChatClient is None, "GUI dependencies are missing")
+class Whois(unittest.TestCase):
+    def setUp(self):
+        self.client = client = RudeChatClient.__new__(RudeChatClient)
+        client.casemapping = "rfc1459"
+        client.whois_requested = set()
+        self.pane = mock.Mock()
+        client.gui = types.SimpleNamespace(pop_out_windows={("Net", "#a"): [None, self.pane]})
+
+    def test_the_reply_is_shown_once_in_the_pane_that_asked(self):
+        self.client.note_whois_request("Bob", self.pane)
+        self.client.show_whois_to_asker("bob", "WHOIS for bob:\n")
+        self.client.show_whois_to_asker("bob", "WHOIS for bob:\n")
+        self.pane.insert_text.assert_called_once_with("WHOIS for bob:")
+
+    def test_a_pane_closed_before_the_reply_is_left_alone(self):
+        self.client.note_whois_request("bob", self.pane)
+        self.client.gui.pop_out_windows.clear()
+        self.client.show_whois_to_asker("bob", "reply")
+        self.pane.insert_text.assert_not_called()
+
+    def test_asking_again_from_the_main_window_forgets_the_pane(self):
+        self.client.note_whois_request("bob", self.pane)
+        self.client.note_whois_request("bob")
+        self.client.show_whois_to_asker("bob", "reply")
+        self.pane.insert_text.assert_not_called()
 
 
 @unittest.skipIf(IMPORT_ERROR is not None or RudeChatClient is None, "GUI dependencies are missing")

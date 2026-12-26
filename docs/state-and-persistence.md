@@ -30,7 +30,7 @@ Attributes below are created in `RudeChatClient.__init__` ([`rude_client.py`](..
 | `time_zone` | `tzlocal` zone | `__init__` | CTCP `TIME` reply | No |
 | `reader`, `writer` | asyncio stream pair, `None` until connected | `connect_to_server`, `close_connection` | `handle_incoming_message`, `_await_welcome_message`, `send_message` | No. `close_connection` closes this client's socket on disconnect and before each new connection. |
 | `tasks` | `{task key: asyncio.Task}` | `RudeGui.init_client_with_config` and `create_tasks` | `cancel_client_tasks`, called by `shutdown_connection` (on `/disconnect`) and `create_tasks` (on `/connect`). `stop_async_loop` still uses `asyncio.all_tasks` for a full quit. | No |
-| `ping_threads` | `list[threading.Thread]` of notification sound threads | `trigger_beep_notification` | `wait_for_threads` (run by `thread_killer`) | No |
+| `ping_threads` | `list[threading.Thread]` of notification sound threads | `trigger_beep_notification` | `trigger_beep_notification` (drops finished ones before adding) | No |
 | `watcher` | `AutoAway` (created in `read_config`, replaced in `reload_config`; not in `__init__`) | `read_config`, `reload_config` | `handle_user_input`, `cmd_me`, `away_watcher` | No |
 
 ### Config values
@@ -91,7 +91,7 @@ Set by `prtcl_005` from the `ISUPPORT` line during registration. Each call first
 | --- | --- | --- | --- | --- |
 | `channel_messages` | `{server: {channel or nickname or bang channel: list[str]}}`. Each string is one finished display line ending in `\n`, with IRC control codes and 24-bit ANSI colour for nicknames already embedded. | `save_message`, `_log_channel_message`, `append_to_channel_history`, `user_input_*`, `query_msg_handler`, every `prtcl_*` join/part/quit/kick/nick/topic handler, `display_help`, `whois_display`, `cmd_mentions`, `load_channel_messages`; emptied for one channel by `RudeGui.clear_chat_window` | `RudeGui.display_last_messages` (last 800 lines), `RudePopout.load_channel_messages` (last 150), `save_channel_messages`, `trim_messages` | `channel_messages_<server_name>.json`. See below. |
 
-`save_channel_messages` reads the existing file, replaces the top-level key for this client's `server` with the in-memory copy, and writes the result with `indent=2`. It holds a per-server `asyncio.Lock` (`RudeGui.save_lock`) so saves of one file never overlap, and writes to `channel_messages_<server_name>.json.tmp` before replacing the real file, so a failed save leaves the old file intact. A history file that can't be read as one (at load or at save) is renamed to `…json.damaged` and a new one is started; the server's tab says so. If it can't be renamed it is not written over. The file belongs to one server, so history under an earlier address is merged into the one in use (`adopt_history`, after loading and when the address changes), older lines first, and the earlier key is dropped at the next save. A server with no `server_name` uses the name its settings are saved under. Earlier versions loaded its history from a shared `channel_messages_None.json`, so when it has no file of its own its lines are read from that one, which is left in place. Old `*.lock` files from earlier versions are no longer used and can be deleted.
+`save_channel_messages` reads the existing file, replaces the top-level key for this client's `server` with the in-memory copy, and writes the result with `indent=2`. It holds a per-server `asyncio.Lock` (`RudeGui.save_lock`) so saves of one file never overlap. It writes a temporary file, flushes it to disk and swaps it in, in a worker thread, so a crash or a failed save leaves the old file intact. A save with nothing new since the last one does nothing. A history file that can't be read as one (at load or at save) is renamed to `…json.damaged` and a new one is started; the server's tab says so. If it can't be renamed it is not written over. The file belongs to one server, so history under an earlier address is merged into the one in use (`adopt_history`, after loading and when the address changes), older lines first, and the earlier key is dropped at the next save. A server with no `server_name` uses the name its settings are saved under. Earlier versions loaded its history from a shared `channel_messages_None.json`, so when it has no file of its own its lines are read from that one, which is left in place. Old `*.lock` files from earlier versions are no longer used and can be deleted.
 
 Saves happen:
 
@@ -208,10 +208,10 @@ All loops share `loop_running`. Cancelling one helper loop only ends that task: 
 | `auto_who` | `request_who_for_all_channels` | After 4 s, sends WHO for the next channel (not a DM or info tab) not in `cap_who_for_chan`, 14 s apart, and sets `who_for_chan_complete` whenever every joined channel has been asked. It checks again every 5 s for new channels and waits while the client is not connected. | Runs until stopped | `loop_running` false or cancelled. `start_who_task` keeps one copy: `join_new_channels` starts it only if none is running, and `reconnect` replaces it. |
 | `auto_away` | `away_watcher` | Marks you away after `auto_away_minutes` idle, and saves `away_users_dict` | 120 s (250 s when `use_auto_away` is off) | `loop_running` is false |
 | `auto_clean` | `the_cleaner` | Clears `away_notified` | 1200 s | Same |
+| `read_marker` | `read_marker_watcher` | Sends `MARKREAD` for the tabs on screen | 3 s | Same |
 | `away_update` | `away_updater` | Copies away text into `who_user_data` through `update_away_status` once `whois_gathering_complete` is true | 300 s, or polls every 60 s before that | Same |
 | `el_worker` (task name `la_worker`) | `the_worker` | Waits for `who_for_chan_complete`, runs `whois_worker` once, clears `whois_data`, sets `whois_gathering_complete`, ends | Polls every 60 s | Finishes on its own. It does not run again after a reconnect. |
 | `who_missing_users` | `request_who_for_missing_users` | Sends WHO for users missing from `who_user_data`, 10 s apart | 600 s | `loop_running` is false |
-| `thread_killer` | `thread_killer` | Calls `wait_for_threads` to join finished sound threads | 90 s | `loop_running` is false |
 | `load_ascii_art_macros` | `load_ascii_art_macros` | Reads `Resources/Macros/*.txt` into `ASCII_ART_MACROS` | Once, at client creation | Finishes on its own |
 
 `whois_worker` is not a task of its own. It sends `WHOIS` for each away user with an empty message, 5 s apart, and only when `auto_whois` is on.
@@ -226,7 +226,7 @@ Background work is started with `spawn` (`Util/background.py`) instead of a bare
 | --- | --- | --- |
 | `qt_update` | [`__main__.py`](../src/rudechat4/__main__.py#L123) | Every 10 ms: `loop.stop()`, `loop.run_forever()`, reschedule. This is the only thing that runs asyncio. |
 | `BatchDecoderWorker` | `decode_pool` (a one-thread `QThreadPool`) in [`GUI/gui_display.py`](../src/rudechat4/GUI/gui_display.py) | One per `insert_text_widget` call and per channel switch, all on the single-thread `decode_pool`. Decodes text off the main thread and emits a signal back. |
-| Sound threads | `trigger_beep_notification` | One `threading.Thread` per mention with sound on. Tracked in `ping_threads`. |
+| Sound threads | `trigger_beep_notification` | One `threading.Thread` per mention with sound on. Daemon threads. The ones still running are in `ping_threads`. |
 | `QTimer.singleShot` | `bind_return_key`, config window close, `destroy_client`, `on_channel_click` | Short delays only |
 
 ## History limits and trimming
@@ -235,6 +235,7 @@ Background work is started with `spawn` (`Util/background.py`) instead of a bare
 | --- | --- | --- |
 | In-memory lines per channel, DM or bang channel | 800, enforced by `trim_messages` every 125 s. The comment in the code says 500. | `trim_messages` |
 | Lines drawn when you switch to a channel | Last 800 | `RudeGui.display_last_messages` (`num=800`) |
+| Lines on screen, in the main chat view and in each pop-out or split pane | 1000. The oldest drop off the top, and a reader scrolled up keeps their place. The server tab is a chat view too, so it shows at most this much. | `RudeTextBrowser.MAX_LINES`, `keeping_place` |
 | Lines drawn in a pop-out window | Last 150 | `RudePopout.load_channel_messages` |
 | Input history | Last 10 lines, in `RudeGui` and in each pop-out | `on_enter_key`, `save_entry_history` |
 | Outgoing line length | 420 characters per chunk, 0.7 s between chunks | `handle_user_input`, `send_message_chunks` |
@@ -254,11 +255,11 @@ A freshly loaded history file is not trimmed until the first `auto_trim` tick, 1
 ### Connection drops
 
 1. `handle_incoming_message` sees EOF, an `OSError` or a 256 s read timeout. It sends `QUIT` and awaits `reconnect(config_file)`.
-2. `reconnect` returns at once if `disconnect_requested` is set. Otherwise it writes notices to the server view, calls `reset_state`, and tries up to 5 times (after a success it calls `restart_who_tasks`). Each attempt waits first (15 s, doubling after each failure, up to 300 s; 5 s to start for ZNC), then runs `connect`, which opens the socket, registers and waits for the welcome sequence.
+2. `reconnect` returns at once if `disconnect_requested` is set. Otherwise it writes notices to the server view, calls `reset_state`, and tries until one succeeds (after a success it calls `restart_who_tasks`). Each attempt waits first (15 s, doubling after each failure, up to 300 s; 5 s to start for ZNC), then runs `connect`, which opens the socket, registers and waits for the welcome sequence.
 3. `reconnect` sets `is_connected = False` while it works. `reset_state` clears `current_channel` but first keeps the folded name of the selected tab in `reselect_after_reconnect`. On success `reconnect` calls `replace_dms_in_gui`, then `reselect_previous`, which selects that tab again if it is a private chat; a channel is selected when the server confirms its rejoin (`switch_to_joined`). A tab the user picked meanwhile, or another server on screen, is left alone. It then sets `is_connected` and `loop_running` to true and starts the WHO tasks again. The selected server doesn't change. `connect_to_server` closes the old socket first, and raises `ConnectionError` (after printing the reason) if the new connection fails, which counts as a failed attempt.
 4. Channels return through `automatic_join`, which uses `auto_join_channels` only. A channel you joined by hand is not rejoined, except that ZNC replays its own.
 5. The background tasks are not recreated. They kept running through the drop. The WHO sweep and `the_worker` already finished, so they do not run again. This path was traced, not run.
-6. After 5 failures `reconnect` prints "Could not reconnect ... Type /connect <server> to try again", stops this client's loops and closes its socket. `reconnecting` is true throughout, so `/disconnect` can interrupt it.
+6. Only a refused login, registration or certificate ends the retries. `reconnecting` is true throughout, so `/disconnect` can interrupt it.
 
 The old `writer` is closed by `close_connection` before each new connection.
 
@@ -285,4 +286,4 @@ The old `writer` is closed by `close_connection` before each new connection.
 
 The state above holds IRC nicknames, hostmasks (`user@host`, which can carry an IP address or hostname), account names, message text, away messages and WHOIS results. `settings.json` holds NickServ, SASL and ZNC passwords in plain text. Rules that likely apply if the data is shared or collected: GDPR and general PII handling for hostmasks and message content, and SOC 2 expectations for credentials at rest. FERPA and COPPA would apply only if the client is used for student or child chat, which the code does not indicate. Before sharing logs, history files or screenshots, redact them or use synthetic data. Security and Privacy review is worth considering for the plain-text credentials and for the upload command described in [known-issues.md](known-issues.md). See also the "Sensitive data" section of [data-files.md](data-files.md).
 
-Files the client writes that [data-files.md](data-files.md) does not list: `<server_name>_open_dms.txt`, and `channel_messages_<server_name>.json.tmp` (only exists during a save).
+Files the client writes that [data-files.md](data-files.md) does not list: `<server_name>_open_dms.txt`, and `channel_messages_<server_name>.json.<random>.tmp` (only exists during a save).

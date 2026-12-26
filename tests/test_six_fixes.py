@@ -237,7 +237,7 @@ class Leaving(unittest.TestCase):
 class Helpers(unittest.TestCase):
     """One cancelled loop must not switch the others off."""
 
-    LOOPS = ("keep_alive", "thread_killer", "auto_save", "auto_trim", "the_cleaner", "away_updater",
+    LOOPS = ("keep_alive", "auto_save", "auto_trim", "the_cleaner", "away_updater",
              "the_worker", "request_who_for_missing_users")
 
     def test_cancelling_a_loop_leaves_loop_running_alone(self):

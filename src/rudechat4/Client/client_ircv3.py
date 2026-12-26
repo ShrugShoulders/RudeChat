@@ -35,6 +35,7 @@ class IrcV3Mixin:
         self._history_pending = {}   # Requests sent on the old connection will never be answered
         self._typing_board = rude_ircv3.TypingBoard()
         self._typing_sender = rude_ircv3.TypingSender()
+        self.marks_reset()
 
     def label_for_send(self, message):
         """The tags for a line the user typed: a ``label`` when the server does ``labeled-response``, else None.
@@ -398,6 +399,7 @@ class IrcV3Mixin:
                     stored[0:0] = [heading, *lines]
                 else:
                     stored.extend([heading, *lines])
+                self.remember_history(tab, entries, lines, prepend)
             if kind in ('latest', 'after') and self.use_logging:
                 for when, sender, text, action, notice, _ in entries:
                     self.log_message(self.server_name, tab, sender, text, is_sent=self.is_own_nick(sender),
@@ -405,11 +407,25 @@ class IrcV3Mixin:
             self.show_history(tab, heading, lines, prepend and not transient)
         elif request and not quiet and kind in ('before', 'around', 'between'):
             self.show_text(f"No more history for {tab} from the server.\n", store=False)
+        for tokens in batch['lines']:
+            if tokens.command == 'REDACT':   # History lists a deletion after the message it deletes
+                self.prtcl_REDACT(tokens)
         # A catch-up that filled its page may have more behind it.
         if request and kind == 'after' and request['pages'] > 1 and len(batch['lines']) >= request['limit'] and batch['lines']:
             last = batch['lines'][-1].tags.get('time') if batch['lines'][-1].tags else None
             if last:
                 await self.request_history('after', batch['target'], f"timestamp={last}", pages=request['pages'] - 1)
+
+    def remember_history(self, tab, entries, lines, prepend):
+        """Remember lines from history as live ones are, so they can be replied to and deleted."""
+        records = [{'msgid': msgid, 'nick': sender, 'text': text, 'line': line}
+                   for (_, sender, text, _, notice, msgid), line in zip(entries, lines) if msgid and not notice]
+        room = self.recent_messages.setdefault(self.casefold(tab), [])
+        if prepend:
+            room[0:0] = records
+        else:
+            room.extend(records)
+        del room[:-self.RECENT_MESSAGES]
 
     @staticmethod
     def history_heading(kind, count):
@@ -433,7 +449,7 @@ class IrcV3Mixin:
         if not self.is_displayed() or self.casefold(tab) != self.casefold(self.current_channel or ''):
             return
         if prepend:
-            self.gui.force_click(tab)
+            self.gui.switch_channel(tab)   # force_click does nothing for the tab already on screen
         else:
             for line in (heading, *lines):
                 self.show_text(line, store=False)
@@ -590,7 +606,8 @@ class IrcV3Mixin:
             text = text[7:].rstrip('\x01').lstrip(' ')
         msgid = tokens.tags.get('msgid') if tokens.tags else None
         room = self.recent_messages.setdefault(self.casefold(tab), [])
-        room.append({'msgid': msgid, 'nick': tokens.hostmask.nickname, 'text': text})
+        self._unlinked = {'msgid': msgid, 'nick': tokens.hostmask.nickname, 'text': text}
+        room.append(self._unlinked)
         del room[:-self.RECENT_MESSAGES]
         self.typing_board.clear(self.casefold(tab), tokens.hostmask.nickname)   # A message ends the typing
 

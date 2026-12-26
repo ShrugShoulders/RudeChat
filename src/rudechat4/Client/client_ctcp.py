@@ -184,6 +184,7 @@ class CtcpMixin:
                 self.channel_messages[self.server][target] = []
 
             self.channel_messages[self.server][target].append(action_message)
+            self.link_line(sender, action_message)
             self.log_message(self.server_name, target, sender, ctcp_content, is_sent=False, is_action=True, when=when)
 
             # Display the message in the text_widget if the target matches the current channel or DM

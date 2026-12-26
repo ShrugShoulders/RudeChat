@@ -46,7 +46,8 @@ class EntryMixin:
         if message is None:
             return
         can_reply, can_react = client.client_tag_ok("draft/reply"), client.client_tag_ok("draft/react")
-        if not (can_reply or can_react):
+        can_delete = "draft/message-redaction" in client.enabled_caps
+        if not (can_reply or can_react or can_delete):
             return
         menu.addSeparator()
         if can_reply:
@@ -55,6 +56,8 @@ class EntryMixin:
             react = menu.addMenu("React")
             for emoji in self.REACTIONS:
                 react.addAction(emoji).triggered.connect(lambda _checked=False, emoji=emoji: self.react_to_message(message, emoji))
+        if can_delete:
+            menu.addAction("Delete this message").triggered.connect(lambda: self.delete_chat_message(message))
 
     def start_reply_to(self, message):
         client = self.irc_client
@@ -65,6 +68,10 @@ class EntryMixin:
     def react_to_message(self, message, emoji):
         client = self.irc_client
         spawn(client.react_to(client.current_channel, message, emoji), name="react", loop=client.loop)
+
+    def delete_chat_message(self, message):
+        client = self.irc_client
+        spawn(client.delete_message(client.current_channel, message), name="redact", loop=client.loop)
 
     def show_previous_entry(self):
         if self.history_index > 0:

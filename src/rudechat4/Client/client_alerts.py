@@ -152,25 +152,13 @@ class AlertsMixin:
 
             if thread:
                 thread.start()
+                self.ping_threads = [old for old in self.ping_threads if old.is_alive()]
                 self.ping_threads.append(thread)
 
             # Trigger desktop notification
             self.gui.trigger_desktop_notification(sender, channel_name, message_content, server=self.server_name)
         except Exception as e:
             logging.error(f"Error triggering desktop notification: {e}")
-
-    def wait_for_threads(self):
-        """Wait for all threads to finish."""
-        if self.ping_threads:
-            for thread in list(self.ping_threads):
-                # Check if the thread is already stopped
-                if "stopped" in str(thread):
-                    thread.join()
-                    self.ping_threads.remove(thread)
-                else:
-                    return
-        else:
-            return
 
     def custom_sound_path(self, private=False):
         """The file played for a ping when ``custom_sounds`` is on. A private message tries the Private Message

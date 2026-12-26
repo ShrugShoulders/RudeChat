@@ -7,7 +7,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 try:
     from PyQt6.QtGui import QTextCharFormat
-    from PyQt6.QtWidgets import QApplication, QTextBrowser
+    from PyQt6.QtWidgets import QApplication
+    from rudechat4.Components.rude_text_browser import RudeTextBrowser
     from rudechat4.GUI.rude_popout import RudePopout
     IMPORT_ERROR = None
 except ImportError as e:
@@ -21,7 +22,7 @@ class PopoutScroll(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def setUp(self):
-        ui = self.ui = types.SimpleNamespace(display_text=QTextBrowser())
+        ui = self.ui = types.SimpleNamespace(display_text=RudeTextBrowser())
         ui.formatter = types.SimpleNamespace(decode_message=lambda text: [(text, QTextCharFormat())])
         ui.tag_text = lambda runs: RudePopout.tag_text(ui, runs)
         ui.insert_and_scroll = lambda: RudePopout.insert_and_scroll(ui)

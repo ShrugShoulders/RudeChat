@@ -173,6 +173,7 @@ class LayoutMixin:
         self.list_panes = {'users': users_pane, 'channels': channels_pane}
         self.apply_layout()
         self.watch_pane_sizes()
+        QApplication.instance().focusChanged.connect(self.follow_focus)
 
         self.create_tray_icon()
         self.set_shortcuts()

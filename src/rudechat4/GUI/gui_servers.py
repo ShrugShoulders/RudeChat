@@ -336,17 +336,17 @@ class ServersMixin:
         try:
             irc_client.tasks["el_worker"] = spawn(irc_client.the_worker(), name="la_worker")
         except Exception as e:
-            logging.error(f"Error starting the_worker task: {e}") #thread_killer
+            logging.error(f"Error starting the_worker task: {e}")
+
+        try:
+            irc_client.tasks["read_marker"] = spawn(irc_client.read_marker_watcher(), name="read_marker")
+        except Exception as e:
+            logging.error(f"Error starting read_marker_watcher task: {e}")
 
         try:
             irc_client.tasks["who_missing_users"] = spawn(irc_client.request_who_for_missing_users(), name="who_missing")
         except Exception as e:
             logging.error(f"Error starting request_who_for_missing_users task: {e}")
-
-        try:
-            irc_client.tasks["thread_killer"] = spawn(irc_client.thread_killer(), name="thread_killer")
-        except Exception as e:
-            logging.error(f"Error starting thread_killer task: {e}")
 
         if self.log_on:
             logging.info("Finished Creating Client Tasks.")

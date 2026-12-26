@@ -467,6 +467,26 @@ class ChannelMixin:
         if away_status == "Active" and nickname in self.away_users_dict:
             del self.away_users_dict[nickname]
 
+    whois_askers = None  # Folded nick -> the pop-out or pane that asked for its WHOIS
+
+    def note_whois_request(self, nickname, window=None):
+        """Mark a WHOIS as asked for, so its reply is shown. A pop-out or pane that asked sees it there too."""
+        if self.whois_askers is None:
+            self.whois_askers = {}
+        context = _pop_out_context.get()
+        window = window or (context[1] if context else None)
+        key = self.casefold(nickname)
+        self.whois_requested.add(key)
+        if window is None:
+            self.whois_askers.pop(key, None)
+        else:
+            self.whois_askers[key] = window
+
+    def show_whois_to_asker(self, nickname, whois_response):
+        window = (self.whois_askers or {}).pop(self.casefold(nickname), None)
+        if window is not None and any(ui is window for _, ui in self.gui.pop_out_windows.values()):  # Still open
+            window.insert_text(whois_response.rstrip("\n"))
+
     def whois_display(self, whois_response):
         try:
             whois_channel = f"!WHOIS!"

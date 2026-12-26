@@ -71,6 +71,8 @@ The client sends `PASS` straight after the socket opens, before any `CAP` line. 
 1. `CAP LS 302`
 2. `NICK <nickname>` and `USER <nickname> 0 * :<nickname>`, or the same with `znc_user` when ZNC is on.
 
+`PASS`, when there is a password, goes before these. Without TLS (and with `sts` not disabled) `PASS`, `NICK` and `USER` wait after `CAP LS` (`release_registration`): until the capability list has arrived with no `sts` upgrade, the server answers 421 or 451 (no `CAP` command), or 10 seconds pass.
+
 The client does not send `CAP END` itself at this point. `CAP END` comes later from the `CAP` and SASL handlers.
 
 ### The registration loop
@@ -160,6 +162,8 @@ After registration, `handle_znc_status_message` ([client_messages.py](../src/rud
 | `labeled-response` | If listed | `enabled_caps` | See [Labeled responses](#labeled-responses). |
 | `chathistory` (or `draft/chathistory`) | If listed, with `batch` and `server-time` | `enabled_caps` | See [Chat history](#chat-history). Only one of the two names is requested. |
 | `sts` | Never requested | `server_caps` | It is a policy and not a capability. See [Strict transport security](#strict-transport-security). |
+| `draft/read-marker` | If listed | `enabled_caps` | `MARKREAD`. The server sends each channel's marker on join, and a private chat's is asked for once per connection. A marker at or past the newest line we hold takes the tab's unread highlight off. Every 3 seconds `send_read_markers` sends the time of the newest server-stamped line of each tab in the active window, if it moved on. Scrolling is not looked at: a tab on screen counts as read. |
+| `draft/message-redaction` | If listed | `enabled_caps` | `REDACT`. See [Deleting messages](#deleting-messages). |
 
 ### Labeled responses
 
@@ -167,7 +171,7 @@ With `labeled-response` on, `send_user_message` adds a `label=rc<hex>` tag to ea
 
 ### Strict transport security
 
-`sts` in `CAP LS` is a policy. On a plaintext connection, a `port=` value makes the client close the connection and connect again with TLS on that port, and say so in the chat (`StsUpgrade`, once). On a TLS connection with a verified or pinned certificate (`ssl_enabled`, and either no `ignore_cert` or a `cert_fingerprint`), a `duration=` value is saved in `sts.json` under `G_CONFIG_DIR`. While a policy stands, `sts_apply` connects with TLS on the saved port even when the settings say plaintext. `duration=0` removes the policy. A policy is never saved over an unverified connection. Because the policy arrives in `CAP LS`, a plaintext connection that sends `PASS` before `CAP LS` (`server_password`) does so before the upgrade the first time.
+`sts` in `CAP LS` is a policy. On a plaintext connection, a `port=` value makes the client close the connection and connect again with TLS on that port, and say so in the chat (`StsUpgrade`, once). On a TLS connection with a verified or pinned certificate (`ssl_enabled`, and either no `ignore_cert` or a `cert_fingerprint`), a `duration=` value is saved in `sts.json` under `G_CONFIG_DIR`. While a policy stands, `sts_apply` connects with TLS on the saved port even when the settings say plaintext. `duration=0` removes the policy. A policy is never saved over an unverified connection. On a plaintext connection the server password is not sent until the capability list shows no upgrade (see [First lines](#first-lines)); a server that takes more than 10 seconds to send that list gets it anyway.
 
 ### Chat history
 
@@ -178,6 +182,10 @@ With `chathistory` (or `draft/chathistory`), `batch` and `server-time`, the clie
 - On `/scrollback` and `/chathistory`.
 
 A server that lists `MSGREFTYPES` without `timestamp` only gets `LATEST`. The lines come back in a `chathistory` batch. `collect_history_line` keeps them in the batch, and when it closes `apply_history` drops lines already seen (by `msgid`), lines from ignored users and unknown CTCP, shows them under a heading, and stores them in the tab. `BEFORE` lines go in front of what the tab holds and redraw it. History lines never beep, notify or count as a mention. `LATEST` and `AFTER` lines are also written to the chat log with their own time. A `FAIL CHATHISTORY` ends the wait for that request. Event playback (joins, parts) and `draft/channel-context` are not implemented.
+
+### Deleting messages
+
+`/delete [reason]` asks to delete your last message in the tab, `/deletefrom <nick> [reason]` the last one from someone else, and the right-click menu on a chat line any message. The server decides whether you may; a refusal is shown as a `FAIL`. A `REDACT` that arrives, live or inside a history batch, replaces the stored line with `(message deleted by <nick>: reason)`, drops it from `/mentions`, and redraws the tab (a pop-out gets a note instead). A `msgid` not seen this session is ignored, so a line saved by an earlier session stays. Chat log files keep the original and gain a line saying it was deleted. Replies and reactions already on screen keep their preview of it. `/delete` needs `echo-message`, which is how your own `msgid` is learned.
 
 ### Replies, reactions and typing
 
@@ -488,8 +496,8 @@ Three read failures call `reconnect` ([client_connection.py](../src/rudechat4/Cl
 1. Return at once if `disconnect_requested` is set.
 2. `reset_state`: clears `motd_dict`, `joined_channels`, `motd_lines`, `channel_users`, `user_modes`, `mode_to_symbol`, `whois_data`, the GUI's `/list` results and `whois_executed`. It also clears `who_user_data` and `away_users_dict`, drops channel names from `cap_who_for_chan` (direct-message and `!HELP!` style entries stay, so they're still skipped), and sets `who_for_chan_complete` and `whois_gathering_complete` back to false. It leaves the capability flags and `account_cache` as they are. After a successful reconnect, `restart_who_tasks` starts `auto_who` and `el_worker` again if they have finished, so rejoined channels are WHO'd again.
 3. Set `reconnecting` and `is_connected = False`, then print "DISCONNECTED ... Auto Reconnecting" with the delay (15 s, or 5 s in ZNC mode). The notice goes to the chat view only if this server is the one on screen.
-4. Up to 5 tries. Each one sleeps for the delay, calls `connect(config_file)` (full registration again), then `replace_dms_in_gui` and `reselect_previous` (the tab that was selected before the drop is selected again: a private chat now, a channel when its rejoin is confirmed), sets `is_connected` and `loop_running`, and starts the WHO tasks again. It no longer changes the selected server. After each failure the delay doubles, up to 300 s (15, 30, 60, 120, 240 s, or 5, 10, 20, 40, 80 s for ZNC).
-5. After the fifth failure it logs an error, tells the user to type `/connect <server>`, stops this client's loops and closes its socket (`shutdown_connection`). The receive loop then exits because `loop_running` is false.
+4. It tries until it succeeds. Each one sleeps for the delay, calls `connect(config_file)` (full registration again), then `replace_dms_in_gui` and `reselect_previous` (the tab that was selected before the drop is selected again: a private chat now, a channel when its rejoin is confirmed), sets `is_connected` and `loop_running`, and starts the WHO tasks again. It no longer changes the selected server. After each failure the delay doubles, up to 300 s, and stays there.
+5. Only a refusal that another try would not change (`ZncLoginRefused`, `RegistrationRefused`, `CertificateRejected`) stops it: it shows the reason, stops this client's loops and closes its socket (`shutdown_connection`).
 6. `reconnecting` is true for the whole time, so `/disconnect` can stop a reconnect in progress. `/connect` also works, because `create_tasks` cancels the old tasks first.
 
 Because `reconnect` is awaited inside `handle_incoming_message`, the receive loop resumes with the new `reader` once it returns. `keep_alive` and the other tasks keep running through the reconnect. They read `self.writer` each time they send.

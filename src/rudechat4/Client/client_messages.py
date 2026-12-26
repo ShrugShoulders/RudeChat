@@ -51,6 +51,9 @@ class MessagesMixin:
         return False
 
     async def notify_user_if_mentioned(self, message, target, sender, timestamp, is_action=False, private=False):
+        # Your own line (a bouncer can replay it) is never a mention, even when it holds a highlight word.
+        if self.is_own_nick(sender):
+            return
         # Same test the highlighting uses, so a channel never lights up without a /mentions entry.
         if not self.is_it_a_mention(message):
             # A private message is for you whether or not it says your nick, so it still gets a sound and a popup.
@@ -252,6 +255,7 @@ class MessagesMixin:
             line = f"{timestamp}<{mode_symbol}{colored_sender}> {colored_text}"
 
         self.history_for(target).append(line + "\n")
+        self.link_line(self.nickname, self.history_for(target)[-1])
         self.log_message(self.server_name, target, self.nickname, text, is_sent=True, is_action=action, when=when)
 
         window = self.pop_out_window(target)
@@ -443,20 +447,33 @@ class MessagesMixin:
             message_list.append(f"{timestamp}<{mode_symbol}{colored_name}> {gmessage}\n")
         elif self.use_time_stamp == False:
             message_list.append(f"<{mode_symbol}{colored_name}> {gmessage}\n")
+        if message_list:
+            self.link_line(sender, message_list[-1])
+
+    highlight_words = ''   # The user's own alert words for this server, comma separated
+
+    def has_highlight_word(self, text):
+        """True when one of ``highlight_words`` is in the text as a whole word or phrase, ignoring case."""
+        words = [word.strip() for word in (self.highlight_words or '').split(',') if word.strip()]
+        return bool(words) and re.search(r"(?<!\w)(?:" + "|".join(map(re.escape, words)) + r")(?!\w)",
+                                         text, re.IGNORECASE) is not None
 
     def is_it_a_mention(self, message):
-        """True if the message contains our nickname as a whole nick, ignoring case.
+        """True if the message contains our nickname as a whole nick, or a highlight word, ignoring case.
 
         This is the one mention test. Highlighting and /mentions both use it, so they agree.
         'Bob' matches 'Bob: hi' but not 'Bobby'. IRC nicks can hold [ ] \\ ` ^ { | } - and _,
         so those count as part of a nick and \\b isn't used.
         """
+        plain = rude_ircutil.strip_formatting(message)
+        if self.has_highlight_word(plain):
+            return True
         if not self.nickname:
             return False
         nick_chars = r"A-Za-z0-9_\-\[\]\\`^{|}"
         pattern = rf"(?<![{nick_chars}]){re.escape(self.nickname)}(?![{nick_chars}])"
         # A colour code ends in digits, which would otherwise read as the start of the nick after it.
-        return re.search(pattern, rude_ircutil.strip_formatting(message), re.IGNORECASE) is not None
+        return re.search(pattern, plain, re.IGNORECASE) is not None
 
     def get_mode_symbol(self, modes):
         """Return the combined symbols for a list of IRC modes, e.g. ['o', 'v'] -> '@+'."""

@@ -12,20 +12,20 @@ class RudeUserListWidget(QListWidget):
     """List of users in a channel, with a context menu for actions on one of them.
 
         In the main window ``parent`` is the ``RudeGui`` and the list follows whichever client
-        and channel are on screen. A pop-out passes its own ``client`` and ``channel``, which
-        are used instead, so its menu acts on its own server. Mode prefixes (such as ``@`` or
+        and channel are on screen. A pop-out passes the ``RudeGui`` as ``gui``, and its own
+        ``client`` and ``channel``, which are used instead, so its menu acts on its own server. Mode prefixes (such as ``@`` or
         ``+``) shown in the list are stripped before an action is run on a nickname.
     """
     MAX_NICK_CHARS = 16  # Width of the list, in characters of its own font. Longer names scroll sideways.
 
     width_changed = pyqtSignal(int)  # The width that fits the font, when the font changes
 
-    def __init__(self, parent=None, client=None, channel=None, fixed_width=True):
+    def __init__(self, parent=None, client=None, channel=None, fixed_width=True, gui=None):
         """Enable the custom context menu and keep references to the GUI, client and channel."""
         super().__init__(parent)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self.show_context_menu)
-        self.gui = parent
+        self.gui = gui if gui is not None else parent  # The main window. A pop-out's parent is its own widget
         self.pinned_client = client
         self.pinned_channel = channel
         self.fixed_width = fixed_width  # A pop-out holds it. In the main window a divider sets the width.
@@ -121,21 +121,30 @@ class RudeUserListWidget(QListWidget):
         try:
             nickname = self.selected_nickname()
             if nickname and self.irc_client.user_details(nickname):
-                self.gui.open_user_info(nickname)
+                self.gui.open_user_info(nickname, self.irc_client)
         except Exception as e:
             logging.error(f"Error Showing User Data: {e}")
 
     def open_dm_with_user(self):
         """Open a DM with the selected user."""
         item = self.currentItem()
-        if item:
-            spawn(self.irc_client.command_parser(f"/query {item.text()}"), loop=self.irc_client.loop)
+        if not item:
+            return
+        client = self.irc_client
+        if self.pinned_client is None:
+            spawn(client.command_parser(f"/query {item.text()}"), loop=client.loop)
+        else:  # From a pop-out or pane, whose server may not be the one on screen
+            spawn(self.gui.open_query_from_pane(client, self.selected_nickname()), loop=client.loop)
 
     def whois_the_user(self):
         """Runs a whois command on the selected user."""
         user = self.selected_nickname()
         if user:
-            self.irc_client.whois_requested.add(self.irc_client.casefold(user))
+            window = None
+            if self.pinned_client is not None:  # The reply is shown in the pop-out or pane that asked
+                entry = self.gui.pop_out_windows.get((self.irc_client.server_name, self.pinned_channel))
+                window = entry[1] if entry else None
+            self.irc_client.note_whois_request(user, window)
             spawn(self.irc_client.cmd_whois(user), loop=self.irc_client.loop)
 
     def ignore_user(self):

@@ -64,18 +64,6 @@ class TasksMixin:
                 logging.error(f"Unhandled exception in keep_alive: {e}")
                 continue
 
-    async def thread_killer(self):
-        while self.loop_running:
-            try:
-                await asyncio.sleep(90)
-                self.wait_for_threads()
-            except asyncio.CancelledError:
-                # Only this task ends. The others go on, so loop_running is left alone.
-                logging.info("Exiting thread_killer loop.")
-                raise
-            except Exception as e:
-                logging.error(f"Error in thread_killer: {e}")
-
     async def auto_save(self):
         while self.loop_running:
             try:

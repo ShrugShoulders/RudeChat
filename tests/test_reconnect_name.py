@@ -21,7 +21,12 @@ class ReconnectName(unittest.TestCase):
         client.show_text = lambda *args, **kwargs: None
         client.reset_state = lambda: None
 
+        attempts = []
+
         async def fail(name):
+            attempts.append(name)
+            if len(attempts) == 12:   # Far past where it used to give up
+                client.disconnect_requested = True
             raise OSError("down")
 
         client.connect = fail
@@ -30,7 +35,8 @@ class ReconnectName(unittest.TestCase):
             asyncio.run(client.reconnect("irc.example"))
         text = "".join(messages)
         self.assertIn("Server irc.example Disconnected", text)
-        self.assertIn("Type /connect irc.example to try again", text)
+        self.assertEqual(len(attempts), 12)
+        self.assertIn("Attempt 12 in 300 seconds", text)
 
 
 if __name__ == "__main__":

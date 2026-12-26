@@ -145,6 +145,8 @@ class DispatchMixin:
                         case "FAIL" | "WARN" | "NOTE": self.prtcl_standard_reply(tokens)
                         case "BATCH": self.prtcl_BATCH(tokens)
                         case "TAGMSG": self.prtcl_TAGMSG(tokens)  # Typing notices and reactions
+                        case "MARKREAD": self.prtcl_MARKREAD(tokens)
+                        case "REDACT": self.prtcl_REDACT(tokens)
                         case "ACK": self.prtcl_ACK(tokens)
                         case "315" | "352" | "354": await self.bprtcl_who_replies(tokens)
                         case "ACCOUNT": self.prtcl_ACCOUNT(tokens)

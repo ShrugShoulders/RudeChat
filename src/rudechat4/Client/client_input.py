@@ -127,6 +127,7 @@ class InputMixin:
             case "scrollback": await self.cmd_scrollback(args)
             case "reply": await self.cmd_reply(args)
             case "react" | "unreact": await self.cmd_react(args, remove=primary_command == "unreact")
+            case "delete" | "deletefrom": await self.cmd_delete(args, someone=primary_command == "deletefrom")
             case "chathistory": await self.cmd_chathistory(args)
             case "motd" | "lusers" | "admin" | "info" | "version" | "stats": await self.cmd_server_query(primary_command, args)
             case "search": self.cmd_search(user_input)
@@ -201,7 +202,7 @@ class InputMixin:
                     self.show_text("Usage: /whois <nickname>\n")
                     return
                 target = parts[1]
-                self.whois_requested.add(self.casefold(target))
+                self.note_whois_request(target)
                 await self.cmd_whois(target)
             case "part":
                 if len(args) < 2:

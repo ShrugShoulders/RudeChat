@@ -19,7 +19,7 @@ class CapabilitiesMixin:
     # The capabilities whose ACK or NAK ends the negotiation
     CAP_MAIN = ('away-notify', 'account-notify', 'extended-join', 'sasl')
 
-    CAP_EXTRAS = ('server-time', 'multi-prefix', 'userhost-in-names', 'chghost', 'setname', 'account-tag', 'invite-notify', 'message-tags', 'echo-message', 'batch', 'labeled-response', 'chathistory', 'draft/chathistory', 'znc.in/self-message', 'znc.in/playback')
+    CAP_EXTRAS = ('server-time', 'multi-prefix', 'userhost-in-names', 'chghost', 'setname', 'account-tag', 'invite-notify', 'message-tags', 'echo-message', 'batch', 'labeled-response', 'chathistory', 'draft/chathistory', 'znc.in/self-message', 'znc.in/playback', 'draft/read-marker', 'draft/message-redaction')
 
     # Values from ISUPPORT that change how names are compared and how targets are read.
     casemapping = 'rfc1459'
@@ -401,6 +401,7 @@ class CapabilitiesMixin:
             if len(tokens.params) >= 4 and tokens.params[2] == '*':
                 return  # A multi-line list. Ask for capabilities after its last line.
             await self.sts_check()   # May end this connection: a plaintext one is redone over TLS
+            await self.release_registration()
             await self.cap_request('away-notify')
             await self.cap_request('account-notify')
             await self.cap_request('extended-join')

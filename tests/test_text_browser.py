@@ -121,5 +121,58 @@ class LinkHitTest(unittest.TestCase):
         return cursor
 
 
+@unittest.skipIf(RudeTextBrowser is None, "GUI dependencies are missing")
+class LineCapTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        self.view = RudeTextBrowser()
+        self.view.resize(600, 400)
+        self.view.show()
+        self.addCleanup(self.view.close)
+
+    def add(self, first, count):
+        with self.view.keeping_place():
+            cursor = QTextCursor(self.view.document())
+            cursor.movePosition(QTextCursor.MoveOperation.End)
+            cursor.insertText("".join(f"line {number}\n" for number in range(first, first + count)))
+        self.app.processEvents()
+
+    def top_line(self):
+        return self.view.cursorForPosition(QPoint(5, 8)).block().text()
+
+    def test_only_the_newest_lines_are_kept(self):
+        self.add(0, RudeTextBrowser.MAX_LINES + 50)
+        lines = self.view.toPlainText().splitlines()
+        self.assertEqual(len(lines), RudeTextBrowser.MAX_LINES)
+        self.assertEqual((lines[0], lines[-1]), ("line 50", f"line {RudeTextBrowser.MAX_LINES + 49}"))
+
+    def test_a_scrolled_up_reader_keeps_their_place_as_old_lines_drop(self):
+        self.add(0, RudeTextBrowser.MAX_LINES)
+        bar = self.view.verticalScrollBar()
+        bar.setValue(bar.maximum() // 2)
+        reading = self.top_line()
+        self.add(RudeTextBrowser.MAX_LINES, 40)
+        self.assertEqual(self.top_line(), reading)
+
+    def test_a_view_at_the_bottom_is_left_as_far_behind_as_with_no_cap(self):
+        def gap(view):
+            self.view = view
+            view.resize(600, 400)
+            view.show()
+            self.add(0, RudeTextBrowser.MAX_LINES)
+            bar = view.verticalScrollBar()
+            bar.setValue(bar.maximum())
+            self.add(RudeTextBrowser.MAX_LINES, 1)
+            return bar.maximum() - bar.value()
+
+        uncapped = RudeTextBrowser()
+        uncapped.document().setMaximumBlockCount(0)
+        self.addCleanup(uncapped.close)
+        self.assertEqual(gap(self.view), gap(uncapped))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """The main chat view: a text browser that opens clicked links in the system browser."""
 import webbrowser
+from contextlib import contextmanager
 
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import QPoint, Qt, pyqtSignal
 from PyQt6.QtGui import QKeyEvent, QMouseEvent, QTextCursor
 from PyQt6.QtWidgets import QTextBrowser
 
@@ -20,11 +21,29 @@ class RudeTextBrowser(QTextBrowser):
     channelClicked = pyqtSignal(str)  # A channel name in the text was clicked. The text is the channel.
     plainClicked = pyqtSignal()  # A left click that was not on a link and left no text selected.
 
+    MAX_LINES = 1000  # The oldest lines leave the view past this, so a chat left open can't use ever more memory
+
     def __init__(self, parent=None):
         """Disable Qt's own link opening."""
         super().__init__(parent)
         self.setOpenLinks(False)
+        # Every line ends in a newline, so the last block is always an empty one and doesn't count.
+        self.document().setMaximumBlockCount(self.MAX_LINES + 1)
         self._plain_press = False  # The left button went down somewhere other than a link
+
+    @contextmanager
+    def keeping_place(self):
+        """Add text inside this. The text on screen stays put when the line cap drops lines above it.
+
+            The scroll position is only moved by what was dropped, so a caller's own test of whether the
+            view is at the bottom gives the same answer as it would with no cap.
+        """
+        anchor = self.cursorForPosition(QPoint(0, 0))  # Qt moves a cursor along with its text
+        anchor.setKeepPositionOnInsert(True)  # In an empty view it sits where the new text goes
+        top = self.cursorRect(anchor).top()
+        yield
+        bar = self.verticalScrollBar()
+        bar.setValue(bar.value() + self.cursorRect(anchor).top() - top)
 
     def get_anchor_at(self, pos):
         """Return the link URL under a point.
