@@ -72,7 +72,7 @@ class DisplayMixin:
                     # Ensure the client is accessible.
                     messages = self.irc_client.channel_messages[server_name][channel]
                     # Slice the list to get the oldest to newest messages
-                    messages_to_process = messages[-num:] 
+                    messages_to_process = self.irc_client.visible_lines(messages)[-num:] 
                 except Exception as e:
                     logging.error(f"Exception on dictionary lookup display_last_messages: {e}")
                     messages_to_process = []

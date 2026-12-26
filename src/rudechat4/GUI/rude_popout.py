@@ -471,10 +471,15 @@ class RudePopout(QObject):
             finally:
                 cursor.endEditBlock()
 
-    def load_channel_messages(self):
+    def redraw(self):
+        """Draw the chat again from the history, after what it shows has changed."""
+        self.display_text.clear()
+        self.load_channel_messages(800)
+
+    def load_channel_messages(self, count=150):
         try:
             messages = self.irc_client.channel_messages[self.irc_client.server][self.channel]
-            for message in messages[-150:]:
+            for message in self.irc_client.visible_lines(messages)[-count:]:
                 cleaned_message = message.rstrip("\r\n")
                 self.insert_text(f"{cleaned_message}")
         except Exception as e:

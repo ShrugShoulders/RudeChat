@@ -297,6 +297,12 @@ class NavigationMixin:
 
         self.update_users_label()  # The count over the list is for the chat just switched to
 
+    def redraw_chat(self, channel_name):
+        """Draw the chat on screen again from the history. The topic and user list are left as they are."""
+        self.clear_text_widget()
+        self.pinned_generation = self.display_generation
+        self.display_last_messages(channel_name, server_name=self.irc_client.server)
+
     def the_force_click(self, index):
         # Set background of currently selected channel back to default
         current_selected_channel = self.irc_client.current_channel

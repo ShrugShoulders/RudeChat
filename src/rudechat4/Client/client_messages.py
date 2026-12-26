@@ -62,7 +62,7 @@ class MessagesMixin:
             return
 
         said = f'* {sender}' if is_action else f'<{sender}>'
-        self.mentions.setdefault(target, []).append(f'{timestamp} {said} {message}')
+        self.mentions.setdefault(target, []).append(self.chat_line(sender, f'{timestamp} {said} {message}'))
 
         # Reattach before notifying. The highlight only applies to channels in joined_channels.
         if self.znc_connection and target.startswith(tuple(self.chantypes)):
@@ -444,9 +444,9 @@ class MessagesMixin:
         
         # Construct the final message using the colored name
         if self.use_time_stamp == True:
-            message_list.append(f"{timestamp}<{mode_symbol}{colored_name}> {gmessage}\n")
+            message_list.append(self.chat_line(sender, f"{timestamp}<{mode_symbol}{colored_name}> {gmessage}\n"))
         elif self.use_time_stamp == False:
-            message_list.append(f"<{mode_symbol}{colored_name}> {gmessage}\n")
+            message_list.append(self.chat_line(sender, f"<{mode_symbol}{colored_name}> {gmessage}\n"))
         if message_list:
             self.link_line(sender, message_list[-1])
 

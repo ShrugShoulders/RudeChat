@@ -57,6 +57,7 @@ What this means in practice:
 | [`client_extras.py`](../src/rudechat4/Client/client_extras.py) | Cowsay, fortune and paste uploads. |
 | [`client_history.py`](../src/rudechat4/Client/client_history.py) | Saving and loading message history, away users and the chat logs. |
 | [`client_input.py`](../src/rudechat4/Client/client_input.py) | What the user types, and running slash commands. |
+| [`client_ignored.py`](../src/rudechat4/Client/client_ignored.py) | Hides ignored users' lines. Stored lines are `ChatLine` strings that carry the sender, kept in the history and filtered by `visible_lines` when drawn. |
 | [`client_lists.py`](../src/rudechat4/Client/client_lists.py) | The ignore list, the DM list and ASCII art macros. |
 | [`client_marks.py`](../src/rudechat4/Client/client_marks.py) | Read markers and deleted messages. |
 | [`client_messages.py`](../src/rudechat4/Client/client_messages.py) | Showing and storing chat messages, nickname colours and user order. |

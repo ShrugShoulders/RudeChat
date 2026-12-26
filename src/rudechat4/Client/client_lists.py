@@ -5,6 +5,7 @@ import os
 
 import aiofiles
 
+from rudechat4.Client import rude_ircutil
 from rudechat4.Util.atomic_write import write_text_atomically
 from rudechat4.global_variables import G_CONFIG_DIR, G_SOURCE_DIR, HOSTMASK_RE
 
@@ -33,19 +34,41 @@ class ListsMixin:
         available_macros = ", ".join(self.ASCII_ART_MACROS.keys())
         self.show_text(f"Available ASCII art macros: {available_macros}\n") 
 
+    async def userhost_of(self, nickname):
+        """The ``(username, host)`` of a nickname typed in any capitals, or None. Asks the server when
+        nothing has been seen from them yet."""
+        def seen():
+            wanted = self.casefold(nickname)
+            for name in (*self.who_user_data, *self.user_hostmasks):
+                if self.casefold(name) == wanted and self.known_userhost(name):
+                    return self.known_userhost(name)
+            source = self.source_of(nickname)   # Such as someone who has since quit
+            return tuple(source.split('!', 1)[1].split('@', 1)) if source else None
+
+        if seen() is None:
+            await self.send_who(nickname)
+            for _ in range(20):   # Up to two seconds for the reply
+                await asyncio.sleep(0.1)
+                if seen():
+                    break
+        return seen()
+
     async def ignore_user_from_gui(self, nickname):
+        """Ignore by nickname, from the user list or ``/ignore <nickname>``."""
         try:
-            if self.known_userhost(nickname) is None:
-                # Nothing seen from this user yet. Ask the server, then look again.
-                await self.send_who(nickname)
-                await asyncio.sleep(0.5)
-            userhost = self.known_userhost(nickname)
+            if self.is_own_nick(nickname):
+                self.show_text("You can't ignore yourself.\n")
+                return
+            userhost = await self.userhost_of(nickname)
             if userhost is None:
+                self.show_text(f"No hostmask found for {nickname}. Are they online? "
+                               f"/ignore {nickname}!*@* ignores the nickname alone.\n")
                 return
             ignore_data = f"*!{userhost[0]}@{userhost[1]}"
             if ignore_data not in self.ignore_list:
                 self.ignore_list.append(ignore_data)
                 await self.save_ignore_list()
+                await self.apply_ignore_change()
                 self.show_text(f"You've ignored {nickname} - {ignore_data}.\n")
             else:
                 self.show_text(f"User Already In Ignore List {nickname} - {ignore_data}.\n")
@@ -54,23 +77,30 @@ class ListsMixin:
             logging.error(f"Error in ignore_user_from_gui: {e}")
 
     async def unignore_user_from_gui(self, nickname):
+        """Remove every mask that covers ``nickname``. For someone who can't be found, only masks that name them."""
         try:
-            if self.known_userhost(nickname) is None:
-                await self.send_who(nickname)
-                await asyncio.sleep(0.5)
-            userhost = self.known_userhost(nickname)
-            if userhost is None:
-                return
-            ignore_data = f"*!{userhost[0]}@{userhost[1]}"
-            if ignore_data in self.ignore_list:
-                self.ignore_list.remove(ignore_data)
-                await self.save_ignore_list()
-                self.show_text(f"You've unignored {nickname} - {ignore_data}.\n")
+            userhost = await self.userhost_of(nickname)
+            if userhost:
+                hostmask = f"{nickname}!{userhost[0]}@{userhost[1]}"
+                matched = [m for m in self.ignore_list if rude_ircutil.mask_matches(m, hostmask, self.casemapping)]
             else:
-                self.show_text(f"User Not Found In Ignore List {nickname} - {ignore_data}.\n")
+                matched = [m for m in self.ignore_list
+                           if self.casefold(m.split('!')[0]) == self.casefold(nickname)]
+            if not matched:
+                self.show_text(f"User Not Found In Ignore List {nickname}.\n")
+                return
+            self.ignore_list = [m for m in self.ignore_list if m not in matched]
+            await self.save_ignore_list()
+            await self.apply_ignore_change()
+            self.show_text(f"You've unignored {nickname} - {', '.join(matched)}.\n")
 
         except Exception as e:
             logging.error(f"Error in unignore_user_from_gui: {e}")
+
+    @staticmethod
+    def is_nickname(text):
+        """True for a bare nickname, as opposed to a mask."""
+        return not set(text) & set("!@*?.")
 
     def is_valid_hostmask(self, mask: str) -> bool:
             return bool(HOSTMASK_RE.match(mask))
@@ -81,28 +111,38 @@ class ListsMixin:
             self.show_text(f"{ignored_users}\n")
             return
 
+        if len(args) == 2 and self.is_nickname(args[1]):
+            await self.ignore_user_from_gui(args[1])
+            return
+
         if len(args) != 2 or not self.is_valid_hostmask(args[1]):
-            self.show_text("Usage: /ignore <nick!user@host>\n")
+            self.show_text("Usage: /ignore <nickname or nick!user@host>\n")
             return
 
         user_to_ignore = args[1]
         if user_to_ignore not in self.ignore_list:
             self.ignore_list.append(user_to_ignore)
-            self.show_text(f"You've ignored {user_to_ignore}.\n")
             await self.save_ignore_list()
+            await self.apply_ignore_change()
+            self.show_text(f"You've ignored {user_to_ignore}.\n")
         else:
             self.show_text(f"{user_to_ignore} is already in your ignore list.\n")
 
     async def unignore_user(self, args):
+        if len(args) == 2 and self.is_nickname(args[1]):
+            await self.unignore_user_from_gui(args[1])
+            return
+
         if len(args) != 2 or not self.is_valid_hostmask(args[1]):
-            self.show_text("Usage: /unignore <nick!user@host>\n")
+            self.show_text("Usage: /unignore <nickname or nick!user@host>\n")
             return
 
         user_to_unignore = args[1]
         if user_to_unignore in self.ignore_list:
             self.ignore_list.remove(user_to_unignore)
-            self.show_text(f"You've unignored {user_to_unignore}.\n")
             await self.save_ignore_list()
+            await self.apply_ignore_change()
+            self.show_text(f"You've unignored {user_to_unignore}.\n")
         else:
             self.show_text(f"{user_to_unignore} is not in your ignore list.\n")
 

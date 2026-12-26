@@ -9,6 +9,7 @@ from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import QApplication
 
 from rudechat4.Client import rude_ircutil
+from rudechat4.Client.client_ignored import ChatLine
 
 READ_MARKER = 'draft/read-marker'
 REDACTION = 'draft/message-redaction'
@@ -149,14 +150,14 @@ class MarksMixin:
             return
         stamp = re.match(r'\[[^\]]*\] ', stored[index])
         replacement = f"{stamp.group() if stamp else ''}<{self.ansi_color_nickname(nick)}> {note}\n"
-        stored[index] = replacement
+        stored[index] = ChatLine(replacement, getattr(stored[index], 'source', ''))
         self.log_event(self.server_name, tab, f"{by} deleted a message from {nick}")
 
         window = self.pop_out_window(tab)
         if window is not None:   # A pop-out keeps what it has drawn, so it is told instead
             window.insert_text(f"\x0314* A message from {nick} was deleted by {by}\x0F")
         elif self.is_displayed() and self.casefold(tab) == self.casefold(self.current_channel or ''):
-            self.gui.switch_channel(tab)   # Draws the tab again
+            self.gui.redraw_chat(tab)
 
     async def delete_message(self, tab, message, reason=''):
         """Ask the server to delete a message. It is removed here when the server sends the deletion back."""

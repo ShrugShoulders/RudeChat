@@ -124,8 +124,11 @@ class IgnoredMessagesStillWork(unittest.TestCase):
         async def prepare(*args, **kwargs):
             called.append(args)
         client.prepare_direct_message = prepare
+        stored = []
+        client.store_ignored_message = stored.append   # Kept for unignoring, see test_ignored_messages
         asyncio.run(client.prtcl_PRIVMSG(irctokens.tokenise(":spam!u@h PRIVMSG rude :psst")))
         self.assertEqual(called, [])
+        self.assertEqual(len(stored), 1)
 
 
 if __name__ == "__main__":

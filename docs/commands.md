@@ -55,7 +55,7 @@ Anything that doesn't start with `/` is sent as a message to the current channel
 | `/dcc clear`, `/dcc folder`, `/dcc window` | Remove finished transfers, show the download folder, open the transfers window |
 | `/broadcast #a,#b <message>` | Send a message to every listed channel. A long text is sent as several lines to each |
 | `/mentions` | List mentions of your nickname. `/mentions clear` empties the list |
-| `/ignore`, `/unignore` | Add or remove a user from the ignore list |
+| `/ignore`, `/unignore` | Add or remove a user from the ignore list, by nickname (their hostmask is looked up) or by a `nick!user@host` mask. Their messages leave the chat, and come back in the order they arrived when you unignore them, including those sent meanwhile. Ignored messages are not logged, highlighted or notified. Lines saved by an earlier version don't record who sent them. Those are matched by the nickname they show and the address last seen for it, so a mask with a host can't hide them if that person has not been seen since RudeChat started. |
 
 ## Users and status
 

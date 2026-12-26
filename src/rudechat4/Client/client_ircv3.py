@@ -345,8 +345,7 @@ class IrcV3Mixin:
             if tokens.command not in ('PRIVMSG', 'NOTICE') or len(tokens.params) < 2 or not tokens.hostmask:
                 continue
             msgid = tokens.tags.get('msgid') if tokens.tags else None
-            if self.is_ignored(tokens):
-                continue
+            self.note_source(tokens)   # An ignored sender's lines are kept, and hidden when drawn
             text, action = tokens.params[1], False
             if text.startswith('\x01'):
                 if text[1:7].upper() != 'ACTION':
@@ -371,10 +370,10 @@ class IrcV3Mixin:
         colored = self.ansi_color_nickname(sender)
         body = self.color_message_mentions(tab, self.green_texter(self.replace_incoming_emojis(text)))
         if action:
-            return f"{stamp}* {colored} {body}\n"
+            return self.chat_line(sender, f"{stamp}* {colored} {body}\n")
         if notice:
-            return f"{stamp}-{colored}- {body}\n"
-        return f"{stamp}<{colored}> {body}\n"
+            return self.chat_line(sender, f"{stamp}-{colored}- {body}\n")
+        return self.chat_line(sender, f"{stamp}<{colored}> {body}\n")
 
     async def apply_history(self, batch):
         """Put the lines of a chathistory batch in the tab: after the lines already there, or before them for scrollback."""
@@ -384,8 +383,9 @@ class IrcV3Mixin:
         kind = request['kind'] if request else 'latest'
         prepend = bool(request and request['prepend'])
         quiet = bool(request and request.get('quiet'))
-        shown = len(entries)
-        if entries and not self.is_channel(tab) and not self.is_info_tab(tab) and tab != self.nickname:
+        hidden = [self.should_ignore_sender(self.source_of(entry[1])) for entry in entries]
+        shown = hidden.count(False)
+        if shown and not self.is_channel(tab) and not self.is_info_tab(tab) and tab != self.nickname:
             await self.ensure_dm_tab(tab)
         transient = bool(request and request['kind'] in ('around', 'between'))   # A window into the middle: shown, not stored
         for when, sender, text, action, notice, msgid in entries:
@@ -395,16 +395,22 @@ class IrcV3Mixin:
             heading = self.history_heading(kind, shown)
             if not transient:
                 stored = self.history_for(tab)
+                added = [heading, *lines] if shown else list(lines)
+                for line, unseen in zip(lines, hidden):
+                    line.unseen = unseen
                 if prepend:
-                    stored[0:0] = [heading, *lines]
+                    stored[0:0] = added
                 else:
-                    stored.extend([heading, *lines])
+                    stored.extend(added)
                 self.remember_history(tab, entries, lines, prepend)
             if kind in ('latest', 'after') and self.use_logging:
-                for when, sender, text, action, notice, _ in entries:
+                for (when, sender, text, action, notice, _), unseen in zip(entries, hidden):
+                    if unseen:
+                        continue
                     self.log_message(self.server_name, tab, sender, text, is_sent=self.is_own_nick(sender),
                                      is_action=action, when=when)
-            self.show_history(tab, heading, lines, prepend and not transient)
+            if shown:
+                self.show_history(tab, heading, self.visible_lines(lines), prepend and not transient)
         elif request and not quiet and kind in ('before', 'around', 'between'):
             self.show_text(f"No more history for {tab} from the server.\n", store=False)
         for tokens in batch['lines']:
@@ -449,7 +455,7 @@ class IrcV3Mixin:
         if not self.is_displayed() or self.casefold(tab) != self.casefold(self.current_channel or ''):
             return
         if prepend:
-            self.gui.switch_channel(tab)   # force_click does nothing for the tab already on screen
+            self.gui.redraw_chat(tab)
         else:
             for line in (heading, *lines):
                 self.show_text(line, store=False)
@@ -620,6 +626,8 @@ class IrcV3Mixin:
         for message in reversed(self.recent_messages.get(self.casefold(tab), [])):
             if not message['msgid']:
                 continue
+            if msgid is None and self.is_hidden(message.get('line')):
+                continue   # Not on screen, so it can't be the one meant
             if msgid is not None and message['msgid'] != msgid:
                 continue
             if nick is not None and self.casefold(message['nick']) != self.casefold(nick):
@@ -648,7 +656,7 @@ class IrcV3Mixin:
         if not msgid:
             return ''
         original = self.find_message(tab, msgid=msgid)
-        if original is None:
+        if original is None or self.is_hidden(original.get('line')):
             return '\x0314(↪ a message)\x0F '
         return f"\x0314(↪ {original['nick']}: {self.preview(original)})\x0F "
 
@@ -740,7 +748,7 @@ class IrcV3Mixin:
 
     def show_reaction(self, tab, sender, emoji, msgid, verb, when):
         original = self.find_message(tab, msgid=msgid) if msgid else None
-        about = f"{original['nick']}: {self.preview(original)}" if original else 'a message'
+        about = f"{original['nick']}: {self.preview(original)}" if original and not self.is_hidden(original.get('line')) else 'a message'
         stamp = when.strftime('[%H:%M:%S] ') if self.use_time_stamp else ''
         word = 'to' if verb == 'reacted' else 'from'
         line = f"{stamp}* {self.ansi_color_nickname(sender)} {verb} {emoji} {word} {about}\n"

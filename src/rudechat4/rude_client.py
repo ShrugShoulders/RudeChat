@@ -17,6 +17,7 @@ from rudechat4.Client.client_history import HistoryMixin
 from rudechat4.Client.client_input import InputMixin
 from rudechat4.Client.client_ircv3 import IrcV3Mixin
 from rudechat4.Client.client_lists import ListsMixin
+from rudechat4.Client.client_ignored import IgnoredMixin
 from rudechat4.Client.client_marks import MarksMixin
 from rudechat4.Client.client_messages import MessagesMixin
 from rudechat4.Client.client_registration import RegistrationMixin
@@ -50,7 +51,7 @@ class RudeChatClient(
     RepliesMixin,
     CapabilitiesMixin,
     IrcV3Mixin,
-    MarksMixin,
+    IgnoredMixin, MarksMixin,
     EventsMixin,
     CommandsMixin,
     ZncMixin,

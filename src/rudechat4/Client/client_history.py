@@ -8,6 +8,7 @@ import re
 
 import aiofiles
 
+from rudechat4.Client.client_ignored import pack_line, unpack_line
 from rudechat4.Util.atomic_write import touch_private, write_text_atomically_sync
 from rudechat4.Util.rude_log_writer import log_file_path, write_line as write_log_line
 from rudechat4.global_variables import G_CONFIG_DIR
@@ -88,6 +89,11 @@ class HistoryMixin:
         data = json.loads(content) if content else {}
         if not isinstance(data, dict):
             raise ValueError("not a table of channels")
+        for chats in data.values():
+            if isinstance(chats, dict):
+                for name, lines in chats.items():
+                    if isinstance(lines, list):
+                        chats[name] = [unpack_line(line) for line in lines]
         return data
 
     def _set_history_aside(self, file_path):
@@ -189,7 +195,8 @@ class HistoryMixin:
                 # A DCC chat (a tab named =nick) can't be reopened, so its lines are not kept in the history file.
                 # Filtered into new dictionaries: the inner ones are shared with the history in memory.
                 existing_messages = {
-                    server: {name: lines for name, lines in chats.items() if not name.startswith("=")}
+                    server: {name: [pack_line(line) for line in lines]
+                             for name, lines in chats.items() if not name.startswith("=")}
                     if isinstance(chats, dict) else chats
                     for server, chats in existing_messages.items()
                 }
@@ -219,7 +226,7 @@ class HistoryMixin:
         for server, channels in self.channel_messages.items():
             # Trim the message history for remaining channels to the last 800 messages
             for channel, messages in channels.items():
-                channels[channel] = messages[-800:]
+                channels[channel] = self.trimmed(messages, 800)
 
     def sanitize_save_text(self, text):
         #gotta remove any characters that are not alphanumeric or allowed special characters

@@ -33,7 +33,7 @@ class HistoryCase:
         client.chathistory_limit = 100
         client.update_gui_channel_list = lambda: None
         client.save_dm_list = self.noop
-        client.gui.switch_channel = lambda tab: client.shown.append(("redraw", tab))
+        client.gui.redraw_chat = lambda tab: client.shown.append(("redraw", tab))
         client.enabled_caps.update({cap, "batch", "server-time"} if cap else set())
 
         async def send_message(message, tags=None):
@@ -187,13 +187,15 @@ class ChatHistory(HistoryCase, unittest.TestCase):
             self.run_feed(client, self.batch(ref, "#chat", [("bob", "hello", "2026-12-19T10:00:00.000Z")]))
         self.assertEqual(sum("hello" in line for line in self.stored(client)), 1)
 
-    def test_ignored_users_are_left_out(self):
+    def test_ignored_users_are_kept_but_hidden(self):
         client = self.client()
         client.ignore_list = ["bob!*@*"]
         client.casemapping = "rfc1459"
         asyncio.run(client.request_history("latest", "#chat", "*"))
         self.run_feed(client, self.batch("h1", "#chat", [("bob", "spam", "2026-12-19T10:00:00.000Z"), ("amy", "hi", "2026-12-19T10:00:01.000Z")]))
-        self.assertEqual(self.stored(client)[1:], ["<amy> hi\n"])
+        self.assertEqual(client.visible_lines(self.stored(client)[1:]), ["<amy> hi\n"])
+        client.ignore_list = []
+        self.assertEqual(client.visible_lines(self.stored(client)[1:]), ["<bob> spam\n", "<amy> hi\n"])
 
     def test_actions_and_notices_are_formatted(self):
         client = self.client()

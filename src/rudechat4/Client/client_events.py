@@ -707,7 +707,11 @@ class EventsMixin:
                 return True  # Return True to indicate an "Invalid password" was detected
 
             if self.is_ignored(tokens):
+                channel = rude_ircutil.strip_statusmsg(target, self.statusmsg, self.chantypes)
+                if self.is_channel(channel) and tokens.hostmask and not message.startswith("\x01"):
+                    self.store_hidden(channel, data if data.endswith("\n") else data + "\n", str(tokens.hostmask))
                 return False
+            self.note_source(tokens)
 
             if message.startswith("\x01"):
                 # A reply to one of our CTCP requests. Its control characters are not for display.
@@ -720,7 +724,7 @@ class EventsMixin:
             channel = rude_ircutil.strip_statusmsg(target, self.statusmsg, self.chantypes)
             tagged = data  # For the server tab and other channels' views, which need to say which channel
             if self.is_channel(channel):
-                self.add_notice_to_history(channel, data)
+                self.add_notice_to_history(channel, self.chat_line(tokens.hostmask.nickname, data) if tokens.hostmask else data)
                 tagged = self.notice_line(tokens, target)
 
             # Show it once: in the channel's pop-out if it has one, else in the window on screen.
@@ -900,8 +904,10 @@ class EventsMixin:
                 return
 
             if self.is_ignored(tokens):
+                self.store_ignored_message(tokens)
                 return
 
+            self.note_source(tokens)
             when = self.message_time(tokens)
             timestamp = when.strftime('[%H:%M:%S] ')
             sender = tokens.hostmask.nickname

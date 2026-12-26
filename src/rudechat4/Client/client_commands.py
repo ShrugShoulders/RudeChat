@@ -176,8 +176,8 @@ class CommandsMixin:
                 "/away [message] - Sets the user as away",
                 "/back - Removes the 'away' status",
                 "/who [channel or mask] - Lists users in a channel or matching a mask",
-                "/ignore - Shows your ignore list. /ignore <nick!user@host> adds a mask to it",
-                "/unignore <nick!user@host> - Removes a mask from your ignore list",
+                "/ignore - Shows your ignore list. /ignore <nickname> ignores that user's hostmask, or give a nick!user@host mask",
+                "/unignore <nickname or nick!user@host> - Stops ignoring a user, or removes a mask",
                 "/whois <nickname> - Shows information about a user",
                 "/me <action text> - Sends an action to the current channel",
                 "/clear - clears the chat window and removes all messages for the current channel",
@@ -597,7 +597,7 @@ class CommandsMixin:
         groups = []
         total = 0
         for channel in channels:
-            count, lines = rude_ircutil.search_lines(history.get(channel, []), text, limit=None)
+            count, lines = rude_ircutil.search_lines(self.visible_lines(history.get(channel, [])), text, limit=None)
             total += count
             groups.append((channel, lines))
         # The newest matches overall, not the ones from the channels that happen to come last.
@@ -729,8 +729,9 @@ class CommandsMixin:
         for target, messages in self.mentions.items():
             mention_header = f"Mentions for {target}:\n"
             self.channel_messages[self.server][mentions_channel].append(mention_header)
-            for message in messages:
-                mention_message = f" - {message}\n"
+            for message in self.visible_lines(messages):
+                mention_message = self.chat_line('', f" - {message}\n")
+                mention_message.source = getattr(message, 'source', '')
                 self.channel_messages[self.server][mentions_channel].append(mention_message)
 
         # Update the GUI to show the new mentions in the mentions channel

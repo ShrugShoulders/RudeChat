@@ -32,6 +32,7 @@ class SelfMessage(unittest.TestCase):
         c.enabled_caps = set(caps)
         c.handle_echoed_privmsg = mock.AsyncMock()
         c.is_ignored = lambda tokens: True  # Anything not ours stops here
+        c.store_ignored_message = lambda tokens: None
         asyncio.run(c.prtcl_PRIVMSG(line(text)))
         return c.handle_echoed_privmsg.await_count
 
