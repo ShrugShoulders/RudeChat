@@ -40,7 +40,7 @@ Anything that doesn't start with `/` is sent as a message to the current channel
 | Command | Purpose |
 | --- | --- |
 | `/msg <nickname> [message]` | Send a private message. A long text is sent as several lines, as typed text is |
-| `/query <nickname> [message]` | Open a DM with a user, and send the message if you give one |
+| `/query <nickname> [message]` | Open a DM with a user, and send the message if you give one. If they change nickname, the chat, its open window or pane and its history follow them. The server only reports the change when you share a channel with them or it is watching their nickname. |
 | `/cq <nickname>` | Close a DM with a user |
 | `/me <action text>` | Send an action to the current channel or private chat. In a pop-out it goes to the pop-out's channel. In a `!HELP!`, `!SEARCH!`, `!WHOIS!` or `!MENTIONS!` tab it is refused with a message, as is typed text and `/mac`. |
 | `/notice <target> [message]` | Send a notice to a user or channel. A long text is sent as several lines |

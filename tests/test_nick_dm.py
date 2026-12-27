@@ -35,6 +35,9 @@ def make_client(**settings):
 
     client.loop = Loop()
     client.update_gui_channel_list = lambda: client.redraws.append(1)
+    client.mentions = {}
+    client.show_join_part_quit_nick = False
+    client.gui.irc_client = None   # Not the server on screen
     client.gui.renames = []
     client.gui.rename_pop_out = lambda server, old, new: client.gui.renames.append((server, old, new))
     return client
@@ -82,6 +85,18 @@ class DmRename(unittest.TestCase):
         client.current_channel = "bob"
         client.prtcl_NICK_dm_helper("robert", "bob")
         self.assertEqual(client.current_channel, "robert")
+
+    def test_what_is_kept_about_the_chat_moves_with_it(self):
+        client = make_client()
+        client.show_join_part_quit_nick = True
+        client.mentions = {"bob": ["mentioned"]}
+        client.recent_messages["bob"] = [{"msgid": "1", "nick": "bob", "text": "hi", "line": "hi\n"}]
+        client.history_floor["bob"] = 5.0
+        client.prtcl_NICK_dm_helper("robert", "bob")
+        self.assertEqual(client.mentions, {"robert": ["mentioned"]})
+        self.assertEqual(client.find_message("robert", nick="robert")["msgid"], "1")
+        self.assertEqual(client.history_floor, {"robert": 5.0})
+        self.assertIn("bob has changed their nickname to robert", client.history_for("robert")[-1])
 
     def test_a_change_of_case_only_renames_the_tab(self):
         client = make_client()
@@ -131,7 +146,8 @@ class PopOutRename(unittest.TestCase):
     def gui(self):
         titles = []
         widget = types.SimpleNamespace(setWindowTitle=titles.append)
-        ui = types.SimpleNamespace(channel="bob")
+        ui = types.SimpleNamespace(channel="bob", user_list=types.SimpleNamespace(), redraw=lambda: None,
+                                   topic_label=types.SimpleNamespace(setText=lambda text, **_: None))
         gui = types.SimpleNamespace(
             pop_out_windows={("Example", "bob"): [widget, ui], ("Other", "bob"): ["w2", types.SimpleNamespace(channel="bob")]},
             popped_out_channels={"Example": ["bob", "#chan"], "Other": ["bob"]})
@@ -160,7 +176,7 @@ class PopOutRename(unittest.TestCase):
 
     def test_a_window_for_the_new_name_already_open_keeps_both(self):
         gui, ui, titles = self.gui()
-        gui.pop_out_windows[("Example", "robert")] = ["w3", types.SimpleNamespace(channel="robert")]
+        gui.pop_out_windows[("Example", "robert")] = ["w3", types.SimpleNamespace(channel="robert", redraw=lambda: None)]
         RudeGui.rename_pop_out(gui, "Example", "bob", "robert")
         self.assertIn(("Example", "bob"), gui.pop_out_windows)
         self.assertEqual(titles, [])

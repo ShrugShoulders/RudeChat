@@ -92,8 +92,11 @@ class WindowsMixin:
 
     def rename_pop_out(self, server_name, old, new):
         """A user whose chat is popped out changed nickname. The window keeps receiving under the new name."""
-        if old == new or (server_name, new) in self.pop_out_windows:
-            return  # With a window for the new name open already, both are left as they are.
+        if old == new:
+            return
+        if (server_name, new) in self.pop_out_windows:
+            self.pop_out_windows[(server_name, new)][1].redraw()  # Two chats may just have become one
+            return
         window = self.pop_out_windows.pop((server_name, old), None)
         if window is None:
             return
@@ -105,6 +108,10 @@ class WindowsMixin:
             ui.dock_title.setText(pop_out_title(new, server_name))
         names = self.popped_out_channels.get(server_name, [])
         names[:] = [new if name == old else name for name in names]
+        ui.user_list.pinned_channel = new
+        if not getattr(ui, 'docked', False):
+            ui.topic_label.setText(new, link_channels=False)
+        ui.redraw()
 
     def ask_trust_certificate(self, server_name, host, port, reason, fingerprint):
         """Ask whether to trust a server's certificate that failed the usual checks. Returns a future that holds True

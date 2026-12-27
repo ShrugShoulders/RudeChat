@@ -574,6 +574,10 @@ class EventsMixin:
             userhost = self.user_hostmasks.pop(old_nick, None)
             if userhost:
                 self.user_hostmasks[new_nick] = userhost
+                if self.line_sources is not None:
+                    self.line_sources[self.casefold(new_nick)] = f"{new_nick}!{userhost[0]}@{userhost[1]}"
+            if old_nick in self.away_users_dict:  # Still away under the new nick
+                self.away_users_dict[new_nick] = self.away_users_dict.pop(old_nick)
             # What WHO told us is about the person, so it follows them. Left under the old nick it
             # would be taken for whoever uses that nick next.
             who_data = self.who_user_data.pop(old_nick, None)
@@ -647,6 +651,12 @@ class EventsMixin:
             new_name = new_nick if same_person else self.dm_name(new_nick)
             merge = not same_person and new_name in self.dm_list  # A chat with the new nick is already open.
 
+            showing = self.current_channel in (old_name, new_name) and self.is_displayed()
+            if merge:  # Two chats become one, so the old one's window or pane goes
+                window = getattr(self.gui, "pop_out_windows", {}).get((self.server_name, old_name))
+                if window and (self.server_name, new_name) in self.gui.pop_out_windows:
+                    window[1].pop_in_window()
+
             def renamed(names):
                 """``names`` with the old tab swapped for the new one, never listed twice."""
                 names[:] = [new_name if name == old_name else name for name in names]
@@ -670,13 +680,42 @@ class EventsMixin:
                 marks[new_name] = marks.pop(old_name)
             if self.current_channel == old_name:
                 self.current_channel = new_name
+            self.move_chat_state(old_name, new_name)
+            if self.show_join_part_quit_nick and old_nick != new_nick:
+                self.history_for(new_name).append(f"\x0307(⟳)\x0F {old_nick} has changed their nickname to {new_nick}\n")
 
             if hasattr(self.gui, "rename_pop_out"):
                 self.gui.rename_pop_out(self.server_name, old_name, new_name)
             spawn(self.save_dm_list(), loop=self.loop)
             self.update_gui_channel_list()  # Does nothing unless this server is the one on screen.
+            if showing and hasattr(self.gui, "refresh_private_chat"):
+                self.gui.refresh_private_chat()
         except Exception as e:
             logging.error(f"Error updating DM nickname in prtcl_NICK_dm_helper: {e}")
+
+    def move_chat_state(self, old, new):
+        """What is kept about a private chat besides its history, moved to the chat's new name: what can be
+        replied to, mentions, read position and who is typing."""
+        if old in self.mentions:
+            self.mentions[new] = self.mentions.pop(old) + (self.mentions.get(new, []) if old != new else [])
+        reply = getattr(self, 'pending_reply', None)
+        if reply and reply['tab'] == old:
+            reply['tab'], reply['nick'] = new, new
+        source, target = self.casefold(old), self.casefold(new)
+        for record in self.recent_messages.get(source, []):
+            if self.casefold(record['nick']) == source:
+                record['nick'] = new
+        if source == target:
+            return
+        self.typing_board.entries.pop(source, None)
+        if source in self.recent_messages:
+            self.recent_messages[target] = self.recent_messages.pop(source) + self.recent_messages.get(target, [])
+        if source in self.seen_msgids:
+            self.seen_msgids[target] = {**self.seen_msgids.pop(source), **self.seen_msgids.get(target, {})}
+        for table, pick in ((self.history_floor, max), (self.history_ceiling, min), (self.read_markers or {}, max)):
+            if source in table:
+                value = table.pop(source)
+                table[target] = pick(value, table.get(target, value))
 
     def notice_line(self, tokens, target=None):
         """``-ChanServ- text``, the way a notice in server history reads. ``target`` names the channel, as

@@ -303,6 +303,18 @@ class NavigationMixin:
         self.pinned_generation = self.display_generation
         self.display_last_messages(channel_name, server_name=self.irc_client.server)
 
+    def refresh_private_chat(self):
+        """Redraw the private chat on screen after the other person changed nickname."""
+        name = self.irc_client.current_channel
+        self.update_nick_channel_label()
+        self.topic_label.setText(name, link_channels=False)
+        self.clear_user_list()
+        self.user_selector_list.addItem(self.irc_client.nickname)
+        self.user_selector_list.addItem(name)
+        self.highlight_away_users()
+        self.update_users_label()
+        self.redraw_chat(name)
+
     def the_force_click(self, index):
         # Set background of currently selected channel back to default
         current_selected_channel = self.irc_client.current_channel
