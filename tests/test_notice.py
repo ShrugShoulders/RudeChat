@@ -27,7 +27,7 @@ class Notices(unittest.TestCase):
         client.server_lines = []
         client.piped = []
         client.show_text = lambda text, store=True: client.shown.append(text)
-        client.add_server_message = lambda text: client.server_lines.append(text)
+        client.add_server_message = lambda text, in_view=False: client.server_lines.append(text)
         client.pipe_mode_to_pop_out = lambda data, channel: client.piped.append((data, channel))
         client.gui = SimpleNamespace(popped_out_channels={"Example": list(popped_out)} if popped_out else {})
         return client

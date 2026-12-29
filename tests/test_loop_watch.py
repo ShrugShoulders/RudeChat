@@ -1,7 +1,8 @@
 """LoopWatch reports a held-up window thread or a slow asyncio pass, and says which."""
+import time
 import unittest
 
-from rudechat4.Util.event_loop import LoopWatch
+from rudechat4.Util.event_loop import LoopWatch, StallSampler
 
 
 class Clock:
@@ -64,6 +65,47 @@ class LoopWatchTests(unittest.TestCase):
         self.tick(watch, clock)
         self.tick(watch, clock, wait=5.0, work=5.0)
         self.assertEqual(len(said), 2)
+
+    def test_a_short_freeze_is_reported(self):
+        watch, clock, said = self.make()
+        self.tick(watch, clock)
+        self.tick(watch, clock, work=0.5)
+        self.assertEqual(len(said), 1)
+
+    def test_the_report_says_what_was_running(self):
+        clock, said = Clock(), []
+        sampler = StallSampler(clock=clock)  # Not started: the test takes the look itself
+        watch = LoopWatch(clock=clock, report=said.append, sampler=sampler)
+        self.tick(watch, clock)
+
+        def slow_work():
+            clock.now += 2.0
+            sampler.look()
+
+        clock.now += 0.1
+        watch.before()
+        slow_work()
+        watch.after()
+        self.assertIn("Running at the time:", said[0])
+        self.assertIn("slow_work", said[0])
+
+    def test_nothing_is_noted_before_the_deadline(self):
+        clock = Clock()
+        sampler = StallSampler(clock=clock)
+        sampler.watch(clock.now + 1)
+        sampler.look()
+        self.assertEqual(sampler.seen, "")
+
+    def test_the_sampler_thread_sees_a_stalled_thread(self):
+        sampler = StallSampler(every=0.01).start()
+        self.addCleanup(sampler.stop)
+        sampler.watch(time.monotonic())
+
+        def stalled():
+            time.sleep(0.2)
+
+        stalled()
+        self.assertIn("stalled", sampler.seen)
 
 
 if __name__ == "__main__":

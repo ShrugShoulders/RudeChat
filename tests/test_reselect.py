@@ -120,7 +120,7 @@ class Reselect(unittest.TestCase):
         client.disconnect_requested = False
         client.znc_connection = False
         client.reconnecting = False
-        client.add_server_message = lambda text: None
+        client.add_server_message = lambda text, in_view=False: None
         client.show_text = lambda text, store=True: None
         client.restart_who_tasks = lambda: None
 

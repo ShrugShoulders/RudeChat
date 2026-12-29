@@ -18,7 +18,7 @@ from rudechat4.Client.init_clients import initialize_clients  # Client Initialis
 from rudechat4.GUI.rude_first_run import FirstRun  # First Run Config Window
 from rudechat4.Util.background import spawn
 from rudechat4.Util import config_store, error_hook, exit_guard, single_instance  # Settings, converted from older versions at start-up; logs a stray error; ends a stuck exit; one copy at a time
-from rudechat4.Util.event_loop import PUMP_SECONDS, LoopWatch, current_loop  # Finds or creates the asyncio loop, and times its passes
+from rudechat4.Util.event_loop import PUMP_SECONDS, LoopWatch, StallSampler, current_loop  # Finds or creates the asyncio loop, and times its passes
 from rudechat4.Util.fonts import load_bundled_fonts  # Gives Qt the bundled monospace font
 from rudechat4.Util.rude_logger import configure_logging  # Logging Initialiser
 from rudechat4.global_variables import G_CONFIG_DIR, ICON_FILE
@@ -160,7 +160,7 @@ def __main__():
 
     spawn(initialize_clients(gui), loop=loop)
 
-    watch = LoopWatch(interval=PUMP_SECONDS)
+    watch = LoopWatch(interval=PUMP_SECONDS, sampler=StallSampler().start())
 
     def qt_update():
         try:

@@ -256,7 +256,7 @@ class SettingsMixin:
             name = self.server_name or self.server
             note = (f"Connection settings changed for {name}: {', '.join(pending)}. "
                     f"They apply the next time it connects. Type /reconnect {name} to apply them now.\n")
-            self.add_server_message(note)
+            self.add_server_message(note, in_view=self.gui.irc_client is self)
             if self.gui.irc_client is self:
                 self.show_text(note, store=False)
 

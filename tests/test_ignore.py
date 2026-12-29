@@ -23,7 +23,7 @@ def make_client(ignore=("spam!*@*",)):
     client.server_lines = []
     client.commands = []
     client.show_text = lambda text, store=True: client.shown.append(text)
-    client.add_server_message = lambda text: client.server_lines.append(text)
+    client.add_server_message = lambda text, in_view=False: client.server_lines.append(text)
     client.add_notice_to_history = lambda channel, data: client.shown.append(("history", channel))
     client.gui.popped_out_channels = {}
 

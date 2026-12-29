@@ -7,6 +7,7 @@ import pytz
 
 from rudechat4 import __version__
 from rudechat4.Client import rude_ircutil
+from rudechat4.Client.client_common import _pop_out_context
 
 
 class CtcpMixin:
@@ -151,9 +152,24 @@ class CtcpMixin:
             text = text[text.find("\n") + 1:]  # Don't start part-way through a line.
         self.motd_dict[self.server_name] = text
 
-    def add_server_message(self, data):
+    def server_tab_on_screen(self):
+        """True while the chat view is showing this server's tab. ``current_channel`` is None only then."""
+        return self.is_displayed() and self.current_channel is None and not getattr(self.gui, 'showing_startup', False)
+
+    def add_server_message(self, data, in_view=False):
+        """A line about the connection or the server. It is kept in the server tab, and drawn at once when that tab
+        is on screen. ``in_view`` says the caller also writes it with ``show_text``, which must not draw it twice."""
+        data = data if data.endswith("\n") else data + "\n"
         self.add_to_server_tab(data)
+        drawn_by_show_text = in_view and not self.registering and _pop_out_context.get() is None
+        if self.server_tab_on_screen() and not drawn_by_show_text:
+            self.gui.insert_text_widget(data)
         self.highlight_server(server_activity=True)
+
+    def show_server_alert(self, message):
+        """A server line that changes whether you can chat, such as a disconnect: in the chat and in the server tab."""
+        self.add_server_message(message, in_view=True)
+        self.show_text(message, store=False)
 
     async def handle_action_ctcp(self, timestamp, sender, target, ctcp_content, when=None):
         """Show and store a ``/me`` line, in the channel it was sent to or in the private chat with the sender."""

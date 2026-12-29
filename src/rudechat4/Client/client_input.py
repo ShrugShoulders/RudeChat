@@ -271,7 +271,7 @@ class InputMixin:
             case "connect":
                 if len(args) != 2:
                     data = "Usage: /connect <server>\n"
-                    self.add_server_message(data)
+                    self.add_server_message(data, in_view=True)
                     self.show_text(data, store=False)
                     return
 

@@ -17,7 +17,7 @@ class ReconnectName(unittest.TestCase):
         client.gui = mock.Mock()
         client.disconnect_requested = False
         messages = []
-        client.add_server_message = messages.append
+        client.add_server_message = lambda text, in_view=False, into=messages: into.append(text)
         client.show_text = lambda *args, **kwargs: None
         client.reset_state = lambda: None
 

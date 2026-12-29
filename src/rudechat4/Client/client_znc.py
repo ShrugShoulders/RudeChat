@@ -73,7 +73,7 @@ class ZncMixin:
         line = f"\x0307ZNC:\x0F {text}\n"
         if self.is_displayed():
             self.show_text(line, store=False)
-        self.add_server_message(line)
+        self.add_server_message(line, in_view=self.is_displayed())
 
     def znc_status_line(self, message):
         """Read a line from ZNC's ``*status``: warn about the ones that mean nothing will work, note the network

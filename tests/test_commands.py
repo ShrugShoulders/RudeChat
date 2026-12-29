@@ -376,7 +376,7 @@ class OperAndKnock(CommandTest):
 
     def test_refused_commands_reach_the_chat(self):
         client = self.client()
-        client.add_server_message = lambda text: None
+        client.add_server_message = lambda text, in_view=False: None
         for line in (":s 464 rude :Password incorrect", ":s 482 rude #x :You're not channel operator"):
             asyncio.run(client.bprtcl_to_server(irctokens.tokenise(line)))
         self.assertEqual(len(client.shown), 2)
@@ -526,8 +526,8 @@ class NickChange(CommandTest):
         client.account_cache = {}
         client.channel_users = {}
         client.update_nickname_colors = lambda data, NICK=False: None
-        client.prtcl_NICK_dm_helper = lambda new, old: None
-        client.add_server_message = lambda text: None
+        client.prtcl_NICK_dm_helper = lambda new, old, tokens=None: None
+        client.add_server_message = lambda text, in_view=False: None
         return client
 
     def test_nick_command_waits_for_the_server(self):
@@ -937,7 +937,7 @@ class ServerQueries(CommandTest):
     def test_replies_show_only_while_waiting(self):
         client = self.client()
         client.server_name = "Example"
-        client.add_server_message = lambda text: None
+        client.add_server_message = lambda text, in_view=False: None
         line = ":s 256 rude :Administrative info about s"
         client.prtcl_info_reply(irctokens.tokenise(line))
         self.assertEqual(client.shown, [])
@@ -948,7 +948,7 @@ class ServerQueries(CommandTest):
     def test_knock_replies_always_show(self):
         client = self.client()
         client.server_name = "Example"
-        client.add_server_message = lambda text: None
+        client.add_server_message = lambda text, in_view=False: None
         client.prtcl_info_reply(irctokens.tokenise(":s 711 rude #closed :Your KNOCK has been delivered"))
         self.assertEqual(client.shown, ["Example: #closed: Your KNOCK has been delivered\n"])
 

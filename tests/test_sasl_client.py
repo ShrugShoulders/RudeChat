@@ -21,6 +21,8 @@ except ImportError as e:  # PyQt6 or another GUI dependency is missing.
 
 
 class FakeGui:
+    irc_client = None
+
     def scroll_on_channel_click(self):
         pass
 
@@ -53,7 +55,8 @@ def make_client(**settings):
 
     client.send_message = send_message
     client.show_text = lambda text, store=True: client.shown.append(text)
-    client.add_server_message = lambda text: None
+    client.add_server_message = lambda text, in_view=False: client.shown.append(text)
+    client.current_channel, client.motd_dict, client.solicited = '', {}, {}
     return client
 
 

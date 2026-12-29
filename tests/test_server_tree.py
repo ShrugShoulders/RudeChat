@@ -71,6 +71,16 @@ class ServerTree(unittest.TestCase):
         brush = item.background(0)
         return None if brush.style() == Qt.BrushStyle.NoBrush else brush.color().name()
 
+    def test_nothing_is_rebuilt_while_a_mouse_button_is_down(self):
+        row = self.tree.topLevelItem(0)
+        self.gui.server_selector_box.setItemText(0, "libera - 99ms")
+        held = "rudechat4.Components.rude_server_tree.QApplication.mouseButtons"
+        with mock.patch(held, return_value=Qt.MouseButton.LeftButton):
+            self.tree.refresh()
+        self.assertIs(self.tree.topLevelItem(0), row)
+        self.tree.refresh()
+        self.assertEqual(self.tree.topLevelItem(0).text(0), "libera - 99ms")
+
     def test_every_server_is_listed_with_its_channels_and_marks(self):
         self.assertEqual(self.rows(), {"libera - 20ms": ["#a", "bob"], "oftc": ["carol", "#c"]})  # DMs first, as in the list
         self.assertEqual(self.background(self.tree.topLevelItem(0).child(1)), ACTIVITY)

@@ -38,7 +38,7 @@ def client_for_znc(**settings):
     client.server_name, client.server, client.port = "Home", "znc.example", 6697
     client.shown, client.tab, client.sent_lines = [], [], []
     client.show_text = lambda text, store=True: client.shown.append(text)
-    client.add_server_message = client.tab.append
+    client.add_server_message = lambda text, in_view=False, into=client.tab: into.append(text)
     client.is_displayed = lambda: True
 
     async def send(line, tags=None):

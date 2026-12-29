@@ -165,7 +165,7 @@ class ReloadNotice(unittest.TestCase):
         client = make_client(**values, server_name="Libera", is_connected=connected)
         client.shown, client.notes = [], []
         client.show_text = lambda text, store=True: client.shown.append(text)
-        client.add_server_message = lambda text: client.notes.append(text)
+        client.add_server_message = lambda text, in_view=False: client.notes.append(text)
         client.gui = types.SimpleNamespace(update_nick_channel_label=lambda: None)
         client.gui.irc_client = client
         client.join_new_channels = lambda: None

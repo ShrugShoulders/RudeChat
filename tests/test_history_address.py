@@ -81,7 +81,7 @@ class ChangedAddress(unittest.TestCase):
                 handle.write(content)
             client = self.client("host")
             told = []
-            client.add_server_message = told.append
+            client.add_server_message = lambda text, in_view=False, into=told: into.append(text)
             asyncio.run(client.load_channel_messages())
             self.assertEqual(client.channel_messages, {})
             name = "channel_messages_Net.json.damaged" + ("" if number == 1 else f".{number}")
@@ -90,7 +90,7 @@ class ChangedAddress(unittest.TestCase):
 
     def test_a_save_does_not_write_over_a_damaged_file(self):
         client = self.client("host")
-        client.add_server_message = lambda text: None
+        client.add_server_message = lambda text, in_view=False: None
         client.channel_messages = {"host": {"#a": ["new\n"]}}
         with open(self.path, "wb") as handle:
             handle.write(b"broken")

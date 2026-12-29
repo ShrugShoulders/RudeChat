@@ -292,6 +292,15 @@ class EventsMixin:
                 self.monitored.pop(self.casefold(nick), None)
         self.show_text(f"The server's watch list is full ({tokens.params[1]}). Not watching: {refused}\n")
 
+    def event_stamp(self, tokens=None, when=None):
+        """The time to put before a join, part, kick, quit, nick or mode line, or "" with time stamps off.
+        It is the server's time for ``tokens`` when the server gave one, else now."""
+        if not getattr(self, 'use_time_stamp', False):
+            return ''
+        if when is None:
+            when = self.message_time(tokens) if tokens is not None else datetime.now()
+        return self.history_stamp(when)
+
     def post_channel_event(self, channel, message):
         """Put an event line in the channel's history, and in the chat view or pop-out if it is showing the channel."""
         self.channel_messages.setdefault(self.server, {}).setdefault(channel, []).append(message)
@@ -301,14 +310,14 @@ class EventsMixin:
         elif channel == self.current_channel and self.gui.irc_client == self:
             self.show_text(message, store=False)
 
-    def announce_own_join(self, channel, user_mask, colored_sender):
+    def announce_own_join(self, channel, user_mask, colored_sender, tokens=None):
         """Show and log our own join. Unlike other people's, it is not hidden by ``show_join_part_quit_nick``.
 
         The line goes into the channel's history, so it is there whenever the channel is opened, and into the
         chat view or pop-out when that is showing the channel now.
         """
         who = user_mask if self.show_full_hostmask else colored_sender
-        self.post_channel_event(channel, f"\x0312(→)\x0F {who} has joined channel {channel}\n")
+        self.post_channel_event(channel, f"{self.event_stamp(tokens)}\x0312(→)\x0F {who} has joined channel {channel}\n")
         self.log_event(self.server_name, channel, f"{self.nickname} has joined channel {channel}")
 
     def announce_own_quit(self, reason):
@@ -319,7 +328,7 @@ class EventsMixin:
             if not channel.startswith(prefixes):
                 continue
             who = self.nickname if self.show_full_hostmask else self.ansi_color_nickname(self.nickname)
-            self.post_channel_event(channel, f"\x0304(←)\x0F {who} has quit: {reason}\n")
+            self.post_channel_event(channel, f"{self.event_stamp()}\x0304(←)\x0F {who} has quit: {reason}\n")
             self.log_event(self.server_name, channel, f"{self.nickname} has quit: {reason}")
 
     def prtcl_JOIN(self, tokens):
@@ -353,7 +362,7 @@ class EventsMixin:
             if user_info == self.nickname:
                 self.adopt_channel_spelling(channel)
                 self.confirm_join_key(channel)
-                self.announce_own_join(channel, user_mask, colored_sender)
+                self.announce_own_join(channel, user_mask, colored_sender, tokens)
                 if self.znc_connection:
                     self.join_znc_channel(tokens)
                 self.schedule_history(channel)   # chathistory: what was said while we were away
@@ -361,9 +370,9 @@ class EventsMixin:
                 return
 
             if self.show_full_hostmask == True:
-                join_message = f"\x0312(→)\x0F {user_mask} has joined channel {channel}\n"
+                join_message = f"{self.event_stamp(tokens)}\x0312(→)\x0F {user_mask} has joined channel {channel}\n"
             elif self.show_full_hostmask == False:
-                join_message = f"\x0312(→)\x0F {colored_sender} has joined channel {channel}\n"
+                join_message = f"{self.event_stamp(tokens)}\x0312(→)\x0F {colored_sender} has joined channel {channel}\n"
 
             # Update the message history for the channel
             if self.server not in self.channel_messages:
@@ -416,7 +425,7 @@ class EventsMixin:
                 self.channel_messages[self.server][channel] = []
 
             # Display the kick message in the chat window only if the channel is the current channel
-            kick_message_content = f"\x0304(←)\x0F {colored_sender} has been kicked from {channel} by {tokens.hostmask.nickname} ({reason})\n"
+            kick_message_content = f"{self.event_stamp(tokens)}\x0304(←)\x0F {colored_sender} has been kicked from {channel} by {tokens.hostmask.nickname} ({reason})\n"
             self.channel_messages[self.server][channel].append(kick_message_content)
 
             if channel == self.current_channel and self.gui.irc_client == self and self.server_name in self.gui.popped_out_channels and channel not in self.gui.popped_out_channels[self.server_name]:
@@ -473,7 +482,7 @@ class EventsMixin:
                     color_code = '\x0304(-)\x0F' if mode_type == 'user' else '\x0312(Δ)\x0F'
                 
                 # Construct the log message
-                log_message = f"{color_code} {message.strip()}\n"
+                log_message = f"{self.event_stamp(tokens)}{color_code} {message.strip()}\n"
                 self._log_channel_message(channel, log_message)
 
             # Process Mode Changes
@@ -596,7 +605,7 @@ class EventsMixin:
             if account:
                 self.account_cache[new_nick] = account
             self.update_nickname_colors(nick_data, NICK=True)
-            message = f"\x0307(⟳)\x0F {old_nick} has changed their nickname to {new_nick}\n"
+            message = f"{self.event_stamp(tokens)}\x0307(⟳)\x0F {old_nick} has changed their nickname to {new_nick}\n"
 
             # Update the user's nick in all channel_users lists they are part of
             for channel, users in self.channel_users.items():
@@ -624,7 +633,7 @@ class EventsMixin:
                         if channel not in self.channel_messages[self.server]:
                             self.channel_messages[self.server][channel] = []
                         if self.show_join_part_quit_nick:
-                            self.channel_messages[self.server][channel].append(f"\x0307(⟳)\x0F {old_nick} has changed their nickname to {new_nick}\n")
+                            self.channel_messages[self.server][channel].append(message)
 
                         # Insert message into the text widget only if this is the current channel
                         if channel == self.current_channel and self.gui.irc_client == self and self.server_name in self.gui.popped_out_channels and channel not in self.gui.popped_out_channels[self.server_name]:
@@ -636,7 +645,7 @@ class EventsMixin:
 
                         break
 
-            self.prtcl_NICK_dm_helper(new_nick, old_nick)
+            self.prtcl_NICK_dm_helper(new_nick, old_nick, tokens)
 
             # If the old nickname is the same as the client's current nickname, update the client state
             if old_nick == self.nickname:
@@ -645,7 +654,7 @@ class EventsMixin:
         except Exception as e:
             logging.error(f"Error in handle_nick: {e}")
 
-    def prtcl_NICK_dm_helper(self, new_nick, old_nick):
+    def prtcl_NICK_dm_helper(self, new_nick, old_nick, tokens=None):
         """
         A user we have a private chat with changed nickname: move the tab, its history, its pop-out and
         the saved open-DMs entry to the new name. Only this server's own state is touched, and the
@@ -690,7 +699,7 @@ class EventsMixin:
                 self.current_channel = new_name
             self.move_chat_state(old_name, new_name)
             if self.show_join_part_quit_nick and old_nick != new_nick:
-                self.history_for(new_name).append(f"\x0307(⟳)\x0F {old_nick} has changed their nickname to {new_nick}\n")
+                self.history_for(new_name).append(f"{self.event_stamp(tokens)}\x0307(⟳)\x0F {old_nick} has changed their nickname to {new_nick}\n")
 
             if hasattr(self.gui, "rename_pop_out"):
                 self.gui.rename_pop_out(self.server_name, old_name, new_name)
@@ -747,8 +756,7 @@ class EventsMixin:
             smessage = str(message).lower()
 
             if ssender.startswith("nickserv") and "invalid password" in smessage:
-                self.show_text(data, store=False)
-                self.add_server_message(data)
+                self.show_server_alert(data)
                 if self.log_on:
                     logging.info("Invalid password detected in NOTICE message.")
                 return True  # Return True to indicate an "Invalid password" was detected
@@ -764,7 +772,7 @@ class EventsMixin:
                 # A reply to one of our CTCP requests. Its control characters are not for display.
                 text = self.handle_ctcp_reply(tokens.hostmask.nickname if tokens.hostmask else sender, message)
                 self.show_text(text, store=False)
-                self.add_server_message(text)
+                self.add_server_message(text, in_view=True)
                 return False
 
             # A notice to a channel is kept in that channel's history, with any @ or + prefix dropped.
@@ -780,7 +788,7 @@ class EventsMixin:
             else:
                 here = self.casefold(channel) == self.casefold(self.current_channel or "")
                 self.show_text(data if here else tagged, store=False)
-            self.add_server_message(tagged)
+            self.add_server_message(tagged, in_view=channel not in self.gui.popped_out_channels.get(self.server_name, []))
 
             return False  # Return False to indicate no special case was detected
         except Exception as e:
@@ -809,9 +817,9 @@ class EventsMixin:
             colored_sender = self.ansi_color_nickname(user_info)
 
             if reason:
-                part_message = f"\x0304(←)\x0F {user_mask} has parted from channel {channel}: {reason}\n"
+                part_message = f"{self.event_stamp(tokens)}\x0304(←)\x0F {user_mask} has parted from channel {channel}: {reason}\n"
             else:
-                part_message = f"\x0304(←)\x0F {user_mask} has parted from channel {channel}\n"
+                part_message = f"{self.event_stamp(tokens)}\x0304(←)\x0F {user_mask} has parted from channel {channel}\n"
 
             if not self.show_full_hostmask:
                 part_message = part_message.replace(str(user_mask), colored_sender)
@@ -1007,9 +1015,9 @@ class EventsMixin:
             reason = tokens.params[0] if tokens.params else "No reason"
             colored_sender = self.ansi_color_nickname(user_info)
             if self.show_full_hostmask == True:
-                quit_message = f"\x0304(←)\x0F {user_mask} has quit: {reason}\n"
+                quit_message = f"{self.event_stamp(tokens)}\x0304(←)\x0F {user_mask} has quit: {reason}\n"
             elif self.show_full_hostmask == False:
-                quit_message = f"\x0304(←)\x0F {colored_sender} has quit: {reason}\n"
+                quit_message = f"{self.event_stamp(tokens)}\x0304(←)\x0F {colored_sender} has quit: {reason}\n"
 
             # Remove the user from all channel_users lists
             for channel, users in self.channel_users.items():
@@ -1272,9 +1280,10 @@ class EventsMixin:
         try:
             full_motd = "\n".join(self.motd_lines)
 
-            self.add_to_server_tab(full_motd + "\n")
-
-            self.show_text(f"Message of the Day:\n{full_motd}\n", store=False)
+            asked = self.expecting("motd")   # /motd answers where you typed it. At connect it goes to the server tab.
+            self.add_server_message(f"Message of the Day:\n{full_motd}\n", in_view=asked)
+            if asked:
+                self.show_text(f"Message of the Day:\n{full_motd}\n", store=False)
             self.motd_lines.clear()
         except Exception as e:
             logging.error(f"Error in handle_motd_end: {e}")
@@ -1320,6 +1329,7 @@ class EventsMixin:
         name = f" with {self.sasl_mech.name}" if self.sasl_mech else ""
         self.sasl_mech = None
         logging.info(f"{self.server_name}: SASL authentication successful{name}.")
+        self.add_server_message(f"SASL authentication successful{name}.")
         await self.cap_end()
 
     async def m_prtcl_BadChannelName(self, tokens):
@@ -1346,7 +1356,7 @@ class EventsMixin:
             # Combine information into one message
             message = f"Cannot join channel {channel} - {reason}"
             self.show_text(f"{message}\n", store=False)
-            self.add_server_message(message)
+            self.add_server_message(message, in_view=True)
 
             # A key the server refused is no use on the next try, and a refused join confirms nothing.
             self.pending_join_keys.pop(self.casefold(channel), None)

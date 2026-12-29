@@ -99,7 +99,9 @@ class TrayMixin:
 
     def restore_from_tray(self):
         self.master.show()
-        self.master.setWindowState(Qt.WindowState.WindowActive)
+        # Only the minimised flag comes off: a window that was full screen or maximised comes back that way.
+        state = self.master.windowState() & ~Qt.WindowState.WindowMinimized
+        self.master.setWindowState(state | Qt.WindowState.WindowActive)
         self.master.raise_()
         self.master.activateWindow()
         self.iconed = False

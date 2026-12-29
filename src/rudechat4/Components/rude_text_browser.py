@@ -45,6 +45,17 @@ class RudeTextBrowser(QTextBrowser):
         bar = self.verticalScrollBar()
         bar.setValue(bar.value() + self.cursorRect(anchor).top() - top)
 
+    def resizeEvent(self, event):
+        """A view that was at the bottom stays there when the text wraps again at a new size."""
+        bar = self.verticalScrollBar()
+        follow = bar.value() >= bar.maximum() - 20  # The same margin that decides whether a new line scrolls
+        super().resizeEvent(event)
+        if follow:
+            # A long document is laid out in pieces. Asking where the last line is lays out the rest, so the
+            # scroll bar's maximum is the real bottom.
+            self.document().documentLayout().blockBoundingRect(self.document().lastBlock())
+            bar.setValue(bar.maximum())
+
     def get_anchor_at(self, pos):
         """Return the link URL under a point.
 

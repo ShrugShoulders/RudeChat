@@ -257,11 +257,13 @@ Things to know:
 
 The steady-state dispatcher is `handle_incoming_message` ([client_dispatch.py](../src/rudechat4/Client/client_dispatch.py)). Each line goes through one `match tokens.command`. Every branch runs inside a `try` that logs and continues, so one bad line doesn't stop the loop. The tables below follow the order of the `match`.
 
-Display targets: the **chat view** is the current channel's text area. A client writes to it through `show_text`, which only does so while that client's server is selected (`is_displayed`). The **server tab** is the server's own buffer (`add_server_message`, stored in `motd_dict[server_name]`, which also highlights the server in the server list).
+Display targets: the **chat view** is the current channel's text area. A client writes to it through `show_text`, which only does so while that client's server is selected (`is_displayed`). The **server tab** is the server's own buffer (`add_server_message`, stored in `motd_dict[server_name]`, which also highlights the server in the server list, and draws the line at once while that tab is on screen).
+
+Lines about the connection and the server go to the server tab only: connecting, TLS and certificate details, the capability lists, SASL, `001`, `005`, the MOTD (in the chat too after `/motd`), server counts, ZNC syncing and server errors. `show_server_alert` also puts a line in the chat when it changes whether you can chat: a disconnect, a refusal that is not retried, or a wrong NickServ password. Replies to commands you type stay in the chat, as does the `<server>: Connected` line.
 
 ### Handled by a small "to client" helper
 
-`bprtcl_to_client` ([client_replies.py](../src/rudechat4/Client/client_replies.py)) writes straight to the chat view.
+`bprtcl_to_client` ([client_replies.py](../src/rudechat4/Client/client_replies.py)) writes to the chat view, except `ERROR`, and `250` and `266` when `/lusers` did not ask for them, which go to the server tab.
 
 | Command or numeric | Meaning | Client action |
 | --- | --- | --- |
@@ -344,18 +346,18 @@ See [WHO and WHOIS](#who-and-whois) for the flow.
 
 | Command or numeric | Meaning | Client action |
 | --- | --- | --- |
-| `001` | Welcome | `pass` in this loop. Handled during registration. |
+| `001` | Welcome | The text goes to the server tab. |
 | `002`, `003`, `004`, `251`, `252`, `253`, `254`, `255`, `265` | Server info and counts | `server_message_handler` writes to the server tab |
-| `005` | ISUPPORT | `pass` in this loop. Parsed during registration only. |
+| `005` | ISUPPORT | Shown in the server tab. Parsed during registration only. |
 | `321` | List start | `pass` |
 | `322` | One `/list` entry | `prtcl_322` stores it in `gui.download_channel_list` and passes it to the list window, only for the client the window was opened for |
 | `323` | List end | `prtcl_323` writes `channel_list.txt` in the config folder |
-| `372`, `375`, `376` | MOTD line, start, end | Collected in `motd_lines`. `376` appends the text to the server tab and prints "Message of the Day". |
+| `372`, `375`, `376` | MOTD line, start, end | Collected in `motd_lines`. `376` appends the text to the server tab under "Message of the Day", and prints it in the chat after `/motd`. |
 | `412` | No text to send | `pass` |
 
 ### Replies to the information commands
 
-`prtcl_info_reply` handles `256` to `259` (`/admin`), `371` and `374` (`/info`), `351` (`/version`), the stats replies `211` to `219` and `241` to `249` (`/stats`), and `710` to `714` (`/knock`). `/admin`, `/info`, `/version`, `/stats`, `/lusers` and `/oper` call `expect_reply`, which opens a 20 second window in `solicited`. Replies show in the chat only inside that window, so the same numerics at connect time stay in the server tab. The `KNOCK` replies always show. `251` to `255` and `265` work the same way for `/lusers`. `381` (you are an operator) always shows. `464` and `482` go to the chat as well as the server tab, so a refused `OPER` or `MODE` is visible. `MOTD` replies need no window, because `376` already prints the message. The `005` lines that follow a remote `VERSION` are ignored after registration, so they can't overwrite the connection's ISUPPORT values.
+`prtcl_info_reply` handles `256` to `259` (`/admin`), `371` and `374` (`/info`), `351` (`/version`), the stats replies `211` to `219` and `241` to `249` (`/stats`), and `710` to `714` (`/knock`). `/admin`, `/info`, `/version`, `/stats`, `/lusers` and `/oper` call `expect_reply`, which opens a 20 second window in `solicited`. Replies show in the chat only inside that window, so the same numerics at connect time stay in the server tab. The `KNOCK` replies always show. `251` to `255` and `265` work the same way for `/lusers`. `381` (you are an operator) always shows. `464` and `482` go to the chat as well as the server tab, so a refused `OPER` or `MODE` is visible. `MOTD` replies need no window, because `376` already shows the message. The `005` lines that follow a remote `VERSION` are ignored after registration, so they can't overwrite the connection's ISUPPORT values.
 
 ### Standard replies and message tags
 
@@ -369,7 +371,7 @@ The `case _` branch logs the unhandled line when `log_on` is true, then calls `p
 
 ### Registration-only handlers
 
-These appear in `_await_welcome_message` but not in the steady-state loop: `042`, `904`, `396` (sets `got_396`, shows nothing), `328` (shown in the server tab), `305` and `306` (`pass`), and the `NOTICE` return-value check. Numeric `904` is covered above.
+These appear in `_await_welcome_message` but not in the steady-state loop: `042`, `904`, `396` (sets `got_396`, shows nothing), `328` (shown in the server tab), `305` and `306` (`pass`), and the `NOTICE` return-value check. Other numerics with no handler here go to `prtcl_unhandled`, so they reach the server tab. Numeric `904` is covered above.
 
 ## WHO and WHOIS
 

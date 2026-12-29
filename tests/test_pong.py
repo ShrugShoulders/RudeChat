@@ -17,7 +17,7 @@ class Pong(unittest.TestCase):
         client = self.client()
         client.znc_connection = False
         client.server_lines = []
-        client.add_server_message = client.server_lines.append
+        client.add_server_message = lambda text, in_view=False, into=client.server_lines: into.append(text)
         client.gui.update_server_ping = lambda name, text: None
         client.ping_reply_shown = False
 

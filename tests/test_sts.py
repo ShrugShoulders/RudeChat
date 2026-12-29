@@ -20,6 +20,7 @@ class Sts(unittest.TestCase):
         client.registering = True
         client.shown = []
         client.show_text = lambda text, store=True: client.shown.append(text)
+        client.add_server_message = lambda text, in_view=False: client.shown.append(text)
         client.disabled_capabilities = settings.get("disabled_capabilities", "")
         return client
 

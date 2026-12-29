@@ -21,6 +21,7 @@ except ImportError as e:  # PyQt6 or another GUI dependency is missing.
 
 
 class FakeGui:
+    irc_client = None
     nickname_colors = {}
     generate_nickname_colors = False
     window_fg = "#000000"
@@ -67,7 +68,7 @@ def make_client(**settings):
     client.user_hostmasks = {}
     client.user_realnames = {}
     client.show_text = lambda text, store=True: None
-    client.add_server_message = lambda text: None
+    client.add_server_message = lambda text, in_view=False: None
     client.get_mode_lists = lambda: None
     client.proxy_type = 'none'
     client.proxy_host = ''
@@ -350,7 +351,7 @@ class ListsAndReplies(unittest.TestCase):
         client.shown = []
         client.server_messages = []
         client.show_text = lambda text, store=True: client.shown.append(text)
-        client.add_server_message = lambda text: client.server_messages.append(text)
+        client.add_server_message = lambda text, in_view=False: client.server_messages.append(text)
         client.pop_out_window = lambda channel: None
         return client
 

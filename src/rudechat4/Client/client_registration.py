@@ -150,14 +150,12 @@ class Registration:
                         self.nickserv_done = True
             case "CAP": await client.prtcl_CAP(tokens)
             case "AUTHENTICATE":
-                client.show_text("Handling AUTHENTICATE message\n")
                 await client.prtcl_AUTHENTICATE(tokens)
             case "903":
-                client.show_text("Handling SASL successful message\n")
                 await client.prtcl_903()
                 self.sasl_authenticated = True
             case "907":
-                client.show_text("The server says you are already authenticated.\n")
+                client.add_server_message("The server says you are already authenticated.\n")
                 self.sasl_authenticated = True
                 if client.sasl_enabled:
                     await client.cap_end()
@@ -168,7 +166,7 @@ class Registration:
                     # SASL failed. Without CAP END the server never finishes registration.
                     self.sasl_failed = True
                     reason = tokens.params[-1] if len(tokens.params) > 1 else ""
-                    client.show_text(f"SASL authentication failed ({tokens.command}). {reason}\n")
+                    client.add_server_message(f"SASL authentication failed ({tokens.command}). {reason}\n")
                     if client.sasl_enabled:
                         await client.cap_end()
             case "001":
@@ -179,11 +177,13 @@ class Registration:
                     await client.change_nickname(welcomed, is_from_token=True)
                 if client.znc_connection:
                     self.reset_timer("")
-                client.show_text(f'Connected to the server: {client.server}:{client.port}\n')
+                client.add_server_message(f'Connected to the server: {client.server}:{client.port}\n')
                 self.got_001 = True
                 client.gui.scroll_on_channel_click()
                 client.gui.master.chat_upload_file_action.setEnabled(True)
                 client.gui.text_field.setPlaceholderText("Type here...")
+                if len(tokens.params) > 1:
+                    client.add_server_message(tokens.params[-1])   # The server's welcome
             case "002" | "003" | "004":
                 if client.znc_connection:
                     self.reset_timer("")
@@ -192,6 +192,7 @@ class Registration:
                 if client.znc_connection:
                     self.reset_timer("")
                 client.prtcl_005(tokens)
+                client.server_message_handler(tokens)
                 client.isupport_flag = True
                 self.got_005 = True
                 client.gui.scroll_on_channel_click()
@@ -269,7 +270,7 @@ class Registration:
                     self.reset_timer("")
                 elif client.use_nickserv_auth and not client.sasl_enabled and self.nickserv_sent_at is None:
                     await client.send_message(f'PRIVMSG NickServ :IDENTIFY {client.nickserv_password}')
-                    client.show_text(f"Sent NickServ authentication.\n")
+                    client.add_server_message(f"Sent NickServ authentication.\n")
                     self.nickserv_sent_at = time.time()
             case "432" if client.trying_fallback():
                 await client.handle_nickname_conflict(tokens)  # One bad fallback must not end the connect.
@@ -294,13 +295,14 @@ class Registration:
             case "PONG": client.prtcl_PONG(tokens)
             case "900":
                 self.logged_in = True
+                client.server_message_handler(tokens)
             case "396": pass
             case "MARKREAD": client.prtcl_MARKREAD(tokens)   # Sent with each JOIN
             case "BATCH": client.prtcl_BATCH(tokens)  # ZNC wraps its playback in batches
             case _:
                 if client.log_on:
                     logging.error(f"Unhandled Token command during registration: {tokens.command}. Token: {tokens}")
-                if client._is_error_numeric(tokens.command):
+                if client._is_numeric(tokens.command):
                     client.prtcl_unhandled(tokens, line)
                 client.gui.scroll_on_channel_click()
         return False
@@ -312,7 +314,7 @@ class Registration:
             # The socket opened but the server never registered us. Fail the connect
             # so the caller doesn't mark this client connected or start its loops.
             raise ConnectionError(f"No welcome message (001) from {client.server} within {self.MAX_WAIT_TIME} seconds")
-        client.show_text("\nMaximum sync time exceeded\n")
+        client.add_server_message("Maximum sync time exceeded\n")
         if client.znc_connection:
             await self.replay_znc_sync()
         else:
@@ -356,7 +358,7 @@ class Registration:
             self.last_366_time = time.time()
             if self.motd_received:
                 if self.sync:
-                    client.show_text(f'\n\x0307\x02Syncing with ZNC\x0F\n')
+                    client.add_server_message(f'\x0307\x02Syncing with ZNC\x0F\n')
                     self.sync = False
 
     def check_timeout(self):
@@ -374,10 +376,10 @@ class Registration:
             client.bprtcl_topic(token)
         for tokens in self.names_tokens:
             client.prtcl_353(tokens) if tokens.command == '353' else client.prtcl_366(tokens)
-        client.show_text(f'\n\x0307\x02Processing Tokens\x0F\n')
+        client.add_server_message(f'\x0307\x02Processing Tokens\x0F\n')
         for tokens in self.privmsg_tokens:
             await client.prtcl_PRIVMSG(tokens, znc_privmsg=True)
-        client.show_text(f'\x0303\x02DONE!\x0F\n')
+        client.add_server_message(f'\x0303\x02DONE!\x0F\n')
         for cap in ('away-notify', 'account-notify', 'extended-join'):
             if client.cap_allowed(cap):
                 await client.send_message(f'CAP REQ :{cap}')
@@ -398,11 +400,11 @@ class RegistrationMixin:
             raise   # Not a lost connection: connect() makes it again over TLS.
         except (ZncLoginRefused, RegistrationRefused) as e:
             logging.error(str(e))
-            self.show_text(f"{e}\n")
+            self.show_server_alert(f"{e}\n")
             raise
         except (OSError, ConnectionError) as e:
             logging.error(f"Error occurred in wait_for_welcome: {e}.\n")
-            self.show_text(f"Connection lost during registration: {e}\n")
+            self.add_server_message(f"Connection lost during registration: {e}\n")
             raise
 
     # A nickname taken during registration is replaced by the real one plus a number.
@@ -473,7 +475,7 @@ class RegistrationMixin:
     async def use_stand_in_nickname(self, nickname):
         await self.send_message(f'NICK {nickname}')
         self.nickname = self._nick_last = nickname
-        self.show_text(f"Nickname already in use. Changed nickname to: {self.nickname}\n")
+        self.add_server_message(f"Nickname already in use. Changed nickname to: {self.nickname}\n")
 
     async def automatic_join(self):
         if self.use_auto_join and not self.znc_connection:  # ZNC keeps its own channels joined

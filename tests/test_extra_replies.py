@@ -13,7 +13,7 @@ class ExtraReplies(unittest.TestCase):
         client = make_client(nickname="Me", whois_data={}, whois_requested=set(), solicited={}, away_users_dict={})
         client.shown, client.server_lines = [], []
         client.show_text = lambda text, store=True: client.shown.append(text)
-        client.add_server_message = client.server_lines.append
+        client.add_server_message = lambda text, in_view=False, into=client.server_lines: into.append(text)
         return client
 
     def whois(self, client, *lines):

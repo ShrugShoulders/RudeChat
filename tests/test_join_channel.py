@@ -127,7 +127,7 @@ class JoinKeys(unittest.TestCase):
     def test_a_refused_join_forgets_the_pending_key(self):
         client = make_client()
         asyncio.run(client.join_channel("#secret", "wrong"))
-        client.add_server_message = lambda text: None
+        client.add_server_message = lambda text, in_view=False: None
         client.m_prtcl_ChannelJoinUnable(irctokens.tokenise(":s 471 rude #secret :Cannot join channel (+l)"))
         self.assertEqual(client.pending_join_keys, {})
         own_join(client, "#secret")

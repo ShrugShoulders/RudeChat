@@ -59,7 +59,7 @@ class DispatchMixin:
 
             except asyncio.TimeoutError as e:
                 reason = self.disconnect_reason(e, timeout_seconds)
-                self.show_text(f"Disconnected: {reason}\n")
+                self.show_server_alert(f"Disconnected: {reason}\n")
                 logging.warning(f"TimeoutError Caught In handle_incoming_message: {reason}")
                 await self.send_message(f'QUIT :{reason}')
                 await self.reconnect(config_file)
@@ -69,7 +69,7 @@ class DispatchMixin:
             except OSError as e:
                 logging.error(f"OS ERROR Caught In handle_incoming_message: {type(e).__name__}: {e}")
                 reason = self.disconnect_reason(e)
-                self.show_text(f"Disconnected: {reason}\n")
+                self.show_server_alert(f"Disconnected: {reason}\n")
                 await self.send_message(f'QUIT :{reason}')
                 await self.reconnect(config_file)
                 buffer = ""  # Half a line from the old socket has no end on the new one.
@@ -105,7 +105,7 @@ class DispatchMixin:
 
             if rude_ircutil.drop_runaway(buffer) != buffer:
                 logging.error("Dropped a run of data with no line break. The server is not sending IRC lines.")
-                self.show_text("Dropped a very long run of data with no line break from the server.\n")
+                self.add_server_message("Dropped a very long run of data with no line break from the server.\n")
                 buffer = ""
 
             while "\n" in buffer:
@@ -125,11 +125,11 @@ class DispatchMixin:
 
                     tokens = irctokens.tokenise(line)
                 except ValueError as e:
-                    self.show_text(f"ValueError in handle_incoming_message: {e}\n")
+                    self.add_server_message(f"ValueError in handle_incoming_message: {e}\n")
                     logging.error(f"ValueError in handle_incoming_message: {e} line: {line}")
                     continue
                 except IndexError as ie:
-                    self.show_text(f"IndexError in handle_incoming_message: {ie}. Line: '{line}'\n")
+                    self.add_server_message(f"IndexError in handle_incoming_message: {ie}. Line: '{line}'\n")
                     logging.error(f"IndexError in handle_incoming_message: {ie}. Line: '{line}'")
                     continue
                 started = time.monotonic()
@@ -170,12 +170,11 @@ class DispatchMixin:
                         case "PONG": self.prtcl_PONG(tokens)
                         case "PRIVMSG": await self.prtcl_PRIVMSG(tokens)
                         case "QUIT": self.prtcl_QUIT(tokens)
-                        case "001": pass
+                        case "001" | "005": self.server_message_handler(tokens)
                         case "002" | "003" | "004" | "251" | "252" | "253" | "254" | "255" | "265":
                             self.server_message_handler(tokens)
                             if self.expecting("lusers"):
                                 self.show_text(f"{self.server_name}: {self.reply_text(tokens)}\n", store=False)
-                        case "005": pass
                         case "321": pass
                         case "322":
                             await self.prtcl_322(tokens)
@@ -238,7 +237,7 @@ class DispatchMixin:
         logging.error(f"Handler for {command} failed: {error!r}. Line: {self.hide_secrets(line)}", exc_info=error)
         if command not in self.handler_failures:
             self.handler_failures.add(command)
-            self.show_text(f"Could not handle a {command} line from the server ({type(error).__name__}). Details are in the log.\n", store=False)
+            self.add_server_message(f"Could not handle a {command} line from the server ({type(error).__name__}). Details are in the log.\n")
 
     # SASL numerics outside 400-599 that report a failure.
     _ERROR_NUMERICS = frozenset({"902", "904", "905", "906"})
@@ -290,7 +289,7 @@ class DispatchMixin:
         group = self._INFO_REPLIES[tokens.command]
         if group is None or self.expecting(group):
             self.show_text(message, store=False)
-        self.add_server_message(message)
+        self.add_server_message(message, in_view=group is None or self.expecting(group))
 
     def prtcl_unhandled(self, tokens, line):
         """Show a server line that has no handler, so it is never dropped silently.
@@ -308,6 +307,6 @@ class DispatchMixin:
             message = f"{self.server_name}: {self.reply_text(tokens)}{self.reply_context()}"
             if self._is_error_numeric(command):
                 self.show_text(f"{message}\n", store=False)
-            self.add_server_message(f"{message}\n")
+            self.add_server_message(f"{message}\n", in_view=self._is_error_numeric(command))
         elif tokens.source and '!' not in tokens.source:
             self.handle_server_message(line)

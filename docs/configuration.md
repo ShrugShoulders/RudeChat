@@ -93,7 +93,7 @@ Step-by-step setup is in [SASL setup](#sasl-setup), [NickServ setup](#nickserv-s
 
 | Key | Type | Default | What it does | Read at | Reload |
 | --- | --- | --- | --- | --- | --- |
-| `use_time_stamp` | bool | `True` | Prefix chat lines with `[HH:MM:SS]`. | `read_config`, used by `cmd_broadcast`, `cmd_fortune`, `cmd_mac`, `cmd_me` | Yes |
+| `use_time_stamp` | bool | `True` | Prefix chat lines, and join, part, kick, quit, nick, mode and netsplit lines, with `[HH:MM:SS]`. Event lines use the server's time when it gives one, with the date for an earlier day. | `read_config`, used by `cmd_broadcast`, `cmd_fortune`, `cmd_mac`, `cmd_me` and `event_stamp` | Yes |
 | `show_hostmask` | bool | `True` | Join, part and quit lines show the full `nick!user@host` mask. If `False` they show the coloured nickname only. Stored as `show_full_hostmask`. | `read_config` | Yes |
 | `show_join_part_quit_nick` | bool | `True` | Show join, part, quit and nick-change lines at all. | `read_config`, used by `show_batch_summary`, `prtcl_JOIN`, `prtcl_NICK`, `prtcl_PART` | Yes |
 | `display_user_modes` | bool | `True` | Show the mode symbol (`@`, `+` and so on) next to nicknames in chat. | `read_config`, used by `get_mode_symbol`, `get_user_mode` | Yes |

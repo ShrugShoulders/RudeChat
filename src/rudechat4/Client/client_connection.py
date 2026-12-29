@@ -60,9 +60,9 @@ class ConnectionMixin:
 
     async def connect_to_server(self, config_file):
         TIMEOUT = 256  # seconds
-        self.show_text(f'Connecting to server: {self.server}:{self.port}\n')
+        self.add_server_message(f'Connecting to server: {self.server}:{self.port}\n')
         if self.proxy_type != PROXY_NONE:
-            self.show_text(f'Using the {self.proxy_type} proxy at {self.proxy_host}:{self.proxy_port}\n')
+            self.add_server_message(f'Using the {self.proxy_type} proxy at {self.proxy_host}:{self.proxy_port}\n')
         self.sasl_cert_loaded = False
         self.sts_undo()
         self.refresh_connection_settings(config_file)
@@ -113,9 +113,10 @@ class ConnectionMixin:
                     self.held_pass = line
                 else:
                     await self.send_message(line)
+            self.describe_security()
 
         except (CertificateRejected, ZncLoginRefused) as e:
-            self.show_text(f"{e}\n")
+            self.show_server_alert(f"{e}\n")
             await self.close_connection()
             raise
         except (asyncio.TimeoutError, OSError) as e:
@@ -123,10 +124,40 @@ class ConnectionMixin:
                 reason = "Connection timeout. Please try again later."
             else:
                 reason = f"{type(e).__name__}: {e}"
-            self.show_text(f"Could not connect to {self.server}:{self.port} ({reason})\n")
+            self.add_server_message(f"Could not connect to {self.server}:{self.port} ({reason})\n")
             logging.error(f"Could not connect to {self.server}:{self.port}: {reason}")
             await self.close_connection()
             raise ConnectionError(f"Could not connect to {self.server}:{self.port}: {reason}") from e
+
+    def describe_security(self):
+        """Say in the server tab how this connection is protected."""
+        if not self.ssl_enabled:
+            self.add_server_message("TLS is off. This connection is not encrypted.\n")
+            return
+        try:
+            tls = self.writer.get_extra_info("ssl_object")
+            if tls is None:
+                return
+            self.add_server_message(f"TLS connected: {tls.version()}, cipher {tls.cipher()[0]}\n")
+            certificate = tls.getpeercert() or {}   # Empty when the certificate was not checked
+            for label, field in (("subject", "subject"), ("issuer", "issuer")):
+                names = dict(pair for group in certificate.get(field, ()) for pair in group)
+                name = names.get("commonName") or names.get("organizationName")
+                if name:
+                    self.add_server_message(f"Certificate {label}: {name}\n")
+            if certificate.get("notAfter"):
+                self.add_server_message(f"Certificate expires: {certificate['notAfter']}\n")
+            shown = cert_pin.of_connection(self.writer)
+            if shown:
+                self.add_server_message(f"Certificate SHA-256 fingerprint: {cert_pin.pretty(shown)}\n")
+            if (getattr(self, 'cert_fingerprint', '') or '').strip():
+                self.add_server_message("Certificate accepted because it matches the Trusted Certificate.\n")
+            elif self.ignore_cert:
+                self.add_server_message("Warning: the certificate was not checked (ignore certificate is on).\n")
+            else:
+                self.add_server_message("Certificate verified.\n")
+        except Exception as e:
+            logging.warning(f"{self.server_name}: Could not describe the TLS connection: {e}")
 
     async def open_trusted(self, trusted, timeout):
         """Connect to a server whose certificate is pinned: the chain isn't checked (a self-signed one has none to
@@ -179,7 +210,7 @@ class ConnectionMixin:
                 "Nothing was saved.\n"
                 f"Its fingerprint was {cert_pin.pretty(shown)}. Type /connect {self.server_name} to be asked again.")
         self.save_trusted_certificate(shown)
-        self.show_text(f"Trusting the certificate of {self.server} with fingerprint {cert_pin.pretty(shown)}. It is saved in "
+        self.add_server_message(f"Trusting the certificate of {self.server} with fingerprint {cert_pin.pretty(shown)}. It is saved in "
                        "this server's settings. Clear Trusted Certificate there to stop trusting it.\n")
         await self.open_trusted(shown, timeout)
 
@@ -195,7 +226,7 @@ class ConnectionMixin:
             config_store.write_file(self.config, settings)
         except Exception as e:
             logging.error(f"Could not save the trusted certificate for {self.server_name}: {e}")
-            self.show_text(f"Could not save the trusted certificate ({e}). It is trusted for this session only.\n")
+            self.add_server_message(f"Could not save the trusted certificate ({e}). It is trusted for this session only.\n")
 
     def znc_login(self):
         """The ``PASS`` value for ZNC: ``user[@client id][/network]:password``.
@@ -225,7 +256,7 @@ class ConnectionMixin:
     registration_held = False   # True while PASS, NICK and USER wait for that answer
 
     async def send_initial_commands(self):
-        self.show_text(f'Sent client registration commands.\n')
+        self.add_server_message('Sent client registration commands.\n')
         self.cap_reset()
         self.sasl_reset()
 
@@ -351,7 +382,8 @@ class ConnectionMixin:
         self.away_users_dict.clear()
         if self.current_channel:   # Not overwritten by a second reset while nothing is selected
             self.reselect_after_reconnect = self.casefold(self.current_channel)
-        self.current_channel = ''   # Not a channel we are in now, so typing has no target until it is rejoined
+        if self.current_channel is not None:   # None is the server tab, which stays on screen
+            self.current_channel = ''   # Not a channel we are in now, so typing has no target until it is rejoined
         self.pending_parts.clear()
         self.kicked_from = frozenset()
         self.cancel_rejoins()
@@ -442,9 +474,7 @@ class ConnectionMixin:
             self.is_connected = False
             self.reset_state()
             notice = f"You have been \x0304DISCONNECTED\x0F Auto Reconnecting In Progress\x0303... in {delay} seconds\x0F \n"
-            if self.gui.irc_client is self:
-                self.show_text(notice, store=False)
-            self.add_server_message(notice)
+            self.show_server_alert(notice)
 
             attempt = 0
             while not self.disconnect_requested:

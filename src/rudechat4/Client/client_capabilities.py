@@ -204,6 +204,7 @@ class CapabilitiesMixin:
         batch = self.batch_for(tokens)
         if batch is None:
             return False
+        batch.setdefault('when', self.message_time(tokens))   # The summary is stamped with the first of its lines
         nicks = batch['channels'].setdefault(channel, [])
         if nickname not in nicks:
             nicks.append(nickname)
@@ -221,11 +222,12 @@ class CapabilitiesMixin:
             names = ", ".join(self.ansi_color_nickname(nick) for nick in nicks[:self.SUMMARY_NAMES])
             more = len(nicks) - self.SUMMARY_NAMES
             names += f" and {more} more" if more > 0 else ""
+            stamp = self.event_stamp(when=batch.get('when'))
             count = f"{len(nicks)} user{'s' if len(nicks) != 1 else ''}"
             if split:
-                text = f"\x0304(←)\x0F Netsplit {servers}: {count} left {channel}: {names}\n"
+                text = f"{stamp}\x0304(←)\x0F Netsplit {servers}: {count} left {channel}: {names}\n"
             else:
-                text = f"\x0312(→)\x0F Netjoin {servers}: {count} came back to {channel}: {names}\n"
+                text = f"{stamp}\x0312(→)\x0F Netjoin {servers}: {count} came back to {channel}: {names}\n"
             self.history_for(channel).append(text)
             if channel in self.gui.popped_out_channels.get(self.server_name, []):
                 self.pipe_mode_to_pop_out(text, channel)
@@ -274,7 +276,7 @@ class CapabilitiesMixin:
             context.load_cert_chain(cert, key, password=lambda: b'')
             self.sasl_cert_loaded = True
         except (OSError, ssl.SSLError, ValueError) as e:
-            self.show_text(f"Could not load the SASL client certificate ({type(e).__name__}). It must be a PEM file without a passphrase.\n")
+            self.add_server_message(f"Could not load the SASL client certificate ({type(e).__name__}). It must be a PEM file without a passphrase.\n")
             logging.error(f"Could not load the SASL client certificate: {type(e).__name__}")
 
     def load_sasl_ecdsa_key(self):
@@ -286,7 +288,7 @@ class CapabilitiesMixin:
         try:
             self.sasl_ecdsa_private = rude_sasl.load_ecdsa_key(os.path.expanduser(path))
         except rude_sasl.SaslError as e:
-            self.show_text(f"Could not use the SASL ECDSA key: {e}\n")
+            self.add_server_message(f"Could not use the SASL ECDSA key: {e}\n")
             logging.error(f"{self.server_name}: Could not use the SASL ECDSA key: {e}")
 
     def sasl_read_cap_list(self, text):
@@ -304,6 +306,7 @@ class CapabilitiesMixin:
             self.sasl_server_mechs = mechs
             self.sasl_candidates = [name for name in self.sasl_candidates if name in mechs]
             logging.info(f"{self.server_name}: The server accepts these SASL mechanisms: {', '.join(mechs)}")
+            self.add_server_message(f"The server accepts these SASL mechanisms: {', '.join(mechs)}")
 
     async def sasl_start(self):
         """Pick the mechanisms to try once the server has accepted the sasl capability."""
@@ -318,6 +321,7 @@ class CapabilitiesMixin:
             have_ecdsa_key=self.sasl_ecdsa_private is not None and bool(self.sasl_username))
         if not names:
             logging.warning(f"{self.server_name}: SASL was not started: {reason}")
+            self.add_server_message(f"SASL was not started: {reason}")
             await self.sasl_give_up()
             return
         self.sasl_candidates = names
@@ -333,13 +337,15 @@ class CapabilitiesMixin:
                                                   ecdsa_key=self.sasl_ecdsa_private)
             except rude_sasl.SaslError as e:
                 logging.warning(f"{self.server_name}: SASL {name} skipped: {e}")
+                self.add_server_message(f"SASL {name} skipped: {e}")
                 continue
             if name == 'PLAIN' and not self.ssl_enabled:
-                self.show_text("Warning: SASL PLAIN over a connection without TLS sends your password in the clear.\n")
+                self.add_server_message("Warning: SASL PLAIN over a connection without TLS sends your password in the clear.\n")
             self.sasl_mech = mech
             self.sasl_challenged = False
             self.sasl_reader.reset()
             logging.info(f"{self.server_name}: Trying SASL mechanism {name}.")
+            self.add_server_message(f"SASL: trying {name}")
             await self.send_message(f"AUTHENTICATE {name}")
             return True
         return False
@@ -371,7 +377,7 @@ class CapabilitiesMixin:
     async def prtcl_AUTHENTICATE(self, tokens): 
         """Handle SASL authentication"""
         if not self.sasl_enabled:
-            self.show_text(f"SASL is not enabled.\n")
+            self.add_server_message("SASL is not enabled.\n")
             return  # Skip SASL if it's not enabled
         if self.sasl_mech is None or not tokens.params:
             return
@@ -387,7 +393,7 @@ class CapabilitiesMixin:
                 await self.send_message(f"AUTHENTICATE {line}")
         except rude_sasl.SaslError as e:
             # Stop here: a bad server signature or nonce must not be retried with another mechanism.
-            self.show_text(f"SASL {self.sasl_mech.name} stopped: {e}\n")
+            self.add_server_message(f"SASL {self.sasl_mech.name} stopped: {e}\n")
             logging.error(f"SASL {self.sasl_mech.name} stopped: {e}")
             self.sasl_stop = True
             self.sasl_reader.reset()
@@ -398,6 +404,7 @@ class CapabilitiesMixin:
         if "LS" in tokens.params:
             self.sasl_read_cap_list(tokens.params[-1])
             self.cap_read_list(tokens.params[-1])
+            self.add_server_message(f"Capabilities offered: {tokens.params[-1]}")
             if len(tokens.params) >= 4 and tokens.params[2] == '*':
                 return  # A multi-line list. Ask for capabilities after its last line.
             await self.sts_check()   # May end this connection: a plaintext one is redone over TLS
@@ -423,31 +430,24 @@ class CapabilitiesMixin:
                     else:
                         self.enabled_caps.add(cap.lower())
                 logging.info(f"{self.server_name}: Server acknowledged {' '.join(acknowledged_capabilities)}.")
+                self.add_server_message(f"Capabilities enabled: {' '.join(acknowledged_capabilities)}")
                 if not any(cap.lstrip('-').lower() in self.CAP_MAIN for cap in acknowledged_capabilities):
                     # Extra capabilities only. The ACKs of the main ones end the negotiation.
                     return
 
                 # Handle away-notify ACK
                 if "away-notify" in acknowledged_capabilities and not self.away_notify:
-                    data = f"{self.server_name}: Server acknowledged away-notify capability.\n"
-                    self.add_server_message(data)
                     self.away_notify = True
 
                 # Handle account-notify ACK
                 if "account-notify" in acknowledged_capabilities and not self.account_notify:
-                    data = f"{self.server_name}: Server acknowledged account-notify capability.\n"
-                    self.add_server_message(data)
                     self.account_notify = True
 
                 if "extended-join" in acknowledged_capabilities and not self.extended_join:
-                    data = f"{self.server_name}: Server acknowledged extended-join capability.\n"
-                    self.add_server_message(data)
                     self.extended_join = True
 
                 # Handle SASL ACK
                 if "sasl" in acknowledged_capabilities and self.sasl_enabled:
-                    data = f"{self.server_name}: Server acknowledged SASL capability.\n"
-                    self.add_server_message(data)
                     await self.sasl_start()
 
                 if not self.sasl_enabled:
@@ -462,23 +462,24 @@ class CapabilitiesMixin:
             try:
                 rejected_capabilities = tokens.params[2].split()
                 logging.warning(f"{self.server_name}: Server refused {' '.join(rejected_capabilities)}.")
+                self.add_server_message(f"Capabilities refused: {' '.join(rejected_capabilities)}")
                 if not any(cap.lower() in self.CAP_MAIN for cap in rejected_capabilities):
                     return  # An extra we could do without. It must not end the negotiation for the main ones.
 
                 if "away-notify" in rejected_capabilities:
-                    self.show_text(f"\n{self.server_name}: Server denied away-notify capability.\n", store=False)
+                    self.add_server_message(f"{self.server_name}: Server denied away-notify capability.\n")
                     self.away_notify = False
 
                 if "account-notify" in rejected_capabilities:
-                    self.show_text(f"\n{self.server_name}: Server denied account-notify capability.\n", store=False)
+                    self.add_server_message(f"{self.server_name}: Server denied account-notify capability.\n")
                     self.account_notify = False
 
                 if "extended-join" in rejected_capabilities:
-                    self.show_text(f"\n{self.server_name}: Server denied extended-join capability.\n", store=False)
+                    self.add_server_message(f"{self.server_name}: Server denied extended-join capability.\n")
                     self.extended_join = False
 
                 if "sasl" in rejected_capabilities:
-                    self.show_text(f"\n{self.server_name}: Server denied SASL capability.\n", store=False)
+                    self.add_server_message(f"{self.server_name}: Server denied SASL capability.\n")
                     self.sasl_enabled = False
 
                 if not self.sasl_enabled:

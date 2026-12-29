@@ -17,7 +17,7 @@ class CannotSend(unittest.TestCase):
         client.channel_messages = {}
         client.pop_out_window = lambda channel: window
         server, self.shown = [], []
-        client.add_server_message = server.append
+        client.add_server_message = lambda text, in_view=False, into=server: into.append(text)
         client.show_text = lambda message, store=True: self.shown.append(message)
         asyncio.run(client.bprtcl_to_server(
             types.SimpleNamespace(command="404", source="s", params=["me", target, "Cannot send"])))

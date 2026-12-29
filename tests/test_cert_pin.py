@@ -86,6 +86,7 @@ class Pinned(unittest.IsolatedAsyncioTestCase):
         client.ssl_enabled, client.znc_connection, client.server_password = True, False, None
         client.writer = client.reader = None
         client.shown, client.asked = [], []
+        client.add_server_message = lambda text, in_view=False: client.shown.append(text)
         client.show_text = lambda text, **kw: client.shown.append(text)
         client.sts_undo = client.sts_apply = lambda: None
         client.refresh_connection_settings = lambda config: []

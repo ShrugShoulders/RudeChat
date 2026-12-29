@@ -9,7 +9,7 @@ import logging
 
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QBrush, QColor
-from PyQt6.QtWidgets import QAbstractItemView, QMenu, QTreeWidget, QTreeWidgetItem
+from PyQt6.QtWidgets import QAbstractItemView, QApplication, QMenu, QTreeWidget, QTreeWidgetItem
 
 from rudechat4.Util.background import spawn
 
@@ -107,6 +107,10 @@ class RudeServerTree(QTreeWidget):
             logging.error(f"Error showing the server tree: {e}")
 
     def _refresh(self):
+        # Rebuilding deletes every row. Qt drops a click whose row went away between press and release,
+        # so nothing changes while a button is down. The next look catches up.
+        if QApplication.mouseButtons() != Qt.MouseButton.NoButton:
+            return
         style = self.gui.channel_selector_list.styleSheet()
         if style != self.styleSheet():
             self.setStyleSheet(style)

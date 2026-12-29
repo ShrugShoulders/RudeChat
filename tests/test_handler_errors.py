@@ -20,6 +20,7 @@ def client_with_failing_privmsg():
     client = make_client(loop_running=True, use_colors=True, _rx_leftover="", reader=None)
     client.shown = []
     client.show_text = lambda text, store=True: client.shown.append(text)
+    client.add_server_message = lambda text, in_view=False: client.shown.append(text)
     client.handled = []
 
     async def privmsg(tokens, znc_privmsg=False):

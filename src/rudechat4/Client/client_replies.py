@@ -48,6 +48,8 @@ class RepliesMixin:
             window = self.pop_out_window(tokens.params[1]) if tokens.command in ("346", "347", "348", "349", "367", "368", "728", "729") else None
             if window is not None:
                 window.insert_text(data.rstrip("\n"))
+            elif tokens.command == "ERROR" or (tokens.command in ("250", "266") and not self.expecting("lusers")):
+                self.add_server_message(data)
             else:
                 self.show_text(data)
         except Exception as e:
@@ -111,7 +113,7 @@ class RepliesMixin:
                 case "716": data = f"{tokens.source}: {tokens.params[1]} {tokens.params[2]}\n"
                 case "900": data = f"Successfully authenticated as: {tokens.params[3]}\n"
 
-            self.add_server_message(data)
+            self.add_server_message(data, in_view=tokens.command in ("404", "464", "482"))
             if tokens.command == "404":
                 self.show_send_error(tokens.params[1], data)
             if tokens.command in ("464", "482"):  # A refused OPER, or a command that needs channel operator status.
@@ -325,7 +327,7 @@ class RepliesMixin:
 
     def show_whowas(self, text):
         self.show_text(f"{text}\n", store=False)
-        self.add_server_message(f"{text}\n")
+        self.add_server_message(f"{text}\n", in_view=True)
 
     def prtcl_whowas(self, tokens):
         """``314`` starts one past user of a nickname, and ``369`` ends the answer."""
@@ -422,6 +424,6 @@ class RepliesMixin:
             message = f"{self.server_name}: {tokens.command} {rude_ircutil.format_standard_reply(tokens.params)}{self.reply_context()}"
             if tokens.command != "NOTE":
                 self.show_text(f"{message}\n", store=False)
-            self.add_server_message(f"{message}\n")
+            self.add_server_message(f"{message}\n", in_view=tokens.command != "NOTE")
         except Exception as e:
             logging.error(f"Error in prtcl_standard_reply ({tokens.command}): {e}")

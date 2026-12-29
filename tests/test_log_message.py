@@ -174,7 +174,7 @@ class LogTime(unittest.TestCase):
         client.dm_list = ["bob"]
         client.joined_channels = ["bob", "#chan"]
         client.update_gui_channel_list = lambda: None
-        client.add_server_message = lambda text: None
+        client.add_server_message = lambda text, in_view=False: None
         self.irctokens = irctokens
         return client
 

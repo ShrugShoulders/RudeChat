@@ -123,7 +123,7 @@ class IrcV3Mixin:
             return
         self._sts_configured = (self.ssl_enabled, self.port)
         self.ssl_enabled, self.port = True, port
-        self.show_text(f"Strict transport security ({why}): connecting to {self.server} with TLS on port {port}.\n")
+        self.add_server_message(f"Strict transport security ({why}): connecting to {self.server} with TLS on port {port}.\n")
 
     async def sts_check(self):
         """After the capability list: act on ``sts``.
@@ -151,12 +151,12 @@ class IrcV3Mixin:
         before = store.policy(self.server)
         if policy['duration'] == 0:
             if store.forget(self.server):
-                self.show_text(f"Strict transport security for {self.server} was removed by the server.\n", store=False)
+                self.add_server_message(f"Strict transport security for {self.server} was removed by the server.\n")
             return
         store.remember(self.server, self.port, policy['duration'])
         if before is None or before['port'] != self.port:
             days = max(1, round(policy['duration'] / 86400))
-            self.show_text(f"Strict transport security saved for {self.server}: TLS only, for about {days} day{'s' if days != 1 else ''}.\n", store=False)
+            self.add_server_message(f"Strict transport security saved for {self.server}: TLS only, for about {days} day{'s' if days != 1 else ''}.\n")
 
 
     # --- chathistory ----------------------------------------------------------------------------------------------

@@ -28,7 +28,7 @@ def make_client():
     client.nickname = "rude"
     client.chantypes = ["#", "&"]
     client.show_text = lambda text, store=True: client.shown.append(text)
-    client.add_server_message = lambda text: client.server_messages.append(text)
+    client.add_server_message = lambda text, in_view=False: client.server_messages.append(text)
     client.handle_server_message = lambda line: client.server_messages.append(line + "\n")
 
     async def send_message(message):
