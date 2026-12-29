@@ -346,6 +346,7 @@ class ConnectionMixin:
         self.whois_gathering_complete = False
         self.who_user_data.clear()
         self.user_hostmasks.clear()
+        self.user_realnames.clear()
         self.account_cache.clear()
         self.away_users_dict.clear()
         if self.current_channel:   # Not overwritten by a second reset while nothing is selected
@@ -387,7 +388,7 @@ class ConnectionMixin:
             if not replace:
                 return
             task.cancel()
-        self.tasks["auto_who"] = spawn(self.request_who_for_all_channels(), name="auto_who_task", loop=self.loop)
+        self.tasks["auto_who"] = spawn(self.request_who_for_viewed_channels(), name="auto_who_task", loop=self.loop)
 
     def restart_who_tasks(self):
         """Start the WHO and WHOIS tasks again after a reconnect.

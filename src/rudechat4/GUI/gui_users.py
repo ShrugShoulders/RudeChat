@@ -134,9 +134,7 @@ class UserListMixin:
                 current_bg_color = channel_item.background().color().name()
                 preserve_colors = [self.irc_client.activity_note_color, self.irc_client.mention_note_color]
 
-                # A channel still waiting for its WHO is dimmed
-                waiting = channel not in self.irc_client.cap_who_for_chan
-                channel_item.setForeground(QColor(self.list_channel_needwho_fg if waiting else self.list_channel_fg))
+                channel_item.setForeground(QColor(self.list_channel_fg))
 
                 # Activity and mention marks stay. The open channel keeps its selected background.
                 if current_bg_color in preserve_colors:

@@ -51,10 +51,10 @@ class InviteWithSpaceInName(unittest.TestCase):
         invite(client, "#target\xa0x")
         self.assertTrue(any("#target\\xa0x" in str(t) for t in client.shown))
 
-    def test_a_plain_invite_still_joins_and_asks_for_who(self):
+    def test_a_plain_invite_still_joins(self):
         client = client_for_invite(auto_join_invite=True)
         invite(client, "#fun")
-        self.assertEqual(client.sent, ["JOIN #fun", "WHO #fun"])
+        self.assertEqual(client.sent, ["JOIN #fun"])
 
     def test_without_auto_join_a_plain_invite_is_only_announced(self):
         client = client_for_invite(auto_join_invite=False)
@@ -95,14 +95,14 @@ class JoinChannelRefuses(unittest.TestCase):
 
 @unittest.skipIf(RudeChatClient is None, "RudeChatClient could not be imported")
 class CallersPassTheNameWhole(unittest.TestCase):
-    def test_join_and_who_sends_the_name_as_one_word(self):
+    def test_join_then_show_sends_the_name_as_one_word(self):
         client = client_for_invite()
-        asyncio.run(client.join_and_who("#x"))
-        self.assertEqual(client.sent, ["JOIN #x", "WHO #x"])
+        asyncio.run(client.join_then_show("#x"))
+        self.assertEqual(client.sent, ["JOIN #x"])
 
-    def test_join_and_who_does_nothing_more_when_the_join_is_refused(self):
+    def test_join_then_show_does_nothing_more_when_the_join_is_refused(self):
         client = client_for_invite()
-        asyncio.run(client.join_and_who("#x\xa0y"))
+        asyncio.run(client.join_then_show("#x\xa0y"))
         self.assertEqual(client.sent, [])
 
     def test_the_gui_click_handlers_do_not_go_through_the_command_parser(self):

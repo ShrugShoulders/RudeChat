@@ -95,6 +95,7 @@ class Typing(unittest.TestCase):
         client = self.client()
         guess = client.text_byte_limit("#chan")
         client.user_hostmasks = {"rude": ("me", "short.host")}
+        client.user_realnames = {}
         self.assertGreater(client.text_byte_limit("#chan"), guess)
 
     def test_one_short_line_is_one_chunk(self):

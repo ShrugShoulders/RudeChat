@@ -18,8 +18,8 @@ from rudechat4.global_variables import G_CONFIG_DIR
 class ChannelMixin:
     """Joining and leaving channels, DM tabs, and the lists shown beside the chat."""
 
-    async def join_and_who(self, channel, key=None, switch=True):
-        """What /join does: join, then ask who is there. Callers that already hold a channel name use this
+    async def join_then_show(self, channel, key=None, switch=True):
+        """What /join does: join, then show the channel. Its WHO is sent once it is on screen. Callers that already hold a channel name use this
         and not ``command_parser("/join ...")``, which would split the name on any whitespace inside it.
 
         With ``switch`` the channel is shown once the server confirms the join, if that server is still on screen.
@@ -28,10 +28,6 @@ class ChannelMixin:
         if await self.join_channel(channel, key):
             if switch:
                 self.switch_on_join.add(self.casefold(channel))
-            await self.send_who(channel)
-            if channel not in self.cap_who_for_chan:
-                self.cap_who_for_chan.append(channel)
-            self.gui.highlight_who_channels()
             self.gui.update_channel_label()
 
     def cmd_split(self, args):
@@ -240,6 +236,9 @@ class ChannelMixin:
         if channel in self.joined_channels:
             self.detached_channels.append(channel)
             self.joined_channels.remove(channel)
+            # Who is there may change while it is detached, so it is asked again when shown
+            if channel in self.cap_who_for_chan:
+                self.cap_who_for_chan.remove(channel)
 
             # Remove the channel entry from the highlighted_channels dictionary
             if self.server_name in self.highlighted_channels:

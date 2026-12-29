@@ -211,10 +211,10 @@ class InviteNotify(unittest.TestCase):
         async def parser(text):
             joined.append(text)
 
-        async def join_and_who(channel, key=None, switch=True):
+        async def join_then_show(channel, key=None, switch=True):
             joined.append(f"/join {channel}")
 
-        client.join_and_who = join_and_who
+        client.join_then_show = join_then_show
         self.invite(client, ":op!u@h INVITE RUDE #secret")
         self.assertEqual(joined, ["/join #secret"])
 

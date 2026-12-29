@@ -266,6 +266,9 @@ class SettingsMixin:
         self.join_new_channels()
 
     def join_new_channels(self):
+        """After the settings are saved, join what was added to the auto join list."""
+        if not self.use_auto_join or self.znc_connection:  # As at connect: ZNC keeps its own channels joined
+            return
         for entry in self.auto_join_channels:
             channel, key = rude_ircutil.split_channel_key(entry)
             if channel not in self.joined_channels:

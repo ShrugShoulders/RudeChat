@@ -64,6 +64,7 @@ class Ignored(unittest.TestCase):
         client = self.client()
         client.who_user_data = {"SeeMinusMinus": {"username": "~seeminusm", "host": "24.199.110.243"}}
         client.user_hostmasks = {}
+        client.user_realnames = {}
         lines = client.history_for("#a")
         lines.extend(["[00:01:02] <@\x0304SeeMinusMinus\x0F> one\n", "[00:01:03] <bob> two\n",
                       "[00:01:04] * SeeMinusMinus waves\n", "-SeeMinusMinus- psst\n", "<gone> three\n"])
@@ -79,6 +80,7 @@ class Ignored(unittest.TestCase):
         client = self.client()
         client.who_user_data = {"SeeMinusMinus": {"username": "~seeminusm", "host": "24.199.110.243"}}
         client.user_hostmasks = {}
+        client.user_realnames = {}
         client.save_ignore_list = mock.AsyncMock()
         client.apply_ignore_change = mock.AsyncMock()
         client.show_text = lambda text, store=True: None

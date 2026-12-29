@@ -16,7 +16,7 @@ class Reselect(unittest.TestCase):
         client.gui = SimpleNamespace(irc_client=None, force_click=lambda channel: self.clicked.append(channel),
                                      download_channel_list=SimpleNamespace(clear=lambda: None))
         client.gui.irc_client = client if displayed else object()
-        for name in ("motd_dict", "whois_data", "who_user_data", "user_hostmasks", "account_cache", "away_users_dict",
+        for name in ("motd_dict", "whois_data", "who_user_data", "user_hostmasks", "user_realnames", "account_cache", "away_users_dict",
                      "channel_users", "user_modes", "mode_to_symbol", "pending_join_keys"):
             setattr(client, name, {})
         for name in ("joined_channels", "motd_lines", "pending_parts", "cap_who_for_chan"):

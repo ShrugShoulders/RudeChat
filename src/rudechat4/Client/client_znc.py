@@ -186,6 +186,7 @@ class ZncMixin:
                 name = self.znc_entry_name(network)
                 entry.set('IRC', 'server_name', name)
                 entry.set('IRC', 'znc_network', network)
+                entry.set('IRC', 'auto_join_channels', '')  # Those channels are on this network, not the new one
                 config_store.write_file(name, entry)
                 have[network.lower()] = name
                 added.append(name)

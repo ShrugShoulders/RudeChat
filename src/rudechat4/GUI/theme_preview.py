@@ -98,7 +98,7 @@ class ThemePreview(QFrame):
                 ("  #rudechat", c["list_channel_fg"], c["list_channel_current_bg"]),
                 ("  #python", c["list_channel_fg"], server_default("activity_note_color")),
                 ("  #linux", c["list_channel_fg"], server_default("mention_note_color")),
-                ("  #joining", c["list_channel_needwho_fg"], None))
+                ("  #detached", c["list_channel_needwho_fg"], None))
         self.channels.clear()
         for text, fg, bg in rows:
             item = QListWidgetItem(text)

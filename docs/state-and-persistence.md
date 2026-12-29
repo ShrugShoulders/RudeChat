@@ -49,7 +49,7 @@ Attributes below are created in `RudeChatClient.__init__` ([`rude_client.py`](..
 | `loop_running` | Shared on/off switch for every background loop | `disconnect`, `shutdown_clients`, the receive loop's `CancelledError` handler, `reconnect`, `client_connect` | Every `while self.loop_running` loop |
 | `isupport_flag` | A `005` line was seen during registration | `_await_welcome_message` | The same function |
 | `away_notify`, `extended_join`, `account_notify` | Capability acknowledged by the server | `prtcl_CAP`, `handle_znc_status_message` (clears all three when a `*status` message contains "disconnected") | `prtcl_JOIN`, `send_who`, `prtcl_CAP` |
-| `who_for_chan_complete` | Every joined channel has had its WHO (set again after each reconnect) | `request_who_for_all_channels` | `the_worker` |
+| `who_for_chan_complete` | The first channel WHO of the connection was sent | `request_who_for_viewed_channels` | `the_worker` |
 | `whois_gathering_complete` | The one-time WHOIS pass finished | `the_worker` | `away_updater` |
 | `who_user_request` | The user typed `/who`, so show the reply | `command_parser`, `get_direct_message_target`, GUI user list menu | `bprtcl_who_replies`, `bprtcl_whois_replies`, `whois_display` |
 | `whois_requested` | A set of folded nicknames whose `/whois` the user asked for, so only their reply is shown and a background WHOIS can't use it up | `command_parser`, `get_direct_message_target`, GUI user list menu | `bprtcl_whois_replies`, `prtcl_401` |
@@ -78,11 +78,11 @@ Set by `prtcl_005` from the `ISUPPORT` line during registration. Each call first
 | Attribute | Shape | Written by | Read by | Saved |
 | --- | --- | --- | --- | --- |
 | `current_channel` | `str`, `''` or `None` when nothing is selected | `RudeGui.switch_channel`, `on_server_change` | Almost every display path | No |
-| `joined_channels` | `list[str]` of joined channels, open DM nicknames and bang channels such as `!HELP!` | `join_channel`, `open_dm`, `prepare_direct_message`, `auto_attach`, `whois_display`, `display_help`, `cmd_mentions`, removal in `leave_channel`, `close_dm`, `remove_kicked_channel` | `update_gui_channel_list`, `join_channel` (counts against `chan_limit`), `request_who_for_all_channels` | No |
+| `joined_channels` | `list[str]` of joined channels, open DM nicknames and bang channels such as `!HELP!` | `join_channel`, `open_dm`, `prepare_direct_message`, `auto_attach`, `whois_display`, `display_help`, `cmd_mentions`, removal in `leave_channel`, `close_dm`, `remove_kicked_channel` | `update_gui_channel_list`, `join_channel` (counts against `chan_limit`), `channels_awaiting_who` | No |
 | `detached_channels` | `list[str]`, ZNC channels the user detached | `detach_channel` | `notify_user_if_mentioned`. Nothing removes an entry. | No |
 | `dm_list` | `list[str]` of nicknames with an open DM | `open_dm`, `close_dm`, `prepare_direct_message`, `prtcl_NICK_dm_helper`, `load_dm_list` | `replace_dms_in_gui`, `prtcl_QUIT` | `<server_name>_open_dms.txt`, by `save_dm_list` on every change |
-| `cap_who_for_chan` | `list[str]` of channels and DMs where WHO was already sent. The name is not explained in the code. | `request_who_for_all_channels`, `/join`, `/who`, `open_dm`, `load_dm_list`, info tabs | `request_who_for_all_channels`, `RudeGui.highlight_who_channels` (greyed text means "not yet queried") | No |
-| `channel_users` | `{channel: list[str]}`. Entries carry a mode symbol prefix such as `@nick`. | `prtcl_353` (raw names), `sort_users` (rewrites with prefixes), `prtcl_JOIN`, `prtcl_PART`, `prtcl_QUIT`, `prtcl_KICK`, `prtcl_NICK`, `prtcl_MODE` | `update_gui_user_list`, `color_message_mentions`, `request_who_for_missing_users`, pop-out windows, `update_users_label` | No |
+| `cap_who_for_chan` | `list[str]` of channels where WHO was already sent. DM and `!` tabs are added too, which has no effect. | `request_who_for_viewed_channels`, `/who`, `open_dm`, `load_dm_list`, info tabs; `/detach` and leaving remove | `channels_awaiting_who` | No |
+| `channel_users` | `{channel: list[str]}`. Entries carry a mode symbol prefix such as `@nick`. | `prtcl_353` (raw names), `sort_users` (rewrites with prefixes), `prtcl_JOIN`, `prtcl_PART`, `prtcl_QUIT`, `prtcl_KICK`, `prtcl_NICK`, `prtcl_MODE` | `update_gui_user_list`, `color_message_mentions`, pop-out windows, `update_users_label` | No |
 | `user_modes` | `{channel: {nickname: set[mode letter]}}` | `sort_users`, `prtcl_MODE`, `prtcl_PART`, `prtcl_QUIT`, `leave_channel` | `get_user_mode`, `sort_users` | No |
 
 ### History
@@ -112,6 +112,7 @@ Bang channels (`!HELP!`, `!WHOIS!`, `!MENTIONS!`) live in `channel_messages` lik
 | `solicited` | `{group: monotonic time}`, until when replies of that group (`admin`, `info`, `version`, `stats`, `lusers`, `oper`) show in the chat | `expect_reply`, from the server query commands and `/oper` | `expecting` reads it. Entries just lapse. | No |
 | `channel_keys` | `{folded channel name: key}` for channels joined with a key | `join_channel` | `m_prtcl_ChannelJoinUnable` on a `475` reply | No. Kept across reconnects, so a rejoin can use it. |
 | `user_hostmasks` | `{nickname: (username, host)}`, the last hostmask seen for each user | `note_hostmask`, called from `prtcl_353` (with `userhost-in-names`), `prtcl_JOIN`, `prtcl_PRIVMSG`, `prtcl_CHGHOST` and `prtcl_NICK` (moves the entry). `prtcl_QUIT` removes it. | `known_userhost` (ignore and unignore from the user list), `user_details` (the User Data window) | No |
+| `user_realnames` | `{nickname: real name}` | `prtcl_JOIN` (with `extended-join`), `prtcl_SETNAME`, `prtcl_NICK` (moves the entry). `prtcl_QUIT` removes it. | `user_details` (the User Data window) | No |
 | `who_details` | `list[dict]`. Not in `__init__`; created on the first WHO reply with `hasattr`. | `bprtcl_who_replies` | The `315` branch of the same function, which empties it | No |
 | `whois_data` | `{nickname: dict}` using keys such as `Username`, `Hostname`, `Realname`, `Server`, `Channels`, `Away`, `Logged In As` | `bprtcl_whois_replies` | `whois_display`, `save_whois_to_file` | The text goes to `whois/whois_<nickname>.txt`. The dict is cleared once by `the_worker` and by `reset_state`. |
 | `whois_executed` | `set[str]` of nicknames already sent a WHOIS from the DM path | `get_direct_message_target`, `get_away_user_whois` | The same two functions | No. `reset_state` clears it. |
@@ -205,13 +206,12 @@ All loops share `loop_running`. Cancelling one helper loop only ends that task: 
 | `auto_save` | `auto_save` | `save_channel_messages` | 30 s | Same |
 | `auto_trim` | `auto_trim` | `trim_messages` | 125 s | Same |
 | `handle_incoming_message` | `handle_incoming_message` | Reads the socket, splits lines, dispatches by IRC command. Calls `reconnect` on EOF, `OSError` or a 256 s read timeout. | Continuous | `loop_running` is false after a read returns, or cancelled |
-| `auto_who` | `request_who_for_all_channels` | After 4 s, sends WHO for the next channel (not a DM or info tab) not in `cap_who_for_chan`, 14 s apart, and sets `who_for_chan_complete` whenever every joined channel has been asked. It checks again every 5 s for new channels and waits while the client is not connected. | Runs until stopped | `loop_running` false or cancelled. `start_who_task` keeps one copy: `join_new_channels` starts it only if none is running, and `reconnect` replaces it. |
+| `auto_who` | `request_who_for_viewed_channels` | Sends WHO for a channel the first time it is on screen, 14 s apart, and sets `who_for_chan_complete` after the first. It looks every 0.5 s and waits while the client is not connected. | Runs until stopped | `loop_running` false or cancelled. `start_who_task` keeps one copy: `join_new_channels` starts it only if none is running, and `reconnect` replaces it. |
 | `auto_away` | `away_watcher` | Marks you away after `auto_away_minutes` idle, and saves `away_users_dict` | 120 s (250 s when `use_auto_away` is off) | `loop_running` is false |
 | `auto_clean` | `the_cleaner` | Clears `away_notified` | 1200 s | Same |
 | `read_marker` | `read_marker_watcher` | Sends `MARKREAD` for the tabs on screen | 3 s | Same |
 | `away_update` | `away_updater` | Copies away text into `who_user_data` through `update_away_status` once `whois_gathering_complete` is true | 300 s, or polls every 60 s before that | Same |
 | `el_worker` (task name `la_worker`) | `the_worker` | Waits for `who_for_chan_complete`, runs `whois_worker` once, clears `whois_data`, sets `whois_gathering_complete`, ends | Polls every 60 s | Finishes on its own. It does not run again after a reconnect. |
-| `who_missing_users` | `request_who_for_missing_users` | Sends WHO for users missing from `who_user_data`, 10 s apart | 600 s | `loop_running` is false |
 | `load_ascii_art_macros` | `load_ascii_art_macros` | Reads `Resources/Macros/*.txt` into `ASCII_ART_MACROS` | Once, at client creation | Finishes on its own |
 
 `whois_worker` is not a task of its own. It sends `WHOIS` for each away user with an empty message, 5 s apart, and only when `auto_whois` is on.
@@ -250,7 +250,7 @@ A freshly loaded history file is not trimmed until the first `auto_trim` tick, 1
 
 ### `reset_state`
 
-`reset_state` ([client_connection.py](../src/rudechat4/Client/client_connection.py)) clears `motd_dict`, `joined_channels`, `motd_lines`, `channel_users`, `user_modes`, `mode_to_symbol`, `whois_data`, `whois_executed`, `who_user_data`, `user_hostmasks`, `away_users_dict`, and the GUI's `download_channel_list` if it holds this server's `/list`. It removes channel names from `cap_who_for_chan` (non-channel entries stay) and sets `who_for_chan_complete` and `whois_gathering_complete` to false. It leaves everything else, including `channel_messages`, `dm_list`, `detached_channels`, `highlighted_channels`, `mentions`, `account_cache` and the capability flags. `reconnect` then calls `restart_who_tasks`, which starts `auto_who` and `el_worker` again when they have finished. After `/disconnect` and `/connect`, `create_tasks` starts every task fresh.
+`reset_state` ([client_connection.py](../src/rudechat4/Client/client_connection.py)) clears `motd_dict`, `joined_channels`, `motd_lines`, `channel_users`, `user_modes`, `mode_to_symbol`, `whois_data`, `whois_executed`, `who_user_data`, `user_hostmasks`, `user_realnames`, `away_users_dict`, and the GUI's `download_channel_list` if it holds this server's `/list`. It removes channel names from `cap_who_for_chan` (non-channel entries stay) and sets `who_for_chan_complete` and `whois_gathering_complete` to false. It leaves everything else, including `channel_messages`, `dm_list`, `detached_channels`, `highlighted_channels`, `mentions`, `account_cache` and the capability flags. `reconnect` then calls `restart_who_tasks`, which starts `auto_who` and `el_worker` again when they have finished. After `/disconnect` and `/connect`, `create_tasks` starts every task fresh.
 
 ### Connection drops
 
@@ -258,7 +258,7 @@ A freshly loaded history file is not trimmed until the first `auto_trim` tick, 1
 2. `reconnect` returns at once if `disconnect_requested` is set. Otherwise it writes notices to the server view, calls `reset_state`, and tries until one succeeds (after a success it calls `restart_who_tasks`). Each attempt waits first (15 s, doubling after each failure, up to 300 s; 5 s to start for ZNC), then runs `connect`, which opens the socket, registers and waits for the welcome sequence.
 3. `reconnect` sets `is_connected = False` while it works. `reset_state` clears `current_channel` but first keeps the folded name of the selected tab in `reselect_after_reconnect`. On success `reconnect` calls `replace_dms_in_gui`, then `reselect_previous`, which selects that tab again if it is a private chat; a channel is selected when the server confirms its rejoin (`switch_to_joined`). A tab the user picked meanwhile, or another server on screen, is left alone. It then sets `is_connected` and `loop_running` to true and starts the WHO tasks again. The selected server doesn't change. `connect_to_server` closes the old socket first, and raises `ConnectionError` (after printing the reason) if the new connection fails, which counts as a failed attempt.
 4. Channels return through `automatic_join`, which uses `auto_join_channels` only. A channel you joined by hand is not rejoined, except that ZNC replays its own.
-5. The background tasks are not recreated. They kept running through the drop. The WHO sweep and `the_worker` already finished, so they do not run again. This path was traced, not run.
+5. The background tasks are not recreated. They kept running through the drop. The WHO task keeps running, and `the_worker` already finished, so it does not run again. This path was traced, not run.
 6. Only a refused login, registration or certificate ends the retries. `reconnecting` is true throughout, so `/disconnect` can interrupt it.
 
 The old `writer` is closed by `close_connection` before each new connection.

@@ -317,7 +317,7 @@ See [WHO and WHOIS](#who-and-whois) for the flow.
 | `ACCOUNT` | User logged in or out (account-notify) | `prtcl_ACCOUNT`: updates `account_cache`, tells you when a friend logs in or out |
 | `AWAY` | User set or cleared away (away-notify) | `prtcl_AWAY`: updates `away_users_dict` and `who_user_data` status, then calls `gui.highlight_away_users` |
 | `CAP` | Capability negotiation | `prtcl_CAP` (above) |
-| `INVITE` | You were invited | `prtcl_INVITE`: calls `join_and_who` with the channel name if `auto_join_invite` is on, otherwise prints a notice. A name with whitespace or a control character is not joined, and is shown with those characters spelled out |
+| `INVITE` | You were invited | `prtcl_INVITE`: calls `join_then_show` with the channel name if `auto_join_invite` is on, otherwise prints a notice. A name with whitespace or a control character is not joined, and is shown with those characters spelled out |
 | `JOIN` | User joined | `prtcl_JOIN`: caches the account if `extended_join` is on, checks the friends list, records the join message, adds the nick to `channel_users`, refreshes the user list. For your own nick it first moves the channel to the server's spelling (`adopt_channel_spelling`, for when `/join #foo` comes back as `JOIN #Foo`: the list, history, users, mentions, highlight and topic follow), then handles the key and ZNC and returns. |
 | `KICK` | User kicked | `prtcl_KICK`: records the kick, removes the user, and if it was you, rejoins after 1 s, 5 s, then 15 s, waiting in its own task (`rejoin:<channel>` in `tasks`) so the receive loop keeps reading, and cancelled by `reset_state` (`auto_rejoin`, at most three times in two minutes, nicknames compared without regard to case) or removes the channel from the list |
 | `MODE` | Mode change | `prtcl_MODE`: uses `chanmodes` to decide which letters consume a parameter. Prefix modes update `user_modes` and the user list. |
@@ -386,12 +386,11 @@ The code does not test whether the server supports WHOX. It relies on `account-n
 
 | Trigger | Where | Notes |
 | --- | --- | --- |
-| After joining | `request_who_for_all_channels` ([client_tasks.py](../src/rudechat4/Client/client_tasks.py)) | Waits 4 s, then repeatedly takes the first **channel** (a name starting with one of `chantypes`) in `joined_channels` that is not in `cap_who_for_chan` and sends `WHO` for it, with a 14 s gap (some servers rate limit `WHO`). It reads the list fresh each round, so a channel that joins later, or a list that was replaced, is still covered. When nothing is left to ask it sets `who_for_chan_complete` and checks again every 5 s. It waits while the client is not connected. It runs until `loop_running` is false or it is cancelled. |
-| `/join` | `command_parser` | Sends `WHO <channel>` right after `JOIN` |
+| A channel is on screen | `request_who_for_viewed_channels` ([client_tasks.py](../src/rudechat4/Client/client_tasks.py)) | Every 0.5 s it looks for a joined channel shown in the chat view, a pane or a pop-out that is not in `cap_who_for_chan`, and sends `WHO` for it. It waits 14 s after each one (some servers rate limit `WHO`). A channel that is never shown gets no `WHO`. It sets `who_for_chan_complete` after the first, waits while the client is not connected, and runs until `loop_running` is false or it is cancelled. |
+| User Info opened | `open_user_info` | When `who_user_data` has nothing for the user, shows what is known (hostmask, account, real name, shared channels), sends `WHO <nick>` and fills in the window when the reply arrives. |
 | `/who [mask]` | `cmd_who` | Sets `who_user_request` so the result prints to the chat view. No argument sends a bare `WHO`. |
-| Every 10 minutes | `request_who_for_missing_users` | For each channel member not in `who_user_data`, waits 10 s and sends `WHO <nick>`. |
 
-`cap_who_for_chan` is the list of channels already queried. DM tabs and the `!WHOIS!` and `!MENTIONS!` pseudo-channels are added to it without a `WHO`, because they are other users or local tabs. The WHO task marks any it finds missing, so they are not drawn grey.
+`cap_who_for_chan` is the list of channels already queried. A part, kick or `/detach` removes the channel, so it is asked about again if it is shown after a rejoin. DM and `!` tabs are also added to it by the code that opens them, which has no effect.
 
 ### Reading WHO replies
 
@@ -413,7 +412,7 @@ Results are merged into `who_user_data[nick]`. A user seen in several channels g
 | --- | --- |
 | `/whois nick` | `command_parser` adds the nick to `whois_requested` and calls `cmd_whois`, which sends `WHOIS <nick>`. |
 | First DM from a nick, `auto_whois` on | `get_direct_message_target` sends `WHOIS` once per nick (tracked in `whois_executed`) and also adds the nick to `whois_requested`. |
-| Background pass | `the_worker` waits until `who_for_chan_complete`, then `whois_worker` sends `WHOIS` for each entry in `away_users_dict` with an empty message, 5 s apart. It runs once, then clears `whois_data` and sets `whois_gathering_complete`. Needs `auto_whois`. |
+| Background pass | `the_worker` waits until `who_for_chan_complete` (the first channel `WHO`), then `whois_worker` sends `WHOIS` for each entry in `away_users_dict` with an empty message, 5 s apart. It runs once, then clears `whois_data` and sets `whois_gathering_complete`. Needs `auto_whois`. |
 | Away DM | `_away_user_helper` calls `get_away_user_whois` when you message someone marked away with no text yet. |
 
 `bprtcl_whois_replies` ([client_replies.py](../src/rudechat4/Client/client_replies.py)) builds `whois_data[nick]`:

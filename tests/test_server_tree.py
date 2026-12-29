@@ -84,16 +84,8 @@ class ServerTree(unittest.TestCase):
                     if top.child(row).text(0) == channel:
                         return top.child(row).foreground(0).color().name()
 
-    def test_a_channel_still_waiting_for_its_who_is_dim_on_a_server_that_is_not_on_screen(self):
+    def test_a_channel_without_its_who_is_not_dimmed(self):
         self.gui.clients["oftc"].cap_who_for_chan.remove("#c")
-        self.tree.refresh()
-        self.assertEqual(self.foreground("oftc", "#c"), "#888888")
-        self.assertEqual(self.foreground("oftc", "carol"), "#eeeeee")
-
-    def test_it_brightens_when_the_who_arrives(self):
-        self.gui.clients["oftc"].cap_who_for_chan.remove("#c")
-        self.tree.refresh()
-        self.gui.clients["oftc"].cap_who_for_chan.append("#c")
         self.tree.refresh()
         self.assertEqual(self.foreground("oftc", "#c"), "#eeeeee")
 

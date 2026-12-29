@@ -152,79 +152,45 @@ class TasksMixin:
             except Exception as e:
                 logging.error(f"the_worker Error: {e}")
 
-    async def request_who_for_all_channels(self):
-        """Send WHO for every joined channel that has not had one, and keep watching for more.
+    def channels_awaiting_who(self):
+        """Joined channels that are on screen, in the chat view or a pane or window, and have had no WHO."""
+        shown = [self.current_channel] if self.is_displayed() else []
+        shown += [name for server, name in list(getattr(self.gui, "pop_out_windows", {})) if server == self.server_name]
+        joined = {self.casefold(name): name for name in self.joined_channels}
+        waiting = []
+        for name in shown:
+            name = joined.get(self.casefold(name or ""))
+            if name and name.startswith(tuple(self.chantypes)) and name not in self.cap_who_for_chan and name not in waiting:
+                waiting.append(name)
+        return waiting
 
-        Only channels get a WHO. Direct messages and the info tabs are other users or local tabs,
-        so they are only marked as done, with no request and no pause.
+    async def request_who_for_viewed_channels(self):
+        """Send WHO for a channel the first time it is looked at, and keep watching for the next.
 
-        Each round looks at ``joined_channels`` again, so a channel that joins later, or a list
-        that was replaced or changed during the pause, is still covered. The 14 second pause after
-        each WHO stays, because some servers rate limit WHO. ``who_for_chan_complete`` is set
-        whenever every joined channel has had its WHO. The task ends when ``loop_running`` is
-        false or it is cancelled, and a failure in one round is logged and does not end it.
+        A channel nobody opens is never asked about. The chat view comes before panes and windows.
+        The 14 second pause after each WHO stays, because some servers rate limit WHO, and a
+        channel only passed over during it is asked about the next time it is shown.
+        ``who_for_chan_complete`` is set after the first WHO, which lets ``the_worker`` go on.
+        The task ends when ``loop_running`` is false or it is cancelled, and a failure in one
+        round is logged and does not end it.
         """
-        WHO_PAUSE = 14  # seconds between WHO requests
-        IDLE_POLL = 5   # seconds between looks for new channels
+        WHO_PAUSE = 14   # seconds between WHO requests
+        IDLE_POLL = 0.5  # seconds between looks at what is on screen
 
-        await asyncio.sleep(4)
         while self.loop_running:
             try:
-                channel = None
-                has_channels = False
-                if self.is_connected:
-                    chantypes = tuple(self.chantypes)
-                    marked = False
-                    for name in list(self.joined_channels):
-                        if name.startswith(chantypes):
-                            has_channels = True
-                            if channel is None and name not in self.cap_who_for_chan:
-                                channel = name
-                        elif name not in self.cap_who_for_chan:
-                            self.cap_who_for_chan.append(name)  # A DM or info tab: nothing to WHO
-                            marked = True
-                    if marked:
-                        self.gui.highlight_who_channels()
-
-                if channel is None:
-                    if has_channels:
-                        self.who_for_chan_complete = True
+                waiting = self.channels_awaiting_who() if self.is_connected else []
+                if not waiting:
                     await asyncio.sleep(IDLE_POLL)
                     continue
 
-                await self.send_who(channel)
-                self.gui.highlight_away_users()
-                self.cap_who_for_chan.append(channel)
+                await self.send_who(waiting[0])
+                self.cap_who_for_chan.append(waiting[0])
                 await asyncio.sleep(WHO_PAUSE)
-                self.gui.highlight_who_channels()
+                self.who_for_chan_complete = True
+                self.gui.highlight_away_users()
             except asyncio.CancelledError:
                 raise
             except Exception as e:
-                logging.error(f"Error in request_who_for_all_channels: {e}")
-                await asyncio.sleep(IDLE_POLL)
-
-    async def request_who_for_missing_users(self):
-        modes_to_strip = ''.join(self.mode_values)
-        while self.loop_running:
-            try:
-                await asyncio.sleep(600)
-                # Copies: joins, parts and NAMES replies change the live lists during each 10 s pause, and
-                # walking a list that changes skips entries.
-                for channel in list(self.joined_channels):
-                    for user in list(self.channel_users.get(channel, [])):
-                        cleaned_user = user.lstrip(modes_to_strip)
-                        if cleaned_user in self.who_user_data:
-                            continue
-                        await asyncio.sleep(10)
-                        # They may have left, or been answered by another WHO, while this one waited.
-                        if (not self.loop_running or channel not in self.joined_channels
-                                or user not in self.channel_users.get(channel, [])
-                                or cleaned_user in self.who_user_data):
-                            continue
-                        await self.send_who(cleaned_user)
-            except asyncio.CancelledError:
-                # Only this task ends. The others go on, so loop_running is left alone.
-                logging.info("Exiting request_who_for_missing_users loop.")
-                raise
-            except Exception as e:
-                logging.error(f"Error in request_who_for_missing_users: {e}")
+                logging.error(f"Error in request_who_for_viewed_channels: {e}")
+                await asyncio.sleep(WHO_PAUSE)

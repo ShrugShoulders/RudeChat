@@ -314,7 +314,7 @@ class ServersMixin:
             logging.error(f"Error starting handle_incoming_message task: {e}")
 
         try:
-            irc_client.tasks["auto_who"] = spawn(irc_client.request_who_for_all_channels(), name="auto_who_task")
+            irc_client.tasks["auto_who"] = spawn(irc_client.request_who_for_viewed_channels(), name="auto_who_task")
         except Exception as e:
             logging.error(f"Error starting auto_who task: {e}")
 
@@ -342,11 +342,6 @@ class ServersMixin:
             irc_client.tasks["read_marker"] = spawn(irc_client.read_marker_watcher(), name="read_marker")
         except Exception as e:
             logging.error(f"Error starting read_marker_watcher task: {e}")
-
-        try:
-            irc_client.tasks["who_missing_users"] = spawn(irc_client.request_who_for_missing_users(), name="who_missing")
-        except Exception as e:
-            logging.error(f"Error starting request_who_for_missing_users task: {e}")
 
         if self.log_on:
             logging.info("Finished Creating Client Tasks.")

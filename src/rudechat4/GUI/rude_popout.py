@@ -441,7 +441,7 @@ class RudePopout(QObject):
     def join_clicked_channel(self, channel):
         """Run /join on this window's server for a channel name the user clicked."""
         client = self.irc_client
-        spawn(client.join_and_who(channel), name="join_clicked_channel", loop=client.loop)
+        spawn(client.join_then_show(channel), name="join_clicked_channel", loop=client.loop)
 
     @property
     def formatter(self):

@@ -31,6 +31,7 @@ def make_client():
     client.gui.popped_out_channels = {}
     client.who_user_data = {"alice": dict(WHO_A)}
     client.user_hostmasks = {"alice": ("a_user", "a.host")}
+    client.user_realnames = {}
     return client
 
 

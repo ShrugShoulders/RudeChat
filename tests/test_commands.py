@@ -522,6 +522,7 @@ class NickChange(CommandTest):
                                            popped_out_channels={}, irc_client=None)
         client.mode_values = ["@", "+"]
         client.user_hostmasks = {}
+        client.user_realnames = {}
         client.account_cache = {}
         client.channel_users = {}
         client.update_nickname_colors = lambda data, NICK=False: None

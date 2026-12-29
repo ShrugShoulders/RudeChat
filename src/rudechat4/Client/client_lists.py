@@ -34,6 +34,15 @@ class ListsMixin:
         available_macros = ", ".join(self.ASCII_ART_MACROS.keys())
         self.show_text(f"Available ASCII art macros: {available_macros}\n") 
 
+    async def lookup_user(self, nickname):
+        """Send WHO for one user, for the User Info window. True once the answer is in."""
+        await self.send_who(nickname)
+        for _ in range(50):   # Up to five seconds for the reply
+            await asyncio.sleep(0.1)
+            if nickname in self.who_user_data:
+                return True
+        return False
+
     async def userhost_of(self, nickname):
         """The ``(username, host)`` of a nickname typed in any capitals, or None. Asks the server when
         nothing has been seen from them yet."""

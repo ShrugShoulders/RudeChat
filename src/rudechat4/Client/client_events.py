@@ -117,17 +117,19 @@ class EventsMixin:
 
     def user_details(self, nickname):
         """What the User Data window shows. WHO data when there is some, else what the hostmask gives."""
+        symbols = ''.join(self.mode_values)
+        channels = ", ".join(channel for channel, users in self.channel_users.items()
+                             if any(user.lstrip(symbols) == nickname for user in users))
         details = self.who_user_data.get(nickname)
         if details:
-            return details
+            # A WHO for one nickname names one channel at most, so the channel lists say more
+            return {**details, "shared-channels": channels} if channels else details
         userhost = self.user_hostmasks.get(nickname)
         if userhost is None:
             return None
-        symbols = ''.join(self.mode_values)
-        channels = [channel for channel, users in self.channel_users.items()
-                    if any(user.lstrip(symbols) == nickname for user in users)]
         return {"nickname": nickname, "username": userhost[0], "host": userhost[1],
-                "shared-channels": ", ".join(channels), "account": self.account_cache.get(nickname, "")}
+                "shared-channels": channels, "account": self.account_cache.get(nickname, ""),
+                "who_message": self.user_realnames.get(nickname, "")}
 
     def prtcl_CHGHOST(self, tokens):
         """A user's username or host changed (the chghost capability)."""
@@ -148,6 +150,7 @@ class EventsMixin:
         try:
             nickname = tokens.hostmask.nickname
             realname = tokens.params[0]
+            self.user_realnames[nickname] = realname
             details = self.who_user_data.get(nickname)
             if details:
                 # A WHO reply carries the hop count before the real name. Keep it.
@@ -200,7 +203,7 @@ class EventsMixin:
             elif self.auto_join_invite:
                 message = f"{inviter} has invited you to join {channel}, Joining {channel}..."
                 self.show_text(f"{message}\n")
-                await self.join_and_who(channel, switch=False)
+                await self.join_then_show(channel, switch=False)
             else:
                 message = f"{inviter} has invited you to join {channel}"
                 self.show_text(f"{message}\n")
@@ -332,6 +335,8 @@ class EventsMixin:
             if self.extended_join and param_len != 1:
                 account = tokens.params[1]
                 self.cache_accountname(user_info, account)
+                if param_len > 2:
+                    self.user_realnames[user_info] = tokens.params[2]
 
             friends_here = self.friends.friend_online(channel, user_info)
             if friends_here is not None:
@@ -584,6 +589,9 @@ class EventsMixin:
             if who_data is not None:
                 who_data['nickname'] = new_nick
                 self.who_user_data[new_nick] = who_data
+            realname = self.user_realnames.pop(old_nick, None)
+            if realname is not None:
+                self.user_realnames[new_nick] = realname
             account = self.account_cache.pop(old_nick, None)  # A new nick doesn't change who is logged in.
             if account:
                 self.account_cache[new_nick] = account
@@ -993,6 +1001,7 @@ class EventsMixin:
             user_info = tokens.hostmask.nickname
             user_mask = tokens.hostmask
             self.user_hostmasks.pop(user_info, None)
+            self.user_realnames.pop(user_info, None)
             self.who_user_data.pop(user_info, None)  # So the next user of this nick is looked up afresh.
             self.account_cache.pop(user_info, None)
             reason = tokens.params[0] if tokens.params else "No reason"

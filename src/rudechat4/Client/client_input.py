@@ -109,7 +109,7 @@ class InputMixin:
                     self.show_text("Usage: /join <channel> [key]\n")
                     return
                 key = args[2] if len(args) == 3 else None
-                await self.join_and_who(args[1], key)
+                await self.join_then_show(args[1], key)
                 self.remember_channel(args[1], key)
             case "query": await self.cmd_query(args, timestamp)
             case "split": self.cmd_split(args)

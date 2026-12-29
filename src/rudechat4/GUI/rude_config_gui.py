@@ -115,7 +115,7 @@ class RudeConfigGui(QScrollArea):
             'list_font_size' : ['List Font Size', 'int'],
             'list_font_style' : ['List Font Style (bold, italic, underline, strikeout)', 'string'],
             'list_channel_current_bg' : ['Current Channel BG Color', 'color'],
-            'list_channel_needwho_fg' : ['Pending Channels FG Color', 'color'],
+            'list_channel_needwho_fg' : ['Detached Channels FG Color', 'color'],
             'list_server_fg' : ['Server FG Color', 'color'],
             'list_channel_fg' : ['Channel FG Color', 'color'],
             'list_user_fg': ['User FG Color', 'color'],

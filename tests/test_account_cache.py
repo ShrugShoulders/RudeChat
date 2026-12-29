@@ -85,6 +85,7 @@ class UserDataAccount(unittest.TestCase):
         client = make_client()
         client.mode_values = ["@", "+"]
         client.user_hostmasks = {}
+        client.user_realnames = {}
         client.channel_users = {}
         client.parse_prefix = lambda prefix: tuple(prefix.split("!", 1)) if "!" in prefix else (prefix, "")
         who_reply(client, account)
@@ -120,6 +121,7 @@ class UserDataAccount(unittest.TestCase):
         client.mode_values = ["@", "+"]
         client.channel_users = {}
         client.user_hostmasks = {"bob": ("u", "h")}
+        client.user_realnames = {}
         account_message(client, ":bob!u@h ACCOUNT acct")
         self.assertEqual(client.user_details("bob")["account"], "acct")
 

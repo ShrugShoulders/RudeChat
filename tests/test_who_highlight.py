@@ -34,7 +34,8 @@ class OpenChannelBackground(unittest.TestCase):
         for captured in ([], ["#other"], ["#other", "#open"]):
             client.cap_who_for_chan = captured
             self.assertEqual(backgrounds(), ["#2986cc", "#000000", "#aa3333"], captured)
-        self.assertEqual(channels.item(0).foreground().color().name(), "#ffffff")
+        # Only detached channels are dimmed, so a channel with no WHO yet looks like the others
+        self.assertEqual({channels.item(i).foreground().color().name() for i in range(3)}, {"#ffffff"})
 
         channels.item(0).setBackground(QColor("#123456"))  # Opened from the keyboard or a command
         self.assertEqual(backgrounds()[0], "#123456")

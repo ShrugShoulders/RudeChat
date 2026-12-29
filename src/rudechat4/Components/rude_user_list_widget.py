@@ -117,10 +117,10 @@ class RudeUserListWidget(QListWidget):
             spawn(self.irc_client.command_parser(f"/dcc chat {nickname}"), loop=self.irc_client.loop)
 
     def open_user_data_window(self):
-        """Open the user data window for the selected user, once WHO data or a hostmask is known for them."""
+        """Open the user data window for the selected user. It asks the server for what isn't known yet."""
         try:
             nickname = self.selected_nickname()
-            if nickname and self.irc_client.user_details(nickname):
+            if nickname:
                 self.gui.open_user_info(nickname, self.irc_client)
         except Exception as e:
             logging.error(f"Error Showing User Data: {e}")

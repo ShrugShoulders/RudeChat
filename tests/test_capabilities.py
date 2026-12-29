@@ -65,6 +65,7 @@ def make_client(**settings):
     client.user_modes = {}
     client.who_user_data = {}
     client.user_hostmasks = {}
+    client.user_realnames = {}
     client.show_text = lambda text, store=True: None
     client.add_server_message = lambda text: None
     client.get_mode_lists = lambda: None

@@ -257,6 +257,29 @@ class Import(unittest.TestCase):
         self.assertEqual((copy.get("IRC", "server_name"), copy.get("IRC", "znc_password")), ("GirlKissingTIps", "pw"))
         self.assertEqual(client.applied, [True])
 
+    def test_a_copy_does_not_take_the_other_networks_channels(self):
+        self.ENTRY = self.ENTRY + "auto_join_channels = #only-on-libera\n"
+        self.import_table()
+        self.assertEqual(config_store.read_server_settings("GirlKissingTIps").get("IRC", "auto_join_channels"), "")
+
+    def test_saving_settings_does_not_join_the_list_on_a_bouncer(self):
+        for znc, use_auto_join, expected in ((True, True, []), (False, False, []), (False, True, ["#a"])):
+            client = client_for_znc()
+            client.znc_connection, client.use_auto_join = znc, use_auto_join
+            client.auto_join_channels, client.joined_channels = ["#a"], []
+            joined = []
+
+            async def join(channel, key=None):
+                joined.append(channel)
+            client.join_channel, client.start_who_task = join, lambda: None
+
+            async def run():
+                client.loop = asyncio.get_running_loop()
+                client.join_new_channels()
+                await asyncio.sleep(0.01)
+            asyncio.run(run())
+            self.assertEqual(joined, expected, (znc, use_auto_join))
+
     def test_importing_again_adds_nothing(self):
         self.import_table()
         client = self.import_table()

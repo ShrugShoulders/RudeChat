@@ -213,7 +213,7 @@ if __name__ == "__main__":
 
 @unittest.skipIf(RudeChatClient is None, "RudeChatClient could not be imported")
 class JoinCommandWho(unittest.TestCase):
-    """/join asks for the channel's WHO only after a JOIN was really sent."""
+    """/join sends no WHO of its own: the channel is asked about once it is on screen."""
     def client(self):
         client = make_client()
         client.cap_who_for_chan = []
@@ -228,16 +228,16 @@ class JoinCommandWho(unittest.TestCase):
     def join(self, client, command="/join #x"):
         asyncio.run(client._run_command(command))
 
-    def test_a_real_join_asks_for_who(self):
+    def test_a_real_join_sends_no_who(self):
         client = self.client()
         self.join(client)
-        self.assertEqual(client.sent, ["JOIN #x", "WHO #x"])
-        self.assertEqual(client.cap_who_for_chan, ["#x"])
+        self.assertEqual(client.sent, ["JOIN #x"])
+        self.assertEqual(client.cap_who_for_chan, [])
 
-    def test_a_join_with_a_key_asks_for_who(self):
+    def test_a_join_with_a_key_sends_the_key(self):
         client = self.client()
         self.join(client, "/join #x hunter2")
-        self.assertEqual(client.sent, ["JOIN #x hunter2", "WHO #x"])
+        self.assertEqual(client.sent, ["JOIN #x hunter2"])
 
     def test_already_in_the_channel(self):
         client = self.client()

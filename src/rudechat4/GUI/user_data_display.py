@@ -127,7 +127,8 @@ class RudeUserData(object):
             "Shared Channels": data.get("shared-channels", ""),
         }
 
-        ignore_suggestion = f"*!{data['username']}@{data['host']}"
+        known = data.get("username") and data.get("host")
+        ignore_suggestion = f"*!{data['username']}@{data['host']}" if known else ""
         self.lineEdit.setText(ignore_suggestion)
 
         # Update grid layout labels

@@ -24,7 +24,7 @@ class WindowsMixin:
     def join_clicked_channel(self, channel):
         """Run /join for a channel name the user clicked in the chat view or topic."""
         client = self.irc_client
-        spawn(client.join_and_who(channel), name="join_clicked_channel", loop=client.loop)
+        spawn(client.join_then_show(channel), name="join_clicked_channel", loop=client.loop)
 
     def show_dcc_window(self):
         """Open the DCC transfers window, or bring it forward."""
@@ -214,15 +214,22 @@ class WindowsMixin:
             # Set the title
             self.user_info_window.setWindowTitle(f"User Info - {usr}")
 
-            # Retrieve WHO data if it exists
-            who_info = (client or self.irc_client).user_details(usr)
-            if who_info:
-                self.user_info_ui.set_user_data(who_info)
+            # Show what is already known, and ask the server for the rest
+            client = client or self.irc_client
+            ui = self.user_info_ui
+            ui.set_user_data(client.user_details(usr) or {"nickname": usr})
 
             # Show the user data window
             self.user_info_window.show()
+            if usr not in client.who_user_data and client.is_connected and not usr.startswith("="):  # = is a DCC chat
+                spawn(self.fill_user_info(ui, client, usr), loop=client.loop)
         except Exception as e:
             logging.error(f"Error on open_user_info: {e}")
+
+    async def fill_user_info(self, ui, client, usr):
+        """Fill in a User Info window once the server has answered, unless another has replaced it."""
+        if await client.lookup_user(usr) and self.user_info_ui is ui:
+            ui.set_user_data(client.user_details(usr))
 
     def new_server_config_connect(self):
         try:
