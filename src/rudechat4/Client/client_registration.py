@@ -198,7 +198,7 @@ class Registration:
             case "251" | "252" | "253" | "254" | "255" | "265":
                 client.server_message_handler(tokens)
                 self.reset_timer("")
-            case "311" | "312" | "313" | "317" | "319" | "301" | "671" | "338" | "318" | "330" | "310" | "320" | "335" | "275" | "276":
+            case "311" | "312" | "313" | "317" | "319" | "301" | "671" | "338" | "318" | "330" | "310" | "320" | "335" | "275" | "276" | "307" | "378" | "379":
                 await client.bprtcl_whois_replies(tokens)
                 self.reset_timer("")
             case "PART": client.prtcl_PART(tokens)

@@ -330,7 +330,7 @@ class CommandWords(list):
             if not found:
                 return ""
             position = found.end()
-        return self.text[position:].strip()
+        return self.text[position:].strip(" \t\r\n")  # A bare strip() would remove some formatting codes
 
 
 def text_after(args, count):

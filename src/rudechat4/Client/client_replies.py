@@ -318,12 +318,43 @@ class RepliesMixin:
         "301": "Away", "312": "Server", "313": "Operator", "317": "Idle Time", "319": "Channels",
         "330": "Logged In As", "338": "Actual IP", "671": "Secure Connection", "275": "Secure Connection",
         "276": "Certificate Fingerprint", "310": "Helper", "320": "Note", "335": "Bot",
+        "307": "Registered", "378": "Connecting From", "379": "Modes",
     }
+
+    whowas_nicks = None   # Folded nicknames whose WHOWAS answer is still arriving
+
+    def show_whowas(self, text):
+        self.show_text(f"{text}\n", store=False)
+        self.add_server_message(f"{text}\n")
+
+    def prtcl_whowas(self, tokens):
+        """``314`` starts one past user of a nickname, and ``369`` ends the answer."""
+        if len(tokens.params) < 2:
+            return
+        if self.whowas_nicks is None:
+            self.whowas_nicks = set()
+        nickname = tokens.params[1]
+        if tokens.command == "369":
+            self.whowas_nicks.discard(self.casefold(nickname))
+            self.show_whowas(f"End of WHOWAS for {nickname}")
+            return
+        self.whowas_nicks.add(self.casefold(nickname))
+        user, host = tokens.params[2], tokens.params[3]
+        self.show_whowas(f"WHOWAS {nickname}: {user}@{host} ({tokens.params[-1]})")
 
     async def bprtcl_whois_replies(self, tokens):
         try:
             nickname = tokens.params[1]
             info = tokens.params[2]
+            # WHOWAS answers with some of the same numerics. They are about someone who has gone, not the WHOIS record.
+            if tokens.command in ("312", "330", "338") and self.casefold(nickname) in (self.whowas_nicks or ()):
+                detail = info if tokens.command == "330" else " ".join(tokens.params[2:])
+                self.show_whowas(f"  {self.WHOIS_FIELDS[tokens.command]}: {detail}")
+                return
+            # Outside a WHOIS these three are shown as ordinary server lines
+            if tokens.command in ("307", "378", "379") and nickname not in self.whois_data:
+                await self.bprtcl_to_server(tokens)
+                return
             match tokens.command:
                 case "311":
                     self.whois_data[nickname] = {"Username": info, "Hostname": tokens.params[3], "Realname": tokens.params[5]}

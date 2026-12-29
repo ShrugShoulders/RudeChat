@@ -240,11 +240,12 @@ class RudePopout(QObject):
 
     def set_bar_shortcut(self, key):
         """Use ``key`` to show or hide the formatting buttons from this window. An empty key turns it off."""
-        self.bar_shortcut.setKey(QKeySequence(key))
+        # A pane is part of the main window, whose own shortcut covers it. A second claim would stop both.
+        self.bar_shortcut.setKey(QKeySequence('' if self.docked else key))
 
     def set_side_shortcut(self, key):
         """Use ``key`` to show or hide the user list from this window. An empty key turns it off."""
-        self.side_shortcut.setKey(QKeySequence(key))
+        self.side_shortcut.setKey(QKeySequence('' if self.docked else key))
 
     def apply_layout(self):
         """Follow the main window's layout. A pop-out has one list, so split puts it on the right."""
@@ -512,8 +513,10 @@ class RudePopout(QObject):
 
     def send_one_line(self):
         try:
-            text = self.input.text().strip()
-            if not text:
+            # Only spaces and tabs are trimmed: Python counts the italic, underline and reverse codes as
+            # whitespace too, so a bare strip() would take them off the ends.
+            text = self.input.text().strip(" \t")
+            if not text.strip():
                 return
             if self.parentGui.format_shorthand_enabled:
                 text = shorthand_to_codes(text)

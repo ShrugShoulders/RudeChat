@@ -140,8 +140,9 @@ class DispatchMixin:
                         case _ if self.collect_history_line(tokens): pass   # Held for the batch's end, not handled as live
                         case command if command in self._INFO_REPLIES: self.prtcl_info_reply(tokens)
                         case "ERROR" | "250" | "266" | "305" | "306" | "346" | "347" | "348" | "349" | "367" | "368" | "381" | "391" | "431" | "461" | "477" | "728" | "729": self.bprtcl_to_client(tokens)
-                        case "KILL" | "WALLOPS" | "263" | "307" | "324" | "328" | "329" | "341" | "378" | "379" | "396" | "403" | "404" | "432" | "442" | "443" | "464" | "472" | "482" | "487" | "716" | "900": await self.bprtcl_to_server(tokens)
-                        case "301" | "310" | "311" | "312" | "313" | "317" | "318" | "319" | "320" | "330" | "335" | "338" | "275" | "276" | "671": await self.bprtcl_whois_replies(tokens)
+                        case "KILL" | "WALLOPS" | "263" | "324" | "328" | "329" | "341" | "396" | "403" | "404" | "432" | "442" | "443" | "464" | "472" | "482" | "487" | "716" | "900": await self.bprtcl_to_server(tokens)
+                        case "301" | "310" | "311" | "312" | "313" | "317" | "318" | "319" | "320" | "330" | "335" | "338" | "275" | "276" | "671" | "307" | "378" | "379": await self.bprtcl_whois_replies(tokens)
+                        case "314" | "369": self.prtcl_whowas(tokens)
                         case "FAIL" | "WARN" | "NOTE": self.prtcl_standard_reply(tokens)
                         case "BATCH": self.prtcl_BATCH(tokens)
                         case "TAGMSG": self.prtcl_TAGMSG(tokens)  # Typing notices and reactions
@@ -254,6 +255,10 @@ class DispatchMixin:
     def reply_text(tokens):
         """The readable part of a numeric reply: everything after our own nickname."""
         params = tokens.params[1:]
+        if tokens.command == "221":
+            return f"Your user modes: {' '.join(params)}"
+        if tokens.command == "303":
+            return f"Online: {' '.join(params).strip() or 'none of them'}"
         if len(params) > 1:
             return f"{' '.join(params[:-1])}: {params[-1]}"
         return ' '.join(params) or tokens.command
@@ -268,6 +273,8 @@ class DispatchMixin:
         **{code: "stats" for code in ("211", "212", "213", "214", "215", "216", "217", "218", "219",
                                       "241", "242", "243", "244", "245", "246", "247", "248", "249")},
         **{code: None for code in ("710", "711", "712", "713", "714")},  # KNOCK
+        # Your user modes, USERHOST, ISON, LINKS and HELP: only ever sent because you asked
+        **{code: None for code in ("221", "302", "303", "364", "365", "704", "705", "706")},
     }
 
     def expect_reply(self, group, seconds=20):
@@ -278,7 +285,7 @@ class DispatchMixin:
         return self.solicited.get(group, 0) > time.monotonic()
 
     def prtcl_info_reply(self, tokens):
-        """Show one reply to /admin, /info, /version, /stats or /knock."""
+        """Show one reply to a command that asks the server for information."""
         message = f"{self.server_name}: {self.reply_text(tokens)}\n"
         group = self._INFO_REPLIES[tokens.command]
         if group is None or self.expecting(group):

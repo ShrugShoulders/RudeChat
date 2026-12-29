@@ -362,8 +362,11 @@ class RudeMessageEntry(QPlainTextEdit):
         for option, action in actions.items():
             key = keys.get(option, '')
             if key:
+                # Only the box being typed in answers. Split view has several in one window, and
+                # Qt runs none of them when more than one claims the same key.
                 self._format_shortcuts.append(
-                    QShortcut(QKeySequence(key), self, activated=lambda action=action: action()))
+                    QShortcut(QKeySequence(key), self, activated=lambda action=action: action(),
+                              context=Qt.ShortcutContext.WidgetShortcut))
 
     def contextMenuEvent(self, event):
         """Extend the standard menu with spelling fixes plus Colors (grouped by ten) and Formatting submenus."""
