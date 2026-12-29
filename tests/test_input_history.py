@@ -12,9 +12,11 @@ class HoldsSecret(unittest.TestCase):
     def test_lines_with_a_password_are_not_kept(self):
         for line in ("/oper admin pw", "/msg NickServ IDENTIFY secret", "/msg nickserv@services.int identify x",
                      "/notice ChanServ op #a", "/ns identify secret", "/cs register #a pw", "/quote PASS secret",
-                     "/quote OPER a b", "/msg *controlpanel Set Password me x", "/pass secret", "/identify secret"):
+                     "/quote OPER a b", "/msg *controlpanel Set Password me x", "/pass secret", "/identify secret",
+                     "/znc controlpanel Set Password me x", "/znc *controlpanel Set Password me x"):
             self.assertTrue(EntryMixin.holds_secret(line), line)
 
     def test_ordinary_lines_are_kept(self):
-        for line in ("hello", "/me waves", "/msg bob hi there", "/join #a", "/quote WHOIS bob", "/msg bob"):
+        for line in ("hello", "/me waves", "/msg bob hi there", "/join #a", "/quote WHOIS bob", "/msg bob",
+                     "/znc", "/znc on", "/znc import connect", "/znc connectall"):
             self.assertFalse(EntryMixin.holds_secret(line), line)

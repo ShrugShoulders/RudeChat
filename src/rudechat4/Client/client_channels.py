@@ -233,7 +233,9 @@ class ChannelMixin:
         self.save_confirmed_channel(channel)
 
     async def detach_channel(self, channel):
-        if channel in self.joined_channels:
+        folded = self.casefold(channel)
+        channel = next((name for name in self.joined_channels if self.casefold(name) == folded), None)
+        if channel is not None:
             self.detached_channels.append(channel)
             self.joined_channels.remove(channel)
             # Who is there may change while it is detached, so it is asked again when shown
@@ -298,6 +300,8 @@ class ChannelMixin:
         """True for the client's own tabs (``!HELP!``, ``!SEARCH!``, ``!WHOIS!``, ``!MENTIONS!``), which aren't places to send to."""
         return bool(name) and len(name) > 1 and name.startswith('!') and name.endswith('!')
 
+    kicked_from = frozenset()  # Channels we have been kicked from. Only matters while not joined again.
+
     def sendable_channel(self, dcc_chat=False):
         """The channel or private chat a typed message or ``/me`` goes to, or None after saying why it can't.
 
@@ -316,6 +320,11 @@ class ChannelMixin:
             return None
         if channel.startswith("=") and not dcc_chat:
             self.show_text(f"{channel} is a DCC chat. Only typed lines and /me go there.\n", store=False)
+            return None
+        folded = self.casefold(channel)
+        if folded in self.kicked_from and not any(self.casefold(name) == folded for name in self.joined_channels):
+            self.show_text(f"You were kicked from {channel}. Not sent. Type /join {channel} to go back.\n", store=False)
+            self.user_send_failed = True  # The text goes back in the box
             return None
         return channel
 
@@ -550,6 +559,8 @@ class ChannelMixin:
 
     async def remove_kicked_channel(self, channel):
         self.forget_channel_users(channel)
+        self.forget_channel_state(channel)  # So it is asked about with WHO again after a rejoin
+        self.kicked_from = self.kicked_from | {self.casefold(channel)}  # It may stay on screen: nothing is sent to it
         if channel in self.joined_channels:
             self.joined_channels.remove(channel)
 

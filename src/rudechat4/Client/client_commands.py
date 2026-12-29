@@ -291,10 +291,17 @@ class CommandsMixin:
                         if not await self.send_user_message(f"PRIVMSG {channel} :{piece}"):
                             return
                     await self.register_user_activity()
-                    if self.local_echo():
-                        await self.append_to_channel_history(channel, message, mode_symbol, is_action=False)
+                    window = None
+                    if self.local_echo():  # Otherwise the server's echo shows, stores and logs it
+                        folded = self.casefold(channel)
+                        tab = next((name for name in self.joined_channels if self.casefold(name) == folded), channel)
+                        await self.append_to_channel_history(tab, message, mode_symbol, is_action=False)
+                        self.log_message(self.server_name, tab, self.nickname, message, is_sent=True)
+                        window = self.pop_out_window(tab)
                     self.show_text(f"Message Sent To: {channel}\n")
-                    if self.local_echo() and channel == self.current_channel:
+                    if window is not None:
+                        window.insert_text(f"{timestamp} <{mode_symbol}{colored_sender}> {message}".lstrip(" "))
+                    elif self.local_echo() and channel == self.current_channel:
                         self.show_text(f"{timestamp} <{mode_symbol}{colored_sender}> {message}\n", store=False)
 
                 else:

@@ -1055,6 +1055,7 @@ class QuoteEcho(CommandTest):
 
         async def send_message(line):
             sent.append(line)
+            return True
 
         client.send_message = send_message
         asyncio.run(client._run_command(f"/quote {raw}"))

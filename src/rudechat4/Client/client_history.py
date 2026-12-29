@@ -269,7 +269,7 @@ class HistoryMixin:
         logs_directory = os.path.join(G_CONFIG_DIR, 'Logs')
 
         try:
-            if channel == self.nickname:
+            if self.is_direct_message(channel):
                 channel = sender
             # Construct the full path for the log file inside the Logs directory
             filename = log_file_path(logs_directory, server, channel)

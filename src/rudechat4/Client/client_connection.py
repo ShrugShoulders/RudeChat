@@ -353,6 +353,7 @@ class ConnectionMixin:
             self.reselect_after_reconnect = self.casefold(self.current_channel)
         self.current_channel = ''   # Not a channel we are in now, so typing has no target until it is rejoined
         self.pending_parts.clear()
+        self.kicked_from = frozenset()
         self.cancel_rejoins()
 
     def reselect_previous(self, name=None):

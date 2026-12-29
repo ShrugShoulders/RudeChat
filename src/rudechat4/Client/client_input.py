@@ -137,9 +137,12 @@ class InputMixin:
                     return
 
                 raw_command = rude_ircutil.text_after(args, 1)
-                await self.send_message(raw_command)
                 # What is shown is also saved in the history, so a password typed here is masked.
-                self.show_text(f"Sent raw command: {self.hide_secrets(raw_command)}\n")
+                if await self.send_message(raw_command):
+                    self.show_text(f"Sent raw command: {self.hide_secrets(raw_command)}\n")
+                else:
+                    self.user_send_failed = True  # The text goes back in the box
+                    self.show_text(f"Not sent: {self.hide_secrets(raw_command)}\n", store=False)
             case "mentions":
                 if len(args) > 1 and args[1] == "clear":
                     self.mentions.clear()

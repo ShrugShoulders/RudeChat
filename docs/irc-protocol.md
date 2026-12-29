@@ -319,7 +319,7 @@ See [WHO and WHOIS](#who-and-whois) for the flow.
 | `CAP` | Capability negotiation | `prtcl_CAP` (above) |
 | `INVITE` | You were invited | `prtcl_INVITE`: calls `join_then_show` with the channel name if `auto_join_invite` is on, otherwise prints a notice. A name with whitespace or a control character is not joined, and is shown with those characters spelled out |
 | `JOIN` | User joined | `prtcl_JOIN`: caches the account if `extended_join` is on, checks the friends list, records the join message, adds the nick to `channel_users`, refreshes the user list. For your own nick it first moves the channel to the server's spelling (`adopt_channel_spelling`, for when `/join #foo` comes back as `JOIN #Foo`: the list, history, users, mentions, highlight and topic follow), then handles the key and ZNC and returns. |
-| `KICK` | User kicked | `prtcl_KICK`: records the kick, removes the user, and if it was you, rejoins after 1 s, 5 s, then 15 s, waiting in its own task (`rejoin:<channel>` in `tasks`) so the receive loop keeps reading, and cancelled by `reset_state` (`auto_rejoin`, at most three times in two minutes, nicknames compared without regard to case) or removes the channel from the list |
+| `KICK` | User kicked | `prtcl_KICK`: records the kick, removes the user, and if it was you, rejoins after 1 s, 5 s, then 15 s, waiting in its own task (`rejoin:<channel>` in `tasks`) so the receive loop keeps reading, and cancelled by `reset_state` (`auto_rejoin`, at most three times in two minutes, nicknames compared without regard to case) or removes the channel from the list. Either way the channel's topic, mentions and WHO mark are dropped, as for a part. A kicked channel that is still on screen stays there, and `sendable_channel` refuses to send to it until it is joined again (`kicked_from`) |
 | `MODE` | Mode change | `prtcl_MODE`: uses `chanmodes` to decide which letters consume a parameter. Prefix modes update `user_modes` and the user list. |
 | `NICK` | Nick change | `prtcl_NICK`: updates every channel list the nick is in, DM tabs (`prtcl_NICK_dm_helper`) and colours. Updates `self.nickname` if it was you. |
 | `PART` | User left | `prtcl_PART`: records the part message and removes the user |
@@ -390,7 +390,7 @@ The code does not test whether the server supports WHOX. It relies on `account-n
 | User Info opened | `open_user_info` | When `who_user_data` has nothing for the user, shows what is known (hostmask, account, real name, shared channels), sends `WHO <nick>` and fills in the window when the reply arrives. |
 | `/who [mask]` | `cmd_who` | Sets `who_user_request` so the result prints to the chat view. No argument sends a bare `WHO`. |
 
-`cap_who_for_chan` is the list of channels already queried. A part, kick or `/detach` removes the channel, so it is asked about again if it is shown after a rejoin. DM and `!` tabs are also added to it by the code that opens them, which has no effect.
+`cap_who_for_chan` is the list of channels already queried. A part or kick (through `forget_channel_state`) or `/detach` removes the channel, so it is asked about again if it is shown after a rejoin. DM and `!` tabs are also added to it by the code that opens them, which has no effect.
 
 ### Reading WHO replies
 

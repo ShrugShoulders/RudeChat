@@ -269,8 +269,9 @@ class SettingsMixin:
         """After the settings are saved, join what was added to the auto join list."""
         if not self.use_auto_join or self.znc_connection:  # As at connect: ZNC keeps its own channels joined
             return
+        joined = {self.casefold(name) for name in self.joined_channels}  # #Foo and #foo are one channel
         for entry in self.auto_join_channels:
             channel, key = rude_ircutil.split_channel_key(entry)
-            if channel not in self.joined_channels:
+            if self.casefold(channel) not in joined:
                 spawn(self.join_channel(channel, key), loop=self.loop)
                 self.start_who_task()  # The running WHO task picks the new channel up by itself

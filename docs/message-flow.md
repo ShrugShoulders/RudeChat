@@ -56,7 +56,7 @@ When the server has acknowledged `echo-message` (see [capabilities](irc-protocol
 [`on_enter_key`](../src/rudechat4/GUI/gui_entry.py) does four things:
 
 1. Reads `text_field.text()`.
-2. If the text isn't empty, appends it to `entry_history` and keeps only the last 10 entries. A line with a password (`/oper`, `/quote PASS`, a `/msg` or `/notice` to services or a ZNC module, `/ns`, `/cs`) is not kept (`holds_secret`). The Up and Down keys (`ArrowKeyEventFilter`) walk that list.
+2. If the text isn't empty, appends it to `entry_history` and keeps only the last 10 entries. A line with a password (`/oper`, `/quote PASS`, a `/msg` or `/notice` to services or a ZNC module, `/ns`, `/cs`, and `/znc` commands other than `on`, `import` and `connectall`) is not kept (`holds_secret`). The Up and Down keys (`ArrowKeyEventFilter`) walk that list.
 3. Clears the field and scrolls the chat view to the bottom.
 4. Awaits `self.irc_client.command_parser(user_input)`.
 
@@ -117,7 +117,7 @@ The channel versus DM decision is `channel.startswith(...)` against `chantypes` 
 
 ### Pop-out windows
 
-A pop-out has its own input box. Empty input is ignored. Plain text and `/me` are refused with "Not connected. Message not sent." when there is no writer, and the text stays in the box; a send that fails later at the socket is not detected there.
+A pop-out has its own input box. Empty input is ignored. Plain text and `/me` are refused with "Not connected. Message not sent." when there is no writer, and the text stays in the box. A line that fails to send later is put back in the box (`send_or_put_back`), unless something new has been typed. The pop-out's input history leaves out passwords as the main window's does.
 
 [`RudePopout.insert_and_send_message`](../src/rudechat4/GUI/rude_popout.py#L762) sends `/me` and `/mac` through its own handlers. Plain text and every other slash command go to `command_parser(text, pop_out=(channel, window))`. Plain text then follows the same path as the main window: colour-code escaping, pronoun replacement, 420 character chunking, emoji replacement, green text and the away reset. `pop_out` sets a context variable, so `command_channel` returns the pop-out's channel and `show_text` writes to the pop-out window.
 

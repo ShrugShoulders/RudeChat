@@ -18,6 +18,8 @@ def make_client():
     client.channel_messages = {}
     client.joined_channels = ["#x"]
     client.highlighted_channels = {}
+    client.cap_who_for_chan = []
+    client.mentions = {}
     client.update_gui_channel_list = lambda: None
     client.update_user_selector_list = lambda channel: None
     client.sort_users = lambda users, channel: RudeChatClient.sort_users(client, users, channel)

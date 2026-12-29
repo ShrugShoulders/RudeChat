@@ -114,6 +114,9 @@ class EntryMixin:
         command = command.lower()
         if command in ('oper', 'pass'):
             return True
+        if command == 'znc':  # Sent to *status or a module, apart from the three that are handled here
+            words = rest.split()
+            return bool(words) and words[0].lower() not in ('on', 'import', 'connectall')
         if command == 'quote':
             raw = rest.strip()
             return raw != SendingMixin.hide_secrets(raw)

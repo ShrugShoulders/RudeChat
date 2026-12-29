@@ -8,6 +8,7 @@ from PyQt6.QtWidgets import (QWidget,
     QSizePolicy, QToolButton, QVBoxLayout,
 )
 
+from rudechat4.GUI.gui_entry import EntryMixin  # Only holds_secret is used
 from rudechat4.GUI.gui_theme import entry_style
 from rudechat4.Components.rude_format_bar import RudeFormatBar
 from rudechat4.Components.rude_input_filters import ArrowKeyEventFilter, TabEventFilter
@@ -531,23 +532,47 @@ class RudePopout(QObject):
             if args:  # A bare "/" has no command, so it falls through and is sent as text.
                 match args[0].lower():
                     case "mac":
-                        spawn(self.irc_client.handle_pop_out_mac_command(args, self.channel), loop=self.irc_client.loop)
+                        spawn(self.send_or_put_back(text, self.irc_client.handle_pop_out_mac_command(args, self.channel)),
+                              loop=self.irc_client.loop)
                         self.input.clear()
                         return
                     case _:
                         # Every other slash command goes through the same parser as the main window.
-                        spawn(self.irc_client.command_parser(text, pop_out=(self.channel, self)), loop=self.irc_client.loop)
+                        self.spawn_line(text)
                         self.input.clear()
                         self.save_entry_history(text)
                         return
 
             # Plain text goes through the same path as the main window: colour-code escaping, pronoun
             # replacement, 420 character chunking, the echo, saved history and logging.
-            spawn(self.irc_client.command_parser(text, pop_out=(self.channel, self)), loop=self.irc_client.loop)
+            self.spawn_line(text)
             self.input.clear()
             self.save_entry_history(text)
         except Exception as e:
             logging.error(f"Exception in insert_and_send_message: {e}")
+
+    def spawn_line(self, text):
+        line = self.irc_client.command_parser(text, pop_out=(self.channel, self))
+        spawn(self.send_or_put_back(text, line), loop=self.irc_client.loop)
+
+    put_back = ""  # Unsent text this window last returned to the box
+
+    async def send_or_put_back(self, text, sending):
+        """Run ``sending``, and put ``text`` back in the box if it never reached the server, as the main window does."""
+        client = self.irc_client
+        client.user_send_failed = False
+        await sending
+        if not getattr(client, "user_send_failed", False):  # Read before anything else can run
+            return
+        client.user_send_failed = False
+        try:
+            typed = self.input.text()
+            if typed and typed != self.put_back:
+                return  # Something new has been typed since. It is not written over.
+            self.put_back = f"{typed}\n{text}" if typed else text  # Pasted lines come back one after another
+            self.input.setText(self.put_back)
+        except RuntimeError:  # The window has closed
+            pass
 
     def show_previous_entry(self):
         if self.history_index > 0:
@@ -565,7 +590,7 @@ class RudePopout(QObject):
     def save_entry_history(self, text):
         try:
             # Save the entered message to entry_history
-            if text:
+            if text and not EntryMixin.holds_secret(text):
                 self.entry_history.append(text)
 
                 # Limit the entry_history to the last 10 messages

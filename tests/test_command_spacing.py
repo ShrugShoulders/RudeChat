@@ -134,6 +134,8 @@ class CommandsKeepSpacing(unittest.TestCase):
     def test_broadcast(self):
         client = make_client()
         client.append_to_channel_history = lambda *args, **kwargs: asyncio.sleep(0)
+        client.gui.popped_out_channels = {}
+        client.log_message = lambda *args, **kwargs: None
         asyncio.run(client._run_command(f"/broadcast #x,#y   {SPACED}"))
         self.assertEqual(client.sent, [f"PRIVMSG #x :{SPACED}", f"PRIVMSG #y :{SPACED}"])
 
